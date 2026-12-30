@@ -24,9 +24,9 @@ def report(unit, summary, rows):
 
 def facades(fallback=False):
     route, reason = ("Fallback", ABSENT) if fallback else ("Indexed", INDEXED)
-    summary = ("calls=4 constants=0 direct=0 standard=0 " +
-               ("indexed=0 fallback=3 unsupported=1 supportedCoverage=0.0%" if fallback else
-                "indexed=3 fallback=0 unsupported=1 supportedCoverage=75.0%"))
+    summary = ("calls=6 constants=0 direct=0 standard=1 " +
+               ("indexed=1 fallback=3 unsupported=1 supportedCoverage=20.0%" if fallback else
+                "indexed=4 fallback=0 unsupported=1 supportedCoverage=80.0%"))
     return report("Facades", summary, [
         ("7:35", "JAVA|java.lang.Class||FUNCTION|forName|0|kotlin.String|java.lang.Class|false",
          "Unsupported", UNSUPPORTED),
@@ -36,6 +36,10 @@ def facades(fallback=False):
          route, reason),
         ("7:94", "LITE|kotlinx.reflect.lite.KCallable|kotlinx.reflect.lite.KCallable|GET|name|0||kotlin.String|false",
          route, reason),
+        ("11:39", "DSL|io.heapy.reflekt.Reflekt|io.heapy.reflekt.Reflekt|FUNCTION|topLevelFunctions|0||kotlin.collections.List|false",
+         "Indexed", None),
+        ("12:39", "KOTLIN|kotlin.reflect.KCallable|kotlin.reflect.KCallable|GET|name|0||kotlin.String|false",
+         "Standard", None),
     ])
 
 
@@ -69,7 +73,7 @@ class SourceBoundWarnings(TestCase):
     def test_java_and_lite_fallback_requires_the_same_public_change_on_both_compilers(self):
         normal = observations("facades", facades())
         self.assertEqual(normal, observations("facades"))
-        self.assertEqual(normal["REPORT.calls"], 4)
+        self.assertEqual(normal["REPORT.calls"], 6)
         after = observations("facades", facades(True))
         self.assertEqual(after["REPORT.fallback"], [
             f"7:35 forName ({UNSUPPORTED})", f"7:63 kotlinPackage ({ABSENT})",
@@ -93,13 +97,15 @@ class SourceBoundWarnings(TestCase):
                          ("7:94", "7:77"), ("kotlinPackage|1", "kotlinPackage|0"), ("LITE|", "KOTLIN|"),
                          ("Class||FUNCTION", "Class|java.lang.Class|FUNCTION"), ("KPackage|false", "KPackage|true"),
                          ("java.lang.Class|GET", "kotlin.Any|GET"), ("lite.KPackage|false", "lite.KClass|false"),
-                         ("0.0%", "75.0%"), ("calls=4", "calls=5"), (ABSENT, INDEXED),
+                         ("20.0%", "80.0%"), ("calls=6", "calls=7"), (ABSENT, INDEXED),
+                         ("topLevelFunctions", "types"), ("12:39", "11:39"),
                          ("Fallback risk=true", "Fallback risk=false"), ("REPORT: name", "REPORT: members")):
             with self.subTest(old=old, new=new), self.assertRaises(ValueError):
                 observations("facades", log.replace(old, new))
         hidden = "\n".join(line.replace("Fallback risk=true", "Fallback risk=false")
                            for line in log.splitlines() if ABSENT not in line)
-        for bad in (log.rsplit("\n", 1)[0], log + "\n" + log.splitlines()[-1], hidden):
+        missing = "\n".join(line for line in log.splitlines() if "REPORT: name" not in line)
+        for bad in (log.rsplit("\n", 1)[0], log + "\n" + log.splitlines()[-1], hidden, missing):
             with self.assertRaises(ValueError):
                 observations("facades", bad)
 

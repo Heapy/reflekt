@@ -619,7 +619,10 @@ SOURCE_CONTRACTS = {
         ],
     ),
     "facades": source_contract(
-        [],
+        [
+            (DSL, "FUNCTION|topLevelFunctions|0||kotlin.collections.List", (11, 39)),
+            ("KCallable", "GET|name|0||kotlin.String", (12, 39)),
+        ],
         [
             (LITE_JVM, "GET|kotlinPackage|1||kotlinx.reflect.lite.KPackage", (7, 63)),
             (("LITE", LITE + ".KPackage", LITE + ".KPackage"), "GET|members|0||kotlin.collections.Collection", (7, 77)),

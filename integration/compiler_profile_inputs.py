@@ -415,7 +415,7 @@ PROFILES = {
                 "[[Lboundary.Item;, [[Lboundary.Internal$Entry;]|[[Lboundary.Item;, [[Lboundary.Internal$Entry;]|"
                 "[[I, [Lboundary.Internal$Entry;]"),
     "facades": ("Facades", None, "boundary.FacadesKt",
-                "lite.facades|[main, names, revision]|[moduleRoute, privateRoute, publicRoute]"),
+                "lite.facades|[main, names, revision]|[moduleRoute, privateRoute, publicRoute]|[main, names, publicRoute]"),
     "serialization": ("Serializable", None, "boundary.SerializableKt",
                       "serialization.parameters|[[INSTANCE, VALUE, VALUE, VALUE]]"),
     "literals": ("Literals", None, "boundary.LiteralsKt", "literal.metadata|[Named, Nested]|Named|[written]|[mutable]"),

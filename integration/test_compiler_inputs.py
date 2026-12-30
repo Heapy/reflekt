@@ -662,6 +662,14 @@ class CompilerInputTest(unittest.TestCase):
         for command in self.commands("facades"):
             self.assertEqual(command[-2:], [profiles.FIXTURES / file for file in ("Exports.kt", "Facades.kt")])
         self.assertEqual(passes("facades"), 1)
+        expected = profiles.PROFILES["facades"][-1]
+        self.assertEqual(expected.split("|"), [
+            "lite.facades", "[main, names, revision]", "[moduleRoute, privateRoute, publicRoute]",
+            "[main, names, publicRoute]",
+        ])
+        for exports in ("[]", "[main, names]", "[main, names, privateRoute, publicRoute]"):
+            changed = expected.rsplit("|", 1)[0] + "|" + exports
+            self.assertEqual(audit.sample(changed, expected), changed)
 
     def test_portable_controls_compile_the_same_runtime_sources_without_the_jvm_backend(self):
         for name in ("portable", "catalog", "portable-views", "portable-factories", "portable-choice"):
