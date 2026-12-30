@@ -500,6 +500,13 @@ private fun GeneratedFunction.implementationFlags(
 ): Int {
     var flags = if (isAbstract && !implementation.isAbstract)
         (bits and FUNCTION_ABSTRACT.inv()) or (implementation.bits and (FUNCTION_OPEN or FUNCTION_FINAL)) else bits
+    // In descriptor mode a superclass that merely inherits Object supplies the call
+    // body, but the explicit interface redeclaration still makes the method abstract.
+    if (!jvmDispatch && isAbstract != other.isAbstract) {
+        val concrete = if (isAbstract) other else this
+        if ((concrete.slots.firstOrNull() as? ParameterMetadata)?.anyErasure == true)
+            flags = (flags and FUNCTION_OPEN.inv()) or FUNCTION_ABSTRACT
+    }
     if (reference is KFunction<*>) flags = flags or (other.bits and intersectionMask(jvmDispatch))
     return flags
 }
