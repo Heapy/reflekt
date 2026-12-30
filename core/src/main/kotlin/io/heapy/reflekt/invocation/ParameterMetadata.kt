@@ -22,6 +22,15 @@ internal open class ParameterMetadata(
     override val annotations get() = DeferredAnnotations.materialize(metadata) ?: declared().annotations
     private fun declared() = (if (setter) (reference as KMutableProperty<*>).setter else reference).parameters[index]
 
+    fun withAnnotationBatch(batch: (DeferredAnnotations) -> Unit): ParameterMetadata {
+        val rows = metadata ?: return this
+        if (kind == KParameter.Kind.INSTANCE) return this
+        val view = DeferredAnnotations(batch) { if (rows is DeferredAnnotations) rows.values else rows }
+        return if (this is ErasedParameter)
+            ErasedParameter(index, name, token, bits, view, reference, setter, direct, defaults)
+        else ParameterMetadata(index, name, token, bits, view, reference, setter)
+    }
+
     // A weak registry can rebuild the declaration while its old callBy keys are still in use.
     // The unbound reference identifies the class loader and JVM signature. Setters reuse property references.
     override fun equals(other: Any?) = this === other || (other is ParameterMetadata &&

@@ -25,7 +25,8 @@ public class MetadataBuilder internal constructor() {
     private var getterAnnotations: List<Annotation>? = emptyList()
     private var delegate: ((Arguments) -> Any?)? = null
     private var callableParameters: List<KTypeParameter> = emptyList()
-    private val inputs = ArrayList<KParameter>(2)
+    private val inputs = ArrayList<ParameterMetadata>(2)
+    private var inputReaders: MutableList<DeferredAnnotations>? = null
     @JvmSynthetic @JvmField internal var annotationTypes: MutableMap<KCallable<*>, MutableMap<KClass<out Annotation>, List<String>>>? = null
     @JvmSynthetic @JvmField internal var bridges: MutableMap<KCallable<*>, Pair<GeneratedFunction, GeneratedFunction?>>? = null
     @JvmSynthetic @JvmField internal var contributors: MutableMap<KCallable<*>, IntArray>? = null
@@ -232,9 +233,21 @@ public class MetadataBuilder internal constructor() {
     private fun List<Annotation>.annotationSnapshot(): List<Annotation> =
         if (this is DeferredAnnotations) this else immutableCopy()
 
+    // Executable.getParameterAnnotations reads all JVM parameters in one call.
+    // The descriptor-based class scan already includes its method parameters.
+    private fun parameterSnapshot(): List<KParameter> {
+        val readers = inputReaders ?: return inputs.immutableCopy()
+        if (inputs.size < 2 || inputs.size == 2 && inputs.first().kind == KParameter.Kind.INSTANCE)
+            return inputs.immutableCopy()
+        val batch: (DeferredAnnotations) -> Unit = { for (reader in readers) reader.values }
+        return buildList(inputs.size) {
+            for (input in inputs) add(input.withAnnotationBatch(batch))
+        }
+    }
+
     private fun commit(reference: KCallable<*>) {
         val function = GeneratedFunction(reference, callableType, callableBits, callableAnnotations?.annotationSnapshot(),
-            callableParameters, body, inputs.immutableCopy(), getterAnnotations?.annotationSnapshot(), delegate)
+            callableParameters, body, parameterSnapshot(), getterAnnotations?.annotationSnapshot(), delegate)
         val table = if (function.isSetter) setters else functions
         annotationGroup?.register(function)
         table[function.reference] = function
@@ -243,6 +256,7 @@ public class MetadataBuilder internal constructor() {
             complete(COMPLETE_PRIMARY)
         }
         inputs.clear()
+        inputReaders = null
         current = null
         callableAnnotations = null
         getterAnnotations = emptyList()
@@ -354,6 +368,10 @@ public class MetadataBuilder internal constructor() {
         val index = inputs.size
         val type = requireNotNull(callableType.arguments[index].type)
         val metadata = annotations?.annotationSnapshot()
+        if (metadata is DeferredAnnotations && metadata.independent) {
+            val readers = inputReaders ?: mutableListOf<DeferredAnnotations>().also { inputReaders = it }
+            readers.add(metadata)
+        }
         // Parameters are registered before the callable row can be published.
         if (flags and PARAMETER_UNBOXES_VALUE != 0) callableBits = callableBits or GeneratedFunction.UNBOXES_VALUES
         val setter = callableBits and FUNCTION_SETTER != 0

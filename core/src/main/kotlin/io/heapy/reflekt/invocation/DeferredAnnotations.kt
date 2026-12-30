@@ -12,6 +12,7 @@ internal class DeferredAnnotations(
     }
 
     val values by lazy(LazyThreadSafetyMode.PUBLICATION, load)
+    val independent get() = beforeRead == null
 
     fun read(): List<Annotation> {
         beforeRead?.invoke(this)
