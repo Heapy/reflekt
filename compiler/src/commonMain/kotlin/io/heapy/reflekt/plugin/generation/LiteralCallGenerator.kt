@@ -87,7 +87,7 @@ internal class LiteralCallGenerator(
     private fun IrBuilderWithScope.replacement(
         result: IrExpression, file: IrFile, target: LiteralTarget, plan: Specialization, decision: ResolvedCall,
     ): Replacement {
-        val nested = headers.call(this, target)
+        val nested = headers.call(this, file, target)
         val lookup = target.annotationLookup and if (nested == null) -1 else
             (CLASS_NESTED_ANNOTATIONS or CLASS_SIGNATURE_ANNOTATIONS).inv()
         val prepare = lookup and CLASS_ANNOTATION_MASK != 0

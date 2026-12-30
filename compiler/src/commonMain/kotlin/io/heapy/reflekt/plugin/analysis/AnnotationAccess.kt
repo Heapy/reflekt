@@ -47,18 +47,26 @@ internal class AnnotationAccess(
         var bits = hierarchy(owner)
         if (!scope.inCurrentModule(owner)) return bits
         if (signatureHeaders(owner).isNotEmpty()) bits = bits or CLASS_SIGNATURE_ANNOTATIONS
-        // A nested header reads its superclass chain, even for an unannotated companion.
+        return if (hasNestedHeaders(owner)) bits or CLASS_NESTED_ANNOTATIONS else bits
+    }
+
+    // Descriptor reads can involve private declarations. JVM overload lookup
+    // only compares inheritable members and belongs to the consuming query.
+    fun needsHeaderReader(owner: IrClass) = hasNestedHeaders(owner) ||
+        !lookupJvmMethodAnnotations && signatureHeaders(owner).isNotEmpty()
+
+    private fun hasNestedHeaders(owner: IrClass): Boolean {
         for (child in owner.declarations) {
             if (child !is IrClass || child.isLocal || child.kind == ClassKind.ENUM_ENTRY) continue
-            if (hierarchy(child) and CLASS_ANNOTATION_LOOKUP != 0) return bits or CLASS_NESTED_ANNOTATIONS
+            if (hierarchy(child) and CLASS_ANNOTATION_LOOKUP != 0) return true
         }
-        return bits
+        return false
     }
 
     // Both versions deserialize bound properties. Only descriptor-based member
     // enumeration also resolves every declared function and its type arguments.
     fun signatureHeaders(owner: IrClass): List<SignatureHeaders> = signatures.getOrPut(owner) {
-        val from = owner.fileOrNull
+        val from = if (lookupJvmMethodAnnotations && !scope.indexed(owner)) file else owner.fileOrNull
         fun include(type: IrClass): Boolean {
             // The child can inherit a public method whose JVM signature names a
             // package-private type. A header must obey the same access as a member row.
