@@ -188,6 +188,15 @@ def callable_views(*derived):
 
 
 SOURCE_CONTRACTS = {
+    "stock": source_contract([
+        ("KProperty0", "FUNCTION|get|0||*", (27, 25), (27, 40)),
+    ], [
+        ("KProperty0", "GET|getter|0||kotlin.reflect.KProperty0.Getter", (28, 30), (29, 27), (30, 35)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (28, 37), (29, 34), (30, 42)),
+    ]),
+    "parcel-order": source_contract([], [
+        ("KCallable", "GET|annotations|0||kotlin.collections.List", (26, 22), (28, 29)),
+    ]),
     "hub-upgrade": source_contract([
         ("KClass", "GET|annotations|0||kotlin.collections.List", (23, 31), (25, 28), (26, 30)),
     ], []),

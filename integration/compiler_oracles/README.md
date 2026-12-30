@@ -42,6 +42,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | pickup | Query two excluded classes from a separate compilation. A private sibling can initialize before the named companion. A later one stays cold, and an absent companion requires a complete traversal. |
 | freight | Enumerate overloaded functions on an excluded binary class, then a property sharing its name with inherited overloads. Check cold name and companion reads, annotation initialization order and member counts on repeat. |
 | store-providers | Query companions through KClass values. Observe a private sibling's parent before the companion, defer later siblings and read all children if there is no companion. |
+| stock | Read bound properties before inspecting getter parameters. Track nested arguments on a transitive interface and a direct superclass, including a self-referencing parent and a repeat lookup. |
 | service-discovery | Separate cold name and instance queries from class flags, inherited members, companion discovery and construction using observable enum initialization order. |
 | post-arguments | A plain call must leave both enum types cold. Read the unannotated last parameter, verify the earlier arguments initialize in order, and invoke the top-level function with omitted values. |
 | manifests | Reject omitted required arguments, then retry with nested maps and lists. Check when type arguments with enum defaults initialize and when the optional count is computed. |
@@ -52,6 +53,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | published-types | Reuse that replacement with a bound getter whose name is overloaded. Check nested type arguments in a second getter, an annotated local type and an inherited binary parent. Repeating the first call must leave the event list unchanged. |
 | release-marks | Add enum defaults to two previously empty binary annotations. Read bound accessors separately and check when each enum initializes, including a nested array default. |
 | schema-update | Compile the caller against the original indexed annotation, then run with only a separately compiled replacement. Check added defaults, field order and equality of hash codes. |
+| parcel-order | Read a method annotation twice. Check that the omitted nested enum array initializes before the explicit enum and that both reads agree. |
 | hub-upgrade | Expand a marker and reorder nested annotation fields in a replacement library. Compare hash codes with fresh values and check that explicit arguments and empty arrays survive while omitted nested defaults update. |
 | live-policy | Recompile a dependency after compiling an annotation query. Empty arguments must stay empty while the current defaults initialize both enums. Check the caller’s public report and require a clean replacement. |
 | array-roles | Replacing an enum-array default with an empty value must still initialize its enum. Compare the JVM return type of a class-array annotation method with its implementation. Check the names, kinds and visibility of the enum’s declared members independently of static lookup. |

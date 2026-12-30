@@ -101,6 +101,23 @@ class CompilerInputTest(unittest.TestCase):
                        expected.replace("true:[west, local]", "false:[west, local]"), expected.replace(", hidden", "")):
             self.assertEqual(audit.sample(change, expected), change)
 
+    def test_bound_getter_visits_type_arguments_on_both_parent_paths(self):
+        name = "stock"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(passes(name), 1)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 8,
+            "REPORT.fallback": [f"{site} {call} (indexed operation may require JVM fallback)"
+                                for site, call in [("28:30", "getter"), ("28:37", "parameters"),
+                                                   ("29:27", "getter"), ("29:34", "parameters"),
+                                                   ("30:35", "getter"), ("30:42", "parameters")]],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), ["stock", "7:3:[]", "0:[weight]", "0:[weight, zone]", "0:[weight, zone]"])
+        for change in (expected.replace("7:3:[]", "7:3:[weight]"), expected.replace("0:[weight]", "0:[]"),
+                       expected.replace("weight, zone", "weight"), expected.replace("0:", "1:")):
+            self.assertEqual(audit.sample(change, expected), change)
+
     def test_class_discovery_separates_header_hierarchy_and_companion_initialization(self):
         name = "service-discovery"
         self.assertNotIn(name, profiles.PARTIAL)
@@ -1430,6 +1447,23 @@ class CompilerInputTest(unittest.TestCase):
             self.assertEqual(audit.sample(changed, expected), changed)
 
         self.assertEqual(profiles.dependencies(Path("lib"), name), [Path("lib/InitialHeader-indexed")])
+
+    def test_nested_defaults_initialize_before_the_first_explicit_annotation_argument(self):
+        name = "parcel-order"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(passes(name), 1)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 2,
+            "REPORT.fallback": [f"{site} annotations (indexed operation may require JVM fallback)"
+                                for site in ("26:22", "28:29")],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), ["parcel", "[]", "[default, explicit]", "EXPRESS:[BOX]",
+                                               "true", "[default, explicit]"])
+        for change in (expected.replace("default, explicit", "explicit, default"),
+                       expected.replace("|[]|", "|[default]|"), expected.replace("[BOX]", "[]"),
+                       expected.replace("true", "false")):
+            self.assertEqual(audit.sample(change, expected), change)
 
     def test_upgraded_nested_defaults_keep_explicit_arguments_and_use_the_new_marker_hash(self):
         from compiler_profile_grade import witness
