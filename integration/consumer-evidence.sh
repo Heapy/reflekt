@@ -1,5 +1,24 @@
 #!/usr/bin/env bash
 
+# Run the installed application unchanged on the second JVM. A successful process and
+# the complete output are both required, even when the last case precedes a failure.
+run_scenarios() {
+    local folder=$1 name=$2 classpath=$3
+    "$REFLEKT_CONVERSION_JAVA" -cp "$classpath" cases.ScenariosKt > "$folder/jvm-$name.log"
+    grep '^case ' "$folder/jvm-$name.log" > "$folder/jvm-$name.txt"
+}
+
+compare_scenarios() {
+    local folder=$1 version=$2 name=$3
+    local probe="$folder/probe/build/install/probe/lib/*"
+    local full="$folder/oracle/build/install/oracle/lib/kotlin-reflect-$version.jar"
+    test -s "$full"
+    run_scenarios "$folder" "$name" "$probe"
+    diff -u "$folder/jvm-oracle.txt" "$folder/jvm-$name.txt"
+    run_scenarios "$folder" "$name-full" "$probe:$full"
+    diff -u "$folder/jvm-oracle.txt" "$folder/jvm-$name-full.txt"
+}
+
 # Compare observable results and the packaged providers, independent of bytecode timestamps.
 consumer_snapshot() {
     local folder=$1 module providers

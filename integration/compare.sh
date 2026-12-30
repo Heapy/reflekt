@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source integration/consumer-evidence.sh
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 folder=build/consumer-$version
@@ -12,16 +13,31 @@ for module in oracle probe; do
     grep '^case ' "$folder/$module.log" > "$folder/$module.txt"
 done
 test "$(grep -c '^case conversion ' "$folder/oracle.txt")" -eq 37
+check_value_unboxing() {
+    local cases=$1
+    test "$(grep -c '^case value-unbox ' "$cases")" -eq 19
+    test "$(grep -c '^case value-unbox .* IllegalArgumentException(null) \[\]$' "$cases")" -eq 13
+    test "$(grep -c '^case value-unbox option-.* NullPointerException(null) \[\]$' "$cases")" -eq 3
+    grep -Fxq 'case value-unbox file-good 10 [file, default, method]' "$cases"
+    grep -Fxq 'case value-unbox constructor-good 10 [class, default, body]' "$cases"
+    grep -Fxq 'case value-unbox constructor-zero 3 [body]' "$cases"
+    grep -Fxq 'case value-argument ctor 1 IllegalArgumentException(null) calls=0 inits=0' "$cases"
+}
+check_value_unboxing "$folder/oracle.txt"
 if [[ -n ${REFLEKT_CONVERSION_JAVA:-} ]]; then
-    for module in oracle probe; do
-        "$REFLEKT_CONVERSION_JAVA" -cp "$folder/$module/build/install/$module/lib/*" \
-            cases.staticinit.ConversionFailuresKt > "$folder/conversions-$module.txt"
-    done
-    grep -Fxq 'case conversion create-2-7-typed ClassCastException' "$folder/conversions-oracle.txt"
-    grep -Fxq 'case conversion before-default NullPointerException' "$folder/conversions-oracle.txt"
-    grep -Fxq 'case conversion last-null NullPointerException' "$folder/conversions-oracle.txt"
-    grep -Fxq 'case conversion last-wrong ClassCastException' "$folder/conversions-oracle.txt"
-    diff -u "$folder/conversions-oracle.txt" "$folder/conversions-probe.txt"
+    run_scenarios "$folder" oracle "$folder/oracle/build/install/oracle/lib/*"
+    cases="$folder/jvm-oracle.txt"
+    # Full no longer exposes Enum.finalize on JDK 25.
+    test "$(grep -vc '^case enumProtected finalize ' "$folder/oracle.txt")" -eq "$(wc -l < "$cases")"
+    test "$(grep -c '^case enumProtected ' "$cases")" -eq 1
+    grep -Fxq 'case enumProtected clone PROTECTED [InaccessibleObjectException, false]' "$cases"
+    test "$(grep -c '^case conversion ' "$cases")" -eq 37
+    grep -Fxq 'case conversion create-2-7-typed ClassCastException' "$cases"
+    grep -Fxq 'case conversion before-default NullPointerException' "$cases"
+    grep -Fxq 'case conversion last-null NullPointerException' "$cases"
+    grep -Fxq 'case conversion last-wrong ClassCastException' "$cases"
+    check_value_unboxing "$cases"
+    compare_scenarios "$folder" "$version" probe
 fi
 grep -Fxq 'case private-literals [[IllegalAccessException, IllegalAccessException, created], [public nested]]' "$folder/oracle.txt"
 grep -Fxq 'case custom-class [false, true, 8, [8, 3], read, member, created, custom visibility] [members, members, constructors]' "$folder/oracle.txt"

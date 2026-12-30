@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+source integration/consumer-evidence.sh
 version=${1:-2.5.0}
 [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || exit 2
 folder=build/consumer-$version
@@ -15,9 +16,7 @@ for pass in "${@:2}"; do
         --console=plain :probe:run :probe:runWithFull :probe:installDist :lite:run :app:withoutReflect > "$log" 2>&1 ||
         { tail -80 "$log"; exit 1; }
     if [[ -n ${REFLEKT_CONVERSION_JAVA:-} ]]; then
-        "$REFLEKT_CONVERSION_JAVA" -cp "$folder/probe/build/install/probe/lib/*" \
-            cases.staticinit.ConversionFailuresKt > "$folder/conversions-$pass.txt"
-        diff -u "$folder/conversions-oracle.txt" "$folder/conversions-$pass.txt"
+        compare_scenarios "$folder" "$version" "$pass"
     fi
     diff -u <(grep '^lite-access ' "$folder/lite-true.log") <(grep '^lite-access ' "$log")
     diff -u "$folder/lite-false.txt" <(grep '^lite ' "$log")

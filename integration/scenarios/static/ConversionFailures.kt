@@ -68,5 +68,3 @@ fun compareConversions() {
     reject("before-default") { named.callBy(mapOf(receiver to owner, last to null)) }
     reject("missing") { named.callBy(mapOf(receiver to owner)) }
 }
-
-fun main() = compareConversions()

@@ -18,6 +18,7 @@ private var inits = 0
 @JvmInline value class KeyArray(val value: IntArray)
 
 class ValueArguments {
+    private fun hidden(x: Id): Int = ValueEvents.mark("private") + x.value
     fun key(x: Id): Int { calls++; return x.value }
     fun text(x: Label): String { calls++; return x.value }
     fun nullable(x: Token): String? { calls++; return x.value }
@@ -67,5 +68,38 @@ fun compareValueArguments(type: KClass<*>, constructor: KClass<*>) {
         record("setter $i") { property.setter.call(receiver, value); receiver.value.value }
         record("ctor $i") { (ctor.call(value) as ValueConstructor).id.value }
         record("ctor-typed $i") { ((ctor as Function1<Any?, Any?>)(value) as ValueConstructor).id.value }
+    }
+}
+
+private fun observe(label: String, action: () -> Any?) {
+    val result = try { action() } catch (failure: Throwable) {
+        "${failure.javaClass.simpleName}(${failure.cause?.javaClass?.simpleName})"
+    }
+    println("case value-unbox $label $result ${ValueEvents.trace}")
+    ValueEvents.trace.clear()
+}
+
+@Suppress("UNCHECKED_CAST")
+fun compareValueUnboxing() {
+    val top = ::withValueDefault
+    val key = top.parameters.last()
+    observe("file-bad") { top.callBy(mapOf(key to 5)) }
+    observe("file-good") { top.callBy(mapOf(key to Id(5))) }
+
+    val create = ColdValue::class.constructors.single()
+    val typed = create as Function2<Any?, Any?, ColdValue>
+    observe("constructor-typed") { typed(2, 5).result }
+    observe("constructor-call") { create.call(2, 5).result }
+    observe("constructor-by") { create.callBy(mapOf(create.parameters.last() to 5)).result }
+    observe("constructor-good") { create.callBy(mapOf(create.parameters.last() to Id(5))).result }
+    observe("constructor-zero") { typed(2, null).result }
+
+    val methods = ValueArguments::class.declaredMemberFunctions
+    for (name in listOf("key", "option", "optionText", "hidden")) {
+        val fn = methods.single { it.name == name }
+        val owner = if (name == "hidden") ValueArguments() else null
+        observe("$name-call") { fn.call(owner, 5) }
+        observe("$name-by") { fn.callBy(fn.parameters.zip(listOf(owner, 5)).toMap()) }
+        observe("$name-typed") { (fn as Function2<Any?, Any?, *>)(owner, 5) }
     }
 }
