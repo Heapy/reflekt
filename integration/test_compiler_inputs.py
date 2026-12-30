@@ -1431,6 +1431,27 @@ class CompilerInputTest(unittest.TestCase):
 
         self.assertEqual(profiles.dependencies(Path("lib"), name), [Path("lib/InitialHeader-indexed")])
 
+    def test_upgraded_nested_defaults_keep_explicit_arguments_and_use_the_new_marker_hash(self):
+        from compiler_profile_grade import witness
+
+        name = "hub-upgrade"
+        self.assertEqual(profiles.dependencies(Path("lib"), name), [Path("lib/InitialHubs-indexed")])
+        self.assertEqual(profiles.units(name), ["Hubs", "CurrentHubs"])
+        self.assertEqual(reports.report_unit(name), "Hubs")
+        self.assertEqual(passes(name), 2)
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(reports.observations(name), {"REPORT.calls": 3, "REPORT.fallback": []})
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), ["hubs", "true", "new:7:true/new:3:true/[road:7:true]",
+                                               "new:7:true/shop:7:true/[new:5:true, new:7:true]",
+                                               "new:9:true/batch:2:true/[]"])
+        for change in (expected.replace("|true|", "|false|"), expected.replace("shop:7:true", "shop:1:false"),
+                       expected.replace("new:5", "old:5"), expected.replace("/[]", "/[road:7:true]")):
+            response = audit.observations(name, change, {}, False)["values"]["application"]
+            self.assertEqual(response, change)
+            self.assertEqual(witness(name, dict(status="value_change", witnesses={"application": [expected, response]})),
+                             "application")
+
     def test_binary_creator_ambiguity_is_checked_after_loading_indexed_declarations(self):
         profile = "creator-rows"
         self.assertEqual(profiles.units(profile), ["CreatorRows", "CreatorQueries"])

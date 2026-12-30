@@ -153,6 +153,8 @@ class ProfileRoutesTest(unittest.TestCase):
             "TypeAnalyzer.branches": "packet-edges compatibility links hierarchy",
             "TypeAnalyzer.hasFlexibleArrayElements": "java-arrays generic platform-types receiver-types",
             "TypeAnalyzer.containsFlexibleArray": "java-arrays generic platform-types receiver-types",
+            "AnnotationGenerator.instance": "live-policy schema-update hub-upgrade array-roles",
+            "AnnotationGenerator.visitExpression": "hub-upgrade indexed-layout spelling binary-arrays",
             "IndexGenerator.generatePart": "partitions scope settings catalog-keys",
             "Discovery.generate": "partitions scope settings catalog-keys",
             "LiteralAnalyzer.analyze": "jvm-factories creation-full rejections feature-flags",
