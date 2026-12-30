@@ -56,7 +56,7 @@ application { mainClass = "frozen.LiteContextKt" }
 EOF
 mkdir -p "$folder/frozen" "$folder/context-lite" "$folder/lib/src/main/java/external"
 cp "$folder/binary-members/LiteContext.kt" "$folder/context-lite/"
-cp "$folder/binary-members/MissingSignatures.kt" "$folder/frozen/"
+cp "$folder"/binary-members/{GenericSlots,MissingSignatures}.kt "$folder/frozen/"
 cp "$folder"/binary-members/{Across,ArrayBounds,Boundaries,BoundChild,Bridges,Context,Coverage,Excluded,FieldSlots,Internal,Order,PlatformCalls,RawArrays,RelayArrays,WriterViews}.kt "$folder/frozen/"
 cp "$folder"/compiler_oracles/{ArrayViews,KotlinRelays,PlatformTypes,ProjectionViews,RawViews}.kt "$folder/frozen/"
 cp "$folder"/binary-members/{DelayedLabels,KotlinArrays}.kt "$folder/lib/src/main/kotlin/"
@@ -107,7 +107,14 @@ run() {
         done
     fi
     java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.CoverageKt "${tag##*-}" full "$version"
+    local slots=$folder/$tag-$module-generic-slots.txt
+    java -cp "$dir/lib/*" frozen.GenericSlotsKt "$module" > "$slots"
     if [[ $module == probe ]]; then
+        local expected=$folder/$tag-oracle-generic-slots.txt
+        diff -u "$expected" "$slots"
+        java -cp "$dir/lib/*:$folder/probe/build/optional/kotlin-reflect-$version.jar" \
+            frozen.GenericSlotsKt "$module" > "$slots-full"
+        diff -u "$expected" "$slots-full"
         java -cp "$dir/lib/*" frozen.CoverageKt "${tag##*-}" bare "$version"
     fi
     "$dir/bin/$module" "$module" "${tag##*-}" > "$folder/$tag-$module.txt"
@@ -200,6 +207,9 @@ test_pair() {
         if [[ $revision == v2 ]]; then modifier=override; fi
         sed "s|/\* OVERRIDE \*/|$modifier|" "$folder/binary-members/Covariant.kt" > "$folder/frozen/Covariant.kt"
         cp "$folder/binary-members/$revision/Parent.kt" "$folder/lib/src/main/kotlin/Dependency.kt"
+        local type=String
+        if [[ $revision == v2 ]]; then type=CharSequence; fi
+        sed "s/REVISION_TYPE/$type/g" "$folder/binary-members/ActionSlots.kt" > "$folder/lib/src/main/kotlin/ActionSlots.kt"
         # Kotlin and explicit Java List have the same JVM descriptor but different declaration variance.
         local list=List
         if [[ $revision == v2 ]]; then list=java.util.List; fi
