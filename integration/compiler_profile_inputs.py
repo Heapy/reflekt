@@ -50,6 +50,8 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "delivery-draft": ("DeliveryDraft", None, "boundary.DeliveryDraftKt",
+                       "draft|[S/SL/SLT/SLTM, -/-L/-LT/B, S/A/-/-M, -/A/-/B]|CS!LTM.LT.S!M.."),
     "revoked-defaults": ("RevokedDefaults", None, "boundary.RevokedDefaultsKt",
                          "revoke|false:true:false|9|rejected|[fee, change]"),
     "ledger-totals": ("LedgerTotals", None, "boundary.LedgerTotalsKt",

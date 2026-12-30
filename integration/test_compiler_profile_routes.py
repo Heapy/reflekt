@@ -249,6 +249,20 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:4]],
                          [["enum-layers"], ["enum-layers"], ["array-roles"], ["array-roles"]])
 
+    def test_local_defaults_pair_nullable_inputs_with_independent_initialization_order(self):
+        names = ["masks", "omissions", "suite", "publish-order", "delivery-draft"]
+        hits = {name: {v: list(range(4)) for v in VERSIONS} for name in names}
+        hits["delivery-draft"][VERSIONS[0]].remove(2)
+        for site, method in zip(self.plan["sites"], ["localCall", "kind", "kind", "kotlinCall"]):
+            for target in site["targets"].values():
+                target["path"] = "InvokerGenerator.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:4]], [
+            ["delivery-draft", "suite", "publish-order"], ["delivery-draft", "suite", "publish-order"],
+            ["publish-order", "suite", "masks"], ["omissions", "suite", "masks"],
+        ])
+
     def test_default_dispatch_retains_the_suspend_boundary_when_only_masks_hits(self):
         names = ["masks", "omissions", "suite"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
