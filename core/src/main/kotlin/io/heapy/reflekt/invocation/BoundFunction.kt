@@ -1,6 +1,5 @@
 package io.heapy.reflekt.invocation
 
-import kotlin.reflect.KClass
 import kotlin.reflect.KParameter
 import kotlin.reflect.KProperty
 import kotlin.jvm.internal.CallableReference
@@ -23,7 +22,7 @@ internal class BoundFunction(
         else -> contexts?.size ?: 0
     }
     // A bound member property still uses Full's descriptor reader on Kotlin 2.5.
-    val descriptorProperty = receiverSlot >= 0 && reference is KProperty<*> && reference.owner is KClass<*>
+    val descriptorProperty = receiverSlot == 0 && contextStart == 1 && declaration.reference is KProperty<*>
     val slots = parameterKeys(declaration.slots, identity, receiverSlot, contexts != null)
     override val parameters get() = if (fullReferences) ParameterKeys.of(reference, slots, declaration.bits) else slots
 
