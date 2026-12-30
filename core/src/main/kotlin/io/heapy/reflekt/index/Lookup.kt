@@ -31,13 +31,16 @@ public class Lookup internal constructor(
     }
 
     private val files = IdentityHashMap<ReflektDirectory, Array<Lazy<CatalogBuilder>?>>()
+    // The first entry wins by name. Other loaders can own the same qualified name.
     private val names = ConcurrentHashMap<String, TypeEntry>()
+    @Volatile private var shadowed = emptyMap<KClass<*>, TypeEntry>()
     @Volatile private var catalog: Catalog? = null
 
     // Load in service order even when individual files were requested in a different order.
     // Reusing the entries preserves KParameter identity and the ownership of access grants.
     private fun loadCatalog(): Catalog {
-        val result = Catalog {
+        val source = Entries()
+        val result = Catalog(source) {
             for (provider in providers) {
                 if (linked && provider is ReflektDirectory) {
                     for (position in 0 until provider.size) {
@@ -47,12 +50,27 @@ public class Lookup internal constructor(
                 } else provider.register(this)
             }
         }
-        synchronized(this) {
-            catalog = result
-            files.clear()
-            names.clear()
+        // A dynamic directory can change its answer between opening a file and discovery.
+        // Reconcile outside the monitor because KClass callbacks can publish other entries.
+        var restored = 0
+        while (true) {
+            synchronized(this) {
+                val count = names.size + shadowed.size
+                if (fixedNames || restored == count) {
+                    catalog = result
+                    files.clear()
+                    names.clear()
+                    shadowed = emptyMap()
+                    return result
+                }
+                restored = count
+            }
+            for ((name, entry) in names) {
+                source.names[name] = entry.type
+                source.types[entry.type] = entry
+            }
+            source.types.putAll(shadowed)
         }
-        return result
     }
 
     // This lookup and its individual files own separate publication keys.
@@ -69,7 +87,7 @@ public class Lookup internal constructor(
 
     private fun cached(name: String, type: KClass<*>?): TypeEntry? {
         val entry = names[name] ?: return null
-        return if (type == null || entry.type == type) entry else null
+        return if (type == null || entry.type == type) entry else shadowed[type]
     }
 
     // The string switch is pure. A miss must never acquire the global publication lock
@@ -115,17 +133,40 @@ public class Lookup internal constructor(
     private fun open(directory: ReflektDirectory, position: Int, name: String, type: KClass<*>?): TypeEntry? {
         // A KClass implementation can run application code in hashCode or equals.
         val file = synchronized(this) { if (catalog == null) select(directory, position) else null }
-        if (file == null) {
-            val full = all
-            val owner = type ?: full.names[name] ?: return null
-            return full.types[owner]
-        }
+        if (file == null) return all.find(name, type)
         val hit = cached(name, type)
         if (hit != null) return hit
         val snapshot = Registry.publish(file)
         // An adjacent declaration in the same file may be shadowed by a later provider.
         val entry = snapshot.find(name) ?: return null
-        synchronized(this) { if (catalog == null) names.putIfAbsent(name, entry) }
-        return if (type == null || entry.type == type) entry else snapshot.find(type)
+        val winner = synchronized(this) {
+            if (catalog == null) names.putIfAbsent(name, entry) ?: entry else null
+        } ?: return all.find(name, type)
+        if (type == null || winner.type == type) return winner
+        val exact = snapshot.find(type) ?: return null
+        if (fixedNames) return exact
+        return publishShadowed(type, exact)
+    }
+
+    // Only dynamic directories with equal names from different loaders need a second table.
+    // Copy before competing for publication so a custom mirror can reenter lookup safely.
+    private fun publishShadowed(type: KClass<*>, entry: TypeEntry): TypeEntry? {
+        while (true) {
+            val before = shadowed
+            before[type]?.let { return it }
+            val after = before + (entry.type to entry)
+            synchronized(this) {
+                if (catalog != null) break
+                if (shadowed !== before) continue
+                shadowed = after
+                return entry
+            }
+        }
+        return all.types[type]
+    }
+
+    private fun Catalog.find(name: String, type: KClass<*>?): TypeEntry? {
+        val owner = type ?: names[name] ?: return null
+        return types[owner]
     }
 }
