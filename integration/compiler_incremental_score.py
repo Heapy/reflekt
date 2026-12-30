@@ -1,0 +1,176 @@
+"""Report incremental mutation detection in new or changed JVM methods. Advisory only."""
+from argparse import ArgumentParser
+from collections import Counter, defaultdict
+import json
+from pathlib import Path
+
+from compiler_branch_paths import default_asm, scan_payloads
+from compiler_mutation.evidence import minimum_kills
+from compiler_mutation.plan import VERSIONS, digest
+from compiler_pilot_deltas import replay
+from compiler_profile_grade import CHANGES
+
+
+def method(site):
+    return site["owner"], site["method"], site["descriptor"]
+
+
+def load_inventory(spec, asm):
+    path, jar, pin = spec
+    plan = json.loads(Path(path).read_bytes())
+    fingerprints = {}
+    for line in scan_payloads(plan, pin, Path(jar), asm, "MethodFingerprints.java"):
+        version, owner, name, descriptor, fingerprint = line.split("\t")
+        key = (owner, name, descriptor), version
+        if key in fingerprints or version not in VERSIONS:
+            raise ValueError("Duplicate method or unexpected compiler version")
+        fingerprints[key] = fingerprint
+    return plan, fingerprints
+
+
+def index(plan, fingerprints):
+    bodies = [s for s in plan["sites"] if s["scope"] == "body"]
+    ids = {s["id"] for s in bodies}
+    if (plan["population"] != "full" or plan["versions"] != list(VERSIONS) or not ids
+            or sorted(ids) != plan["selected"] or len(ids) != len(bodies)):
+        raise ValueError("Expected the complete paired mutation inventory")
+    groups = defaultdict(list)
+    for site in bodies:
+        key = method(site)
+        if set(site["targets"]) != set(VERSIONS) or any((key, v) not in fingerprints for v in VERSIONS):
+            raise ValueError("Missing method or target for a body site")
+        groups[key].append(site)
+    return groups
+
+
+def positions(sites):
+    # Raw ASM offsets include debug nodes. Rank mutation points separately on each K2.
+    ranks = {}
+    for version in VERSIONS:
+        order = sorted((s["targets"][version]["instruction"], s["id"]) for s in sites)
+        if len({offset for offset, _ in order}) != len(order):
+            raise ValueError("Duplicate mutation position")
+        for i, (_, key) in enumerate(order):
+            ranks[key, version] = i
+    return {(s["operation"], s["opcode"], *(ranks[s["id"], v] for v in VERSIONS)): s["id"] for s in sites}
+
+
+def classify(base, head):
+    old, new = index(*base), index(*head)
+    groups, matches = {}, {}
+    for key, sites in new.items():
+        previous = [base[1].get((key, v)) for v in VERSIONS]
+        current = [head[1][key, v] for v in VERSIONS]
+        left, right = positions(old.get(key, [])), positions(sites)
+        if not any(previous):
+            kind = "new"
+        elif not all(previous):
+            kind = "ambiguous"
+        elif previous != current:
+            kind = "modified"
+        elif left.keys() != right.keys():
+            kind = "ambiguous"
+        else:
+            kind = "unchanged"
+            matches.update({right[pos]: left[pos] for pos in right})
+        for site in sites:
+            groups[site["id"]] = kind
+    removed = sorted(s["id"] for key, sites in old.items()
+                     if all((key, v) not in head[1] for v in VERSIONS) for s in sites)
+    return groups, matches, removed
+
+
+def evidence(plan, ledgers):
+    paired, trials, kills = defaultdict(set), defaultdict(dict), defaultdict(set)
+    for ledger in ledgers:
+        if [row["id"] for row in ledger] != plan["selected"]:
+            raise ValueError("Replay inventory mismatch")
+        for row in ledger:
+            key = row["id"]
+            paired[key].update(row["paired"])
+            for profile, result in row["observations"].items():
+                if profile not in row["paired"]:
+                    raise ValueError("Unpaired trial")
+                trials[key].setdefault(profile, set()).add(result["status"])
+            # Only the independently replayed dispatcher's credit can enter the numerator.
+            if row["credit"]:
+                profile = row["credit"]["profile"]
+                if row["observations"].get(profile, {}).get("status") not in CHANGES:
+                    raise ValueError("Missing credited trial")
+                kills[key].add(profile)
+    return paired, trials, kills
+
+
+def report(base, head, before=(), after=(), *, full_campaign=False):
+    groups, matches, removed = classify(base, head)
+    _, _, prior = evidence(base[0], before)
+    paired, trials, kills = evidence(head[0], after)
+    ids = sorted(key for key, group in groups.items() if group != "unchanged")
+    sites = {s["id"]: s for s in head[0]["sites"]}
+    rows = []
+    for key in ids:
+        site = sites[key]
+        rows.append(dict(id=key, kind=groups[key], method=method(site), targets=site["targets"],
+                         operation=site["operation"], paired=sorted(paired.get(key, ())),
+                         trials={p: sorted(outcomes) for p, outcomes in trials.get(key, {}).items()},
+                         witnesses=sorted(kills.get(key, ()))))
+    checks = []
+    for key, old in sorted(matches.items()):
+        if old not in prior:
+            continue
+        repeated = prior[old].intersection(trials.get(key, {}))
+        if key in kills:
+            state = "retained"
+        elif prior[old] <= repeated:
+            state = "unconfirmed_on_repeat"
+        else:
+            state = "needs_replay"
+        checks.append(dict(base=old, head=key, state=state, previous=sorted(prior[old]), repeated=sorted(repeated)))
+    total = len(ids)
+    tested = sum(key in trials for key in ids)
+    credited = sum(key in kills for key in ids)
+    pending = [k for k in ids if paired.get(k) and k not in trials]
+    complete = total > 0 and not pending and (full_campaign or tested == total) and "ambiguous" not in groups.values()
+    status = "empty" if not total else "measured" if complete else "incomplete"
+    return dict(purpose="incremental-method-report-advisory", base=digest(base[0]), head=digest(head[0]),
+                status=status, previous_counts=Counter(item["state"] for item in checks),
+                inventory=len(groups), categories=Counter(groups.values()), removed_method_sites=removed,
+                denominator=total, tested=tested, confirmed=credited, remaining=total - tested,
+                paired_pending=pending, unpaired=sum(not paired[k] for k in ids) if paired else None,
+                required=minimum_kills(total),
+                lower_bound_percent=100 * credited / total if total and paired else None,
+                score_percent=100 * credited / total if complete else None,
+                previous_witnesses=checks, sites=rows)
+
+
+def main():
+    parser = ArgumentParser(description=__doc__)
+    for side in ("base", "head"):
+        parser.add_argument("--" + side, nargs=3, metavar=("PLAN", "JAR", "PLAN_ID"), required=True)
+        for kind in ("pilot", "campaign"):
+            parser.add_argument("--" + side + "-" + kind, nargs=5, action="append", default=[],
+                                metavar=("CHECKOUT", "ARCHIVE", "BUNDLE_ID", "RESULTS_SHA", "SUMMARY_SHA"))
+    parser.add_argument("--asm", type=Path)
+    parser.add_argument("--out", type=Path, required=True)
+    args = parser.parse_args()
+    asm = args.asm or default_asm()
+    base, head = load_inventory(args.base, asm), load_inventory(args.head, asm)
+    pins = []
+
+    def ledgers(side, pin):
+        for kind in ("pilot", "campaign"):
+            for checkout, archive, bundle, results, summary in getattr(args, side + "_" + kind):
+                pins.append(dict(side=side, kind=kind, bundle=bundle, results=results, summary=summary))
+                yield replay(pin, checkout, archive, bundle, results, summary, campaign=kind == "campaign")
+
+    result = report(base, head, ledgers("base", args.base[2]), ledgers("head", args.head[2]),
+                    full_campaign=bool(args.head_campaign))
+    result["evidence"] = pins
+    with args.out.open("x") as stream:
+        json.dump(result, stream, sort_keys=True, indent=2)
+        stream.write("\n")
+    print(json.dumps({k: v for k, v in result.items() if not isinstance(v, list)}, indent=2))
+
+
+if __name__ == "__main__":
+    main()
