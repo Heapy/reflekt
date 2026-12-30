@@ -156,6 +156,7 @@ RULES = (
     (r"Portable\.lower$", "portable-tags portable-binary catalog"),
     (r"Portable\.describeIfSelected$", "portable portable-tags portable-binary portable-views catalog"),
     (r"Portable\.describe$", "portable-factories catalog portable-binary"),
+    (r"^Portable\.visitCall$", "portable-filter portable-binary portable-factories catalog portable"),
     (r"Portable\.", "catalog portable"),
     (r"OuterReceivers\.", "outer-local outer"),
     (r"DefaultArguments\.(analyzeDefaults|defaultOwner)$|InvokerGenerator\.kotlinCall$", "omissions masks slots"),

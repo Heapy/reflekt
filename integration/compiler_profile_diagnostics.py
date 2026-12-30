@@ -1121,8 +1121,8 @@ def history_report(logs, profile):
 
 def emitted(name, logs, version):
     """Use the same reporting mode when recording a run and when reviewing its raw logs."""
-    if name == "portable-binary":
-        return observations(name, logs["PortableReader"], version=version)
+    if name in PORTABLE_REPORTS:
+        return observations(name, logs[units(name)[-1]], version=version)
     if name in PORTABLE_PROFILES or name == "js":
         return {}
     if name in history.NAMES:
@@ -1146,6 +1146,42 @@ def portable_with_hidden(messages, *, raw=False):
     return [lookup("37:18"), *messages, lookup("44:10")]
 
 
+def portable_lines(log, version):
+    lines = [line for line in log.splitlines() if not line.startswith("Picked up JAVA_TOOL_OPTIONS:")
+             and not MARKER.fullmatch(line)]
+    if (version not in VERSIONS or not lines or not log.endswith("\n")
+            or not re.fullmatch(rf"info: kotlinc-jvm {re.escape(version)} \(JRE 17(?:[.+-][^()]+)?\)", lines[0])):
+        raise ValueError("Missing portable reader K2/JDK 17 INFO")
+    return lines[1:]
+
+
+def filter_lookups():
+    # Each query kind must supply both independent source sites. No singleton warnings.
+    def lookup(site, root):
+        return f"{site} catalogOf (java.util.Optional{root} requires loading inaccessible JVM type jdk.internal.ValueBased by name)"
+
+    subtypes = [lookup("36:16", "Long"), lookup("38:17", "Double")]
+    annotations = [lookup("40:17", "Int"), lookup("42:16", "")]
+    return subtypes, annotations, subtypes + annotations
+
+
+def filter_report(log, version):
+    if log is None:
+        return []
+    prefix = "integration/compiler_oracles/StockReader.kt:"
+
+    def warning(site):
+        return (f"{prefix}{site}: warning: reflekt REPORT: catalogOf omits unavailable SOURCE annotation "
+                "publish.CompileOnlyMarker on domain.CompanionEntry. Add the marker to the consumer classpath to include it.")
+
+    lines = portable_lines(log, version)
+    for lookups in ([], *filter_lookups()):
+        infos = [prefix + row.replace(" ", ": info: reflekt REPORT: ", 1) for row in lookups]
+        if lines == [warning("35:17"), *infos, warning("44:16")]:
+            return lookups
+    raise ValueError("Incomplete portable filter diagnostics")
+
+
 def portable_report(log, version):
     # Both live queries need an unavailable SOURCE marker and a concealed JDK annotation.
     # An absent lookup is evidence only with both independent warnings and a live INFO channel.
@@ -1162,18 +1198,17 @@ def portable_report(log, version):
         lookups.append(f"{location} {lookup}")
     if log is None:
         return lookups
-    lines = [line for line in log.splitlines() if not line.startswith("Picked up JAVA_TOOL_OPTIONS:")
-             and not MARKER.fullmatch(line)]
-    if (version not in VERSIONS or not lines or not log.endswith("\n")
-            or not re.fullmatch(rf"info: kotlinc-jvm {re.escape(version)} \(JRE 17(?:[.+-][^()]+)?\)", lines[0])):
-        raise ValueError("Missing portable reader K2/JDK 17 INFO")
-    if lines[1:] == warnings:
+    lines = portable_lines(log, version)
+    if lines == warnings:
         return []
-    if lines[1:] == portable_with_hidden(complete, raw=True):
+    if lines == portable_with_hidden(complete, raw=True):
         return portable_with_hidden(lookups)
-    if lines[1:] != complete:
+    if lines != complete:
         raise ValueError("Missing, unexpected or misplaced portable REPORT messages")
     return lookups
+
+
+PORTABLE_REPORTS = {"portable-binary": portable_report, "portable-filter": filter_report}
 
 
 def observations(name, log=None, *, version=None):
@@ -1181,8 +1216,8 @@ def observations(name, log=None, *, version=None):
     values = {}
     if name in history.NAMES:
         return history_report(log, name)
-    if name == "portable-binary":
-        return {"REPORT.portable": portable_report(log, version)}
+    if name in PORTABLE_REPORTS:
+        return {"REPORT.portable": PORTABLE_REPORTS[name](log, version)}
     if name in SOURCE_CONTRACTS:
         return source_report(log, name)
     if name in UNSUPPORTED:

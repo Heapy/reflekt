@@ -114,6 +114,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | nested-defaults | Repeat the same reads for a public nested JVM class inside a private Kotlin class. Both hidden defaults still need warnings even when the JVM can load the class directly. |
 | jvm-factories | Construct separate Java builders, an atomic counter and a class with Kotlin defaults. A public nested class must run its own default without initializing its private owner. Check each fallback decision with Full installed. |
 | portable-factories | Check factory availability independently of execution for visibility, overloaded constructors, required arguments and varargs. Resolve a service by ancestry and compare delayed default evaluation on two creations with Full. |
+| portable-filter | Exclude JDK classes from literal subtype and annotation queries. Check the surviving classes against Full. Each unexpected lookup must repeat on two different roots between fixed SOURCE warnings. |
 | portable-binary | Read SOURCE, BINARY and private annotations from a JVM producer without its compile-only dependency. Check saved and fused catalogs against Full and the producer declarations. Verify the [public lookup messages](../../docs/architecture.md#portable-jvm-catalogs) at both call sites. A lost private token reader must add a lookup at each use of Published while preserving both marker warnings and the two JDK lookups. |
 | portable-views | Compare literal and saved queries against Full for transitive collection interfaces, JVM aliases, repeated roots and annotations. |
 | portable-tags | Keep the producer annotations available to a separately compiled JVM reader. Check ordered SOURCE, BINARY and runtime tags and compare saved and literal queries with Full and the producer declarations. |
@@ -166,7 +167,7 @@ The lite and serialization profiles also require these optional fixture inputs.
 ./gradlew --configuration-cache -p integration/compiler_mutation mutationAdapters
 ```
 
-The portable-binary reader needs JDK 17. To confirm loss of lookup diagnostics, both REPORT messages about `jdk.internal.ValueBased` must disappear while the two SOURCE warnings and K2's independent version INFO remain. Replay validates the actual compiler flags in `processes.json`. A partial loss, wrong position or unavailable channel cannot establish a changed diagnostic.
+The portable readers with compile-only markers need JDK 17. In `portable-binary` both REPORT messages about `jdk.internal.ValueBased` must disappear to confirm loss. In `portable-filter` an unexpected lookup must name each excluded root of the affected query kind at its exact call site. Both require two SOURCE warnings, K2's independent version INFO and verified flags in `processes.json`.
 
 The js profile requires Node.js and the two matching Kotlin/JS standard libraries. It compiles a fresh KLIB, links without the plugin, then runs the program under Node.js. The uninstrumented confirmation must reproduce both the KLIB contents and generated JavaScript. Report this result separately from JVM application outcomes.
 
@@ -188,7 +189,7 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-mode
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-tags portable-tags
 ```
 
-For `catalog`, `portable`, `portable-tags`, `portable-views` and `portable-factories`, both policies must compile silently and emit identical classes. These use only the portable extension, so the JVM pass matrix does not apply. Keep `portable-binary` separate for its required warnings and lookup diagnostics.
+Portable profiles skip the JVM pass matrix. Both policies must compile complete catalogs silently and emit identical classes. For `portable-binary` and `portable-filter`, the producers must match. STRICT must reject the reader with exactly the unresolved marker errors and name lookups at the REPORT sites. These rejections never earn credit.
 
 ## Reachability map
 

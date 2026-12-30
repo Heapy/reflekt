@@ -787,3 +787,16 @@ at_slots header-retention retention-history 2709
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ww-header header-history
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ww-retention retention-history
 ```
+
+On `ae8420e3` run
+
+```bash
+select_plan 45411586be662e7741907191a438596d58bfbb3017b9be61ab6062b1157ea78d
+at_slots stock-binary portable-binary 269 393 1673 1972 2559 3556 3561 3875 4064 4210 4226
+at_slots stock-query portable 269 393 1673 1972 2559 3556 3561 3875 4064 4210 4226
+at_slots stock-entry portable-factories 1972 3556 4064 4210 4226
+at_slots stock-filters portable-filter 269 393 1673 1972 2559 3556 3561 3875 4064 4210 4226
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xx-portable-filter portable-filter
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xx-portable-binary portable-binary
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xx-portable-tags portable-tags
+```

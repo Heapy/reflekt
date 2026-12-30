@@ -19,7 +19,8 @@ from compiler_profile_diagnostics import emitted, observations as diagnostic_val
 from compiler_profile_inputs import (
     ADAPTER, ADAPTER_PROFILES, ADDITIONAL_SOURCES, CATALOG, FALLBACK, FIXTURES, GENERATORS,
     INCLUDES, INDEXED_LIBRARIES, JAVA_LIBRARIES, LIBRARIES, LITE_PROFILES, OWNER_PROFILES, PARTIAL, PORTABLE_PROFILES, PROFILES,
-    REPLACEMENTS, dependencies, member_contract, module_paths, owner_dispatch, projection_views, source_hashes, units,
+    PORTABLE_READERS, REPLACEMENTS, dependencies, member_contract, module_paths, owner_dispatch, projection_views,
+    source_hashes, units,
 )
 
 
@@ -46,9 +47,9 @@ def compile_source(cp, src, dest, log, plugin=None, extra=(), profile=None, laun
             flags += ("disabledOptimizations=QUERY_SPECIALIZATION|CONSTANT_FOLDING|DIRECT_INVOCATION",)
         if portable:
             flags = ("jvmIndex=false", "portable=true")
-            if profile == "portable-binary":
+            if profile in PORTABLE_READERS:
                 flags += ("mode=REPORT",)
-                if src.stem == "PortableReader":
+                if src.stem == PORTABLE_READERS[profile]:
                     args.append("-version")  # Require an independent INFO from this K2 invocation.
         for value in flags:
             args.extend(["-P", "plugin:io.heapy.reflekt:" + value])
@@ -67,7 +68,7 @@ def compile_source(cp, src, dest, log, plugin=None, extra=(), profile=None, laun
         if plugin:
             args.append("-Xcompiler-plugin-order=org.jetbrains.kotlinx.serialization>io.heapy.reflekt")
     # Compile portable helpers once, with the consumer. Repeating them shadows the binary declarations.
-    publish = profile in {"portable-binary", "portable-tags"} and src.stem == PROFILES[profile][0]
+    publish = (profile in PORTABLE_READERS or profile == "portable-tags") and src.stem == PROFILES[profile][0]
     sources = [CATALOG] if portable and not publish else []
     if not publish and profile in ADDITIONAL_SOURCES:
         sources.append(ADDITIONAL_SOURCES[profile])
@@ -177,7 +178,7 @@ def observe(cp, path, name, plugin, extra, launch, controls):
     # Keep compile-only markers and superseded libraries off the runtime classpath.
     outputs = list(dict.fromkeys((producer, consumer)))
     paths = [*outputs, cp["runtime"], cp["dsl"]]
-    if name != "portable-binary" and name not in REPLACEMENTS:
+    if name not in PORTABLE_READERS and name not in REPLACEMENTS:
         paths.extend(extra)
     if caller:
         frozen = controls / name / "caller"

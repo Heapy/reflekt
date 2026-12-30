@@ -507,6 +507,21 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]], [["portable-views"], ["portable"], ["portable"]])
 
+    def test_literal_catalog_selection_checks_the_typed_filters_on_both_versions(self):
+        names = ["catalog", "portable-binary", "portable-filter", "portable-factories", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["portable-filter"][VERSIONS[-1]].remove(1)
+        for site, method in zip(self.plan["sites"], ["visitCall", "visitCall", "describe"]):
+            for target in site["targets"].values():
+                target["path"] = "Portable.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["portable-filter", "suite", "portable-binary", "portable-factories"],
+            ["portable-binary", "suite", "portable-factories", "catalog"],
+            ["portable-factories", "suite", "catalog", "portable-binary"],
+        ])
+
     def test_selected_catalogs_can_check_retention_before_inaccessible_annotations(self):
         names = ["catalog", "portable-binary", "portable", "portable-tags", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

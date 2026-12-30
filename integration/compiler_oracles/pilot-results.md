@@ -327,3 +327,13 @@ On macOS `compatibility` had 44 survivors and four compiler failures (112 K2 lau
 Repeat each clean history with a fresh cache per policy and optimization setting. Compare application values, all three class snapshots and the edit sequence. The warning-bearing Java history needs a successful initial compilation, so a STRICT rejection cannot serve as its next input.
 
 `header-history` and `retention-history` both matched REPORT and STRICT under both settings on both K2s. Each used 42 K2 invocations including drivers and refresh iterations (84 and 78 s on macOS). The retention edit also survived the previously detected header mutation (42 invocations in 91 s). The combined 19 additions are unchanged.
+
+### Literal filtering before JVM name lookup on ae8420e3
+
+Two subtype and two annotation queries each discard a different JDK class and retain a local type. Full filters the same roots at runtime. The application agrees even when early selection is lost, but REPORT then requests four inaccessible annotation lookups. Each query kind must supply both exact call sites with distinct roots. Two unaffected SOURCE warnings surround the queries. The independent K2/JDK 17 INFO, mode switches, marker isolation and plain repeats are mandatory.
+
+All 11 sites survived `portable`. Seven invalid reports, two compiler failures and two application failures in `portable-binary` stay uncredited. Five reached `portable-factories`, with two survivors, two application failures and a compiler failure. Independent replay with all three comparisons found **8 additions on 11 shared sites** at `Portable.visitCall` lines 58–63, each with all four lookups. Two application failures and one compiler failure remain. The same IDs were uncredited at 33c60d07, which needs its own replay.
+
+The macOS costs were 62 K2 invocations in 176 s for the binary reader, 30 in 83 s for the plain catalog, 18 in 50 s for the factory test and 94 in 269 s for the new reader.
+
+The separate STRICT controls reproduced both missing-marker errors at exactly the REPORT sites in both readers. Only `portable-binary` also reported the two JDK lookups. The clean `portable-tags` reader compiled identically under both policies. Each K2 used a separate producer per policy. These checks used 14, 14 and 12 K2 launches in 21, 22 and 19 s for `portable-filter`, `portable-binary` and `portable-tags` respectively. No rejection enters the score.

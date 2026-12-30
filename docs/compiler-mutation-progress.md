@@ -15,6 +15,7 @@
 | 9a8fa8d4 | Local targeted pilots | 4,314 | Profile-specific | 3,667 | 4,210 IDs shared with 7ea2dacc after deferring accessor annotation reads |
 | 51dd8b77 | Local targeted pilots | 4,319 | Profile-specific | 3,672 | 3,926 IDs shared with 9a8fa8d4 after changing class annotation lookup |
 | f8f88e33 | Local targeted pilots | 4,351 | Profile-specific | 3,699 | 4,036 IDs shared with 51dd8b77 after adding nested annotation readers for excluded owners |
+| ae8420e3 | Local targeted pilots | 4,351 | Profile-specific | 3,699 | Same sites as f8f88e33 with a new runtime classpath for unindexed superclass traversal |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -102,6 +103,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| ae8420e3 | Public JVM lookup diagnostics after literal subtype and annotation filters | 8 / 11 |
 | f8f88e33 | Excluded companions queried from a separately compiled caller | 15 / 48 |
 | f8f88e33 | Cold companion lookup after adding an enum default to a parent annotation | 1 / 1 |
 | f8f88e33 | REPORT on ordinary calls beside a reflection property with the same name | 3 / 9 |
