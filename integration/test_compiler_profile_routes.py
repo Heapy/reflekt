@@ -1026,6 +1026,20 @@ class ProfileRoutesTest(unittest.TestCase):
             ["keys", "suite", "handles"], ["catalog-keys", "suite", "handles"], ["keys", "suite", "handles"],
         ])
 
+    def test_getter_selection_keeps_reference_keys_and_adds_mutability_when_paired(self):
+        names = ["keys", "handles", "suite", "access-grants"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        hits["access-grants"][VERSIONS[-1]].remove(1)
+        hits["keys"][VERSIONS[0]].remove(2)
+        for site, method in zip(self.plan["sites"], ["isSimpleGetter"] * 3 + ["signature"]):
+            for target in site["targets"].values():
+                target["path"] = "SharedReferences.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:4]],
+                         [["keys", "suite", "access-grants"], ["keys", "suite", "handles"],
+                          ["access-grants", "suite", "handles"], ["keys", "suite", "handles"]])
+
     def test_shared_descriptors_require_reference_identity_in_addition_to_invocation(self):
         names = ["handles", "keys", "suite"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
