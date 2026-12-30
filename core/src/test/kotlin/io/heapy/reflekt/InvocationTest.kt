@@ -1,5 +1,7 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.access.AccessGrant
+import io.heapy.reflekt.access.CheckedFunction
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.metadata.buildMetadata
@@ -81,14 +83,40 @@ class InvocationTest {
         assertSame(accepted, received)
     }
 
-    @Test fun namedBindingOnlyFetchesDescriptorsForOmissionsAndRequiredChecks() {
-        val reads = mutableListOf<Int>()
+    private fun trackingSlots(reads: MutableList<Int>, bits: Int = method.bits): GeneratedFunction {
         val inputs = object : AbstractList<KParameter>() {
-            override val size = method.parameterCount
+            override val size = method.slots.size
             override fun get(index: Int) = method.parameters[index].also { reads.add(index) }
         }
-        val fn = GeneratedFunction(method.reference, method.signature, method.bits, method.metadata,
+        return GeneratedFunction(method.reference, method.signature, bits, method.metadata,
             method.typeParameters, method.body, inputs, null, null)
+    }
+
+    @Test fun retainedHandlesReuseTheReceiverCheckButObserveEveryGrantChange() {
+        val reads = mutableListOf<Int>()
+        val grant = AccessGrant(null, modifiers = 0)
+        val declaration = trackingSlots(reads, FUNCTION_PRIVATE)
+        reads.clear()
+        val handle = CheckedFunction(declaration, grant)
+        val target = Target()
+        val extras = intArrayOf(2)
+        assertFailsWith<NullPointerException> { handle.call(null, 5, extras) }
+        assertFailsWith<IllegalAccessException> { handle.call(target, 5, extras) }
+        grant[handle] = true
+        assertEquals(7, handle.call(target, 5, extras))
+        val keys = listOf("receiver", "value", "extras")
+        val supplied = mapOf("receiver" to target, "value" to 5, "extras" to extras)
+        assertEquals(7, handle.dispatchBy(supplied, keys, null, true))
+        grant[handle] = false
+        assertFailsWith<IllegalAccessException> { handle.dispatchBy(supplied, keys, null, true) }
+        assertEquals(emptyList(), reads)
+    }
+
+    @Test fun namedBindingOnlyFetchesDescriptorsForOmissionsAndRequiredChecks() {
+        val reads = mutableListOf<Int>()
+        val fn = trackingSlots(reads)
+        assertEquals(listOf(0), reads) // Classify the receiver once when freezing the declaration.
+        reads.clear()
         val keys = listOf("receiver", "value", "extras")
         val supplied = mapOf("receiver" to Target(), "value" to 5, "extras" to intArrayOf(2))
         assertEquals(7, fn.dispatchBy(supplied, keys, null, true))

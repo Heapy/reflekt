@@ -70,6 +70,26 @@ class MemberLookupTest {
         assertEquals(initial, hashes)
     }
 
+    @Test fun restrictedNameLookupReusesTheDeclarationWithoutRehashingItsReference() {
+        var hashes = 0
+        val key = object : FunctionReferenceImpl(0, javaClass, "secret", "secret()I", 0) {
+            override fun hashCode() = super.hashCode().also { hashes++ }
+        }
+        val subject = entry {
+            it.complete(COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES)
+            it.add(key, typeOf<() -> Int>(), FUNCTION_PRIVATE, emptyList()) { 42 }
+            it.add(Row::read, typeOf<(Row) -> Int>(), FUNCTION_PUBLIC, emptyList()) { 1 }
+            it.plainParameter(null, PARAMETER_INSTANCE)
+        }
+        val first = assertNotNull(subject.uniqueMember("secret", false))
+        setIndexedAccessible(first, true)
+        val initial = hashes
+        val second = assertNotNull(subject.uniqueMember("secret", false))
+        assertEquals(initial, hashes)
+        assertFailsWith<IllegalAccessException> { second.call() }
+        assertEquals(42, first.call())
+    }
+
     @Test fun lookupPublishesOneCompleteTableAfterFailure() {
         val reads = AtomicInteger()
         val handle = object : FunctionReferenceImpl(0, javaClass, "item", "item()I", 0) {

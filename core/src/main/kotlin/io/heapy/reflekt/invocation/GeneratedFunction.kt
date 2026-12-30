@@ -75,6 +75,9 @@ internal class GeneratedFunction(
         // Link-time only. Kotlin 2.4 hides the visibility of an inherited private
         // setter, but the original private bits must still govern calls.
         private const val INVISIBLE_INHERITED_SETTER = Int.MIN_VALUE
+
+        private const val INSTANCE_RECEIVER = 1 shl 30
+        private const val OBJECT_RECEIVER = 1 shl 31
     }
 
     override val declaration get() = this
@@ -126,8 +129,17 @@ internal class GeneratedFunction(
     override val isSuspend get() = has(FUNCTION_SUSPEND)
     val isLateinit get() = has(FUNCTION_LATEINIT)
     val isConst get() = has(FUNCTION_CONST)
-    // The builder has frozen the declaration's slots. Bound views expose their own parameter list.
-    @JvmField val parameterCount = parameters.size
+    // Keep the receiver checks in the arity word. The JVM's 255-slot limit leaves both high bits free.
+    private val layout: Int
+    init {
+        val first = slots.firstOrNull()
+        val instance = !isConstructor && first?.kind == KParameter.Kind.INSTANCE
+        val singleton = first is ParameterMetadata && first.objectReceiver
+        layout = slots.size or (if (instance) INSTANCE_RECEIVER else 0) or (if (singleton) OBJECT_RECEIVER else 0)
+    }
+    val parameterCount get() = layout and (INSTANCE_RECEIVER or OBJECT_RECEIVER).inv()
+    val hasInstanceReceiver get() = layout and INSTANCE_RECEIVER != 0
+    val hasObjectReceiver get() = layout and OBJECT_RECEIVER != 0
     // Resolve the scalar entry once. Repeating an interface cast at a call site with many
     // receiver classes costs more than reading the cached target.
     private val triple = if (checkedBody && parameterCount == 3 && !isSuspend) body as? TripleInvoker else null
