@@ -144,6 +144,7 @@ class ProfileRoutesTest(unittest.TestCase):
             "IncrementalFacts.publish": "creator-rows binary-slots parent-rows scope",
             "GenericTokens.classToken": "java-arrays generic definite receiver-types",
             "GenericTokens.declare": "generic generic-registry generic-key definite",
+            "GenericTokens.signatureToken": "generic generic-registry generic-key definite",
             "CallableMetadataGenerator.registrationFlags": "member-contract intersections route-registry slots",
             "CallableMetadataGenerator.emitAnyMethod": "member-contract intersections route-registry slots",
             "CallableMetadataGenerator.emitFull": "catalog-keys facts platform-types route-registry",
