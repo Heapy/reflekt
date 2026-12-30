@@ -23,3 +23,5 @@ c3d74026	rejections	rejections	32	94	3	1405,3058,3421
 c3d74026	handles	handles	22	66	1	305
 c3d74026	restricted	restricted	22	67	1	1192
 c3d74026	route-registry	route-registry	22	65	1	3769	2
+c3d74026	settings-missing	settings	44	105	2	1076,1107,1283,1904,3033,3499,3562	2
+c3d74026	portable-factories	portable-factories	20	59	1	1657

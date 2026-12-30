@@ -11,6 +11,7 @@
 | 8727f323 | Local targeted pilots | 4,069 | Profile-specific | 3,459 | Same IDs and compiler inputs as 5b9c8415. The mutation runner changed the plan digest. |
 | a0a6471b | Local targeted pilots | 4,252 | Profile-specific | 3,615 | 3,272 IDs shared with 8727f323 after changes to argument binding, annotation loading and static invocation |
 | 8f5f62db | Local targeted pilots | 4,260 | Profile-specific | 3,621 | 4,103 IDs shared with a0a6471b after deferring replaceable annotation factories |
+| 7ea2dacc | Local targeted pilots | 4,307 | Profile-specific | 3,661 | 3,973 IDs shared with 8f5f62db after adding class annotation lookup |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -22,7 +23,7 @@ The 48-shard replay reproduced 10,039 trials. Of 2,359 uncredited sites, 114 had
 
 Both replays verified original hits, controls and raw trials independently. The 169 new trials included 66 survivors, 84 compiler failures (58 exit 2), 17 application failures, one disagreement and one repeated value change. The one-input group used 194 K2 launches in 680 s on macOS ARM64 BellSoft 17.0.21.1+5. The two-input group used 422 in 1,364 s on Linux x64 Temurin 17.0.21.1+2.
 
-[Replaying 24 follow-up pilots](../integration/compiler_oracles/experiments.md#historical-controls) verified **125 distinct additions on 129 previously uncredited sites**, including 12 exhausted sites, two previously unreached sites and the blocked setter. They changed 85 application results, 39 warnings and one call count. Four sites still had application failures. The pilots used 1,086 K2 launches in 3,330 s summed across workers. The original 41.0% is unchanged.
+[Replaying 26 follow-up pilots](../integration/compiler_oracles/experiments.md#historical-controls) verified **128 distinct additions on 134 previously uncredited sites**, including 12 exhausted sites, two previously unreached sites and the blocked setter. They changed 88 application results, 39 warnings and one call count. The 128 include the factory from the residual replay once. Three sites still had application failures, one had a compiler failure and two survived. The pilots used 1,150 K2 launches in 3,494 s summed across workers. The original 41.0% is unchanged.
 
 The total includes all 100 [cross-revision proposals](../integration/compiler_oracles/experiments.md#select-inputs-across-revisions) from `646b0741`. Twenty-six had paired coverage and 74 needed fresh controls. The 87 proposals from `1777b518` were a subset. None earned credit until it ran on this compiler.
 
@@ -98,6 +99,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| 7ea2dacc | Initialization order for class, superclass, interface and companion annotations | 14 / 45 |
 | 8f5f62db | Top-level argument annotations before and after the first read of a bare parameter | 5 / 15 |
 | 8f5f62db | Bound accessor reads and lazy initialization of related member annotations | 19 / 51 |
 | a0a6471b | Explicit empty list of mutable properties in access observations | 2 / 20 |

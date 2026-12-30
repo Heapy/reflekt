@@ -76,6 +76,8 @@ RULES = (
     (r"^AnnotationGenerator\.(initialize|instance)$", "live-policy schema-update array-roles spelling defaults"),
     (r"^AnnotationFactory\.annotationFactory$|^AnnotationGenerator\.construct$", "schema-update indexed-layout defaults"),
     (r"ClassAnalyzer\.hasClassAnnotationTable$|AnnotationAccess\.constructor$", "class-queries array-roles defaults spelling"),
+    (r"^AnnotationAccess\.(classLookup|inspectHierarchy)$|^LiteralAnalyzer\.getAnnotationLookup$"
+     r"|^IndexScope\.classModifiers$", "service-discovery class-queries replacement scope inherited"),
     (r"AnnotationAccess\.canRead$", "nested-defaults feature-flags foreign-defaults columns array-roles"),
     (r"^AnnotationAccess\.(mayInitializeEnum|needsAnnotationScan(\$.*)?)$"
      r"|^MemberGenerator\.memberAnnotations$|^MetadataGenerator\.constructors$",
@@ -127,7 +129,6 @@ RULES = (
     (r"FileAnalyzer\.analyze$", "settings classes facades scope slots"),
     (r"FileAnalyzer\.collect$", "classes published-defaults"),
     (r"IndexScope\.(markerOrClass|hasOnlyMarkerInterfaces)$", "marker-edges replacement scope inherited"),
-    (r"IndexScope\.classModifiers$", "replacement scope inherited"),
     (r"IndexScope\.linksMembers$", "derivations scope inherited"),
     (r"IndexScope\.(indexed|origin)$", "origin-queries scope inherited hidden"),
     (r"IndexScope\.inCurrentModule$", "inherited hidden origin-queries scope"),

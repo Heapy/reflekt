@@ -65,6 +65,25 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(contract["REPORT.calls"], 13)
         self.assertEqual(len(contract["REPORT.fallback"]), 6)
 
+    def test_class_discovery_separates_header_hierarchy_and_companion_initialization(self):
+        name = "service-discovery"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(passes(name), 1)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 10,
+            "REPORT.fallback": [f"{site} {call} (indexed operation may require JVM fallback)"
+                                for site, call in [("38:46", "members"), ("39:44", "createInstance")]],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), [
+            "service", "Mail:true:[]", "true:[module, base]", "[send]:[module, base, capability]",
+            "Companion:[module, base, capability, factory]", "Inbox:[module, base, capability, factory, channel, instance]",
+        ])
+        for change in (expected.replace("true:[]", "true:[module]"), expected.replace("module, base]", "base]"),
+                       expected.replace("[send]", "[]"), expected.replace("capability, factory]", "capability]"),
+                       expected.replace("channel, instance", "instance, channel")):
+            self.assertEqual(audit.sample(change, expected), change)
+
     def test_bare_argument_triggers_earlier_parameter_annotations_in_declaration_order(self):
         name = "post-arguments"
         self.assertNotIn(name, profiles.PARTIAL)
