@@ -1,6 +1,9 @@
 package io.heapy.reflekt.invocation
 
 import io.heapy.reflekt.model.*
+import java.lang.annotation.IncompleteAnnotationException
+import java.lang.reflect.InvocationTargetException
+import java.lang.reflect.Modifier
 import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.TypeReference
 import kotlin.reflect.*
@@ -47,11 +50,26 @@ internal object ParameterKeys {
         if (index != key.index || kind != key.kind) return false
         val slot = if (this is ViewParameter) original else this
         if (slot !is ParameterMetadata) return true
-        // Keep both expanded annotations and lazy annotation readers (null)
-        // attached to the indexed parameter that owns them.
-        if (slot.metadata?.isEmpty() != true) return false
+        // Full may not open a private repeatable container. Never force that
+        // reader or a deferred indexed reader just to select a parameter key.
+        val annotations = slot.metadata ?: return false
+        if (annotations.isNotEmpty()) {
+            for (note in annotations) if (!Modifier.isPublic(note.annotationClass.java.modifiers)) return false
+            if (!annotations.match(key)) return false
+        }
         val token = slot.token
         // Raw Java relays can lose the component class or its nullability in Full.
         return token is TypeReference || (token.classifier as? KClass<*>)?.java?.isArray != true || token == key.type
+    }
+
+    // A replacement may remove an annotation default. The parameter still
+    // binds, and the missing element must fail only when it is read.
+    private fun List<Annotation>.match(key: KParameter): Boolean = try {
+        this == key.annotations
+    } catch (_: IncompleteAnnotationException) {
+        false
+    } catch (failure: InvocationTargetException) {
+        if (failure.targetException !is IncompleteAnnotationException) throw failure
+        false
     }
 }
