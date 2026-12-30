@@ -61,6 +61,8 @@ def _array_bounds(component, dimensions):
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "shelf": ("Shelf", None, "boundary.ShelfKt",
+              "shelf|0:0:[]|0:[key, value]|0:[key, value, item]|0:0:[key, value, item]|0:[key, value, item, spare]"),
     "mixer": ("Mixer", None, "boundary.MixerKt", "mixer|true:false|false:true|false:false|3:5:7|7|true:false:9"),
     "array-bounds": ("Archive", None, "boundary.ArchiveKt",
                      "archive|" + _array_bounds("String", 1) + "|" + _array_bounds("Integer", 2)),

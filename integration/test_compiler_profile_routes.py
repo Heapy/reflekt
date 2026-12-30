@@ -301,6 +301,24 @@ class ProfileRoutesTest(unittest.TestCase):
                          [["store-providers", "suite", "service-discovery", "creator-rows"]] * 3
                          + [["service-discovery", "suite", "creator-rows", "abstract"]])
 
+    def test_signature_headers_keep_class_observers_for_queries_and_the_unpaired_version(self):
+        plan = population("abcdef")
+        names = ["mail-annotations", "suite", "class-queries", "service-discovery", "shelf"]
+        hits = {name: {v: list(range(6)) for v in VERSIONS} for name in names}
+        hits["shelf"][VERSIONS[-1]].remove(5)
+        for site, (owner, method) in zip(plan["sites"], [
+            ("SignatureHeaders", "collect"), ("MetadataGenerator", "emitSignatureHeaders"),
+            ("AnnotationAccess", "signatureHeaders$lambda$0$0"), ("AnnotationAccess", "classLookup"),
+            ("ClassAnalyzer", "hasClassAnnotationTable"), ("AnnotationAccess", "classLookup"),
+        ]):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        table = route(plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:6]],
+                         [["service-discovery", "suite", "class-queries", "shelf"]] * 5
+                         + [["service-discovery", "suite", "class-queries", "mail-annotations"]])
+
     def test_discovery_keeps_the_older_class_queries_when_both_have_paired_coverage(self):
         names = ["class-queries", "service-discovery", "suite", "replacement"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}

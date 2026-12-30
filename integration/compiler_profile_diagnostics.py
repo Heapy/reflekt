@@ -188,6 +188,11 @@ def callable_views(*derived):
 
 
 SOURCE_CONTRACTS = {
+    "shelf": source_contract([], [
+        ("KProperty0", "GET|getter|0||kotlin.reflect.KProperty0.Getter", (28, 31), (30, 30), (34, 29)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (29, 25), (31, 28), (35, 25)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (32, 23), (33, 41)),
+    ]),
     "mixer": source_contract([], [
         ("KProperty", "GET|isConst|0||kotlin.Boolean", (16, 57)),
         ("KProperty", "GET|isLateinit|0||kotlin.Boolean", (16, 77)),

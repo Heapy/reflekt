@@ -18,6 +18,7 @@
 | ae8420e3 | Local targeted pilots | 4,351 | Profile-specific | 3,699 | Same sites as f8f88e33 with a new runtime classpath for unindexed superclass traversal |
 | b5862c48 | Local targeted pilots | 4,351 | Profile-specific | 3,699 | Same sites as ae8420e3 after changing runtime recovery of unindexed parent positions |
 | c9e79149 | Local targeted pilots | 4,351 | Profile-specific | 3,699 | Same sites as b5862c48 with the updated runtime for foreign type substitutions |
+| 67c60180 | Local targeted pilots | 4,388 | Profile-specific | 3,730 | 3,862 IDs shared with c9e79149 after adding signature header groups |
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
@@ -107,6 +108,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| 67c60180 | First access to annotated types in bound getter signatures. Nine earlier changes retained. | 17 / 39 |
 | c9e79149 | Callable flags and accessor dispatch. Three prior warning changes retained. | 2 / 16 |
 | c9e79149 | Inherited array bounds. Four more changed values on newly reached sites. | 3 / 27 |
 | c9e79149 | Annotation spellings on a separate BellSoft 21 plan. No additions on 17. | 15 / 21 |

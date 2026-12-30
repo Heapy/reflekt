@@ -853,3 +853,23 @@ at_slots transit-array21 array-roles 85 106 202 452 569 761 1136 1549 1780 1821 
 at_slots transit-route21 transit-labels 85 106 202 452 569 761 1136 1549 1780 1821 2079 2346 2696 3120 3168 3323 3475 3799 3947 4157 4216
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-za-route transit-labels
 ```
+
+On `67c60180` run
+
+```bash
+select_plan cfa0970331189d048d62f0ba4f77a756587cc4b252b3056604f728a85eeade94
+at_slots archive-regression array-bounds 314 346 362 852 1201 1551 2377 2435 2454 2919 3374 4344
+at_slots archive-baseline generic 314 852 2377 2454 4344
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zb-archive array-bounds
+at_slots shelf-older mail-annotations 143 340 628 658 707 730 798 819 940 970 1220 1326 1877 1952 2207 2366 2536 2794 3256 3304 3398 3551 3693 3718 3998 4194 4334 4339
+at_slots shelf-labels binary-labels 143 255 340 707 1047 2207 3718 4374
+at_slots shelf-service service-discovery 561 628 704 798 940 1295 1695 1813 2143 2756 2816 3304 4339
+at_slots shelf-query class-queries 561 628 704 798 940 1295 1695 2143 2756 2816 3304 4339
+at_slots goods-items shelf 143 255 340 707 730 798 1047 2207 2366 3718 4339 4374
+at_slots goods-rest shelf 628 658 704 819 940 970 1220 1326 1695 1877 1952 2536 2794 2816 3256 3304 3398 3551 3693 3998 4194 4334
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zb-goods shelf
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zb-transit-labels transit-labels
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zb-dispatch-views dispatch-views
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zb-access-grants access-grants
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zb-portable-parents portable-parents
+```

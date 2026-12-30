@@ -231,6 +231,28 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]],
                          ["44:25 call", "45:23 parameters", "46:25 callBy"])
 
+    def test_bound_getters_resolve_their_own_signature_in_type_argument_order(self):
+        from compiler_profile_grade import witness
+
+        name = "shelf"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(profiles.units(name), ["Shelf"])
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "shelf|0:0:[]|0:[key, value]|0:[key, value, item]|"
+                         "0:0:[key, value, item]|0:[key, value, item, spare]")
+        for change in (expected.replace("key, value", "value, key"), expected.replace("key, value", "key"),
+                       expected.replace("0:0:[]", "0:0:[item]"), expected.replace(", spare", "")):
+            response = audit.observations(name, change, {}, False)["values"]["application"]
+            self.assertEqual(response, change)
+            self.assertEqual(witness(name, dict(status="value_change", witnesses={"application": [expected, response]})),
+                             "application")
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 8)
+        self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]], [
+            "28:31 getter", "29:25 parameters", "30:30 getter", "31:28 parameters",
+            "32:23 call", "33:41 call", "34:29 getter", "35:25 parameters",
+        ])
+
     def test_callable_flags_and_bound_accessors_have_distinct_positions_and_results(self):
         name = "mixer"
         self.assertIn(name, profiles.PARTIAL)

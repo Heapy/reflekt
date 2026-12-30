@@ -83,8 +83,11 @@ RULES = (
     (r"^MetadataGenerator\.(emitDefaults|defaultReader)$", "live-policy defaults array-roles"),
     (r"^AnnotationGenerator\.(initialize|instance)$", "live-policy schema-update array-roles spelling defaults"),
     (r"^AnnotationFactory\.annotationFactory$|^AnnotationGenerator\.construct$", "schema-update indexed-layout defaults"),
-    (r"ClassAnalyzer\.hasClassAnnotationTable$|AnnotationAccess\.constructor$", "class-queries array-roles defaults spelling"),
-    (r"^AnnotationAccess\.(classLookup|inspectHierarchy)$|^LiteralAnalyzer\.getAnnotationLookup$"
+    (r"^AnnotationAccess\.constructor$", "class-queries array-roles defaults spelling"),
+    (r"^ClassAnalyzer\.hasClassAnnotationTable$|^SignatureHeaders\.|^AnnotationAccess\.(signatureHeaders(\$.*)?|classLookup)$"
+     r"|^MetadataGenerator\.emitSignatureHeaders$",
+     "service-discovery class-queries shelf release-parents replacement mail-annotations array-roles defaults spelling"),
+    (r"^AnnotationAccess\.inspectHierarchy$|^LiteralAnalyzer\.getAnnotationLookup$"
      r"|^IndexScope\.classModifiers$", "service-discovery class-queries release-parents replacement scope inherited"),
     (r"AnnotationAccess\.canRead$", "nested-defaults feature-flags foreign-defaults columns array-roles"),
     (r"^MemberGenerator\.(annotations|memberAnnotations)$",
