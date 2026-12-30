@@ -8,11 +8,11 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 **Current work** — close [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) on one [integrated candidate](#candidate-acceptance). Feature work resumes with [Zero-overhead Reflection](#zero-overhead-reflection) when both pass.
 
-[Format 51](architecture.md#changes-across-modules) requires a coordinated rebuild. The [50 → 51 rehearsal](quality-and-reliability.md#16-published-artifacts) passed. The [independent reviews](architecture.md#acceptance-audit) passed after two corrections to `33fdcbb8`.
+[Format 51](architecture.md#changes-across-modules) requires a coordinated rebuild. The [seven independent reviews](architecture.md#acceptance-audit) passed after the confirmed fixes. The integrated code also corrects forwarding receivers and inherited `Any` methods in source and installed parents.
 
-The [compiler campaign](https://github.com/Heapy/reflekt/actions/runs/52770661250), [quality suite](https://github.com/Heapy/reflekt/actions/runs/52770666958), [costs](https://github.com/Heapy/reflekt/actions/runs/52770672251) and [release rehearsal](https://github.com/Heapy/reflekt/actions/runs/52770677820) target `33fdcbb8`. Use them to identify blockers. Only results from the integrated revision can establish acceptance.
+At `c01ffd46` the [K2 matrix](https://github.com/Heapy/reflekt/actions/runs/52774608772), [Apple targets](https://github.com/Heapy/reflekt/actions/runs/52775509841), [operation replay](quality-and-reliability.md#15-operation-coverage) and [migration rehearsal](quality-and-reliability.md#16-published-artifacts) passed. Some [quality](https://github.com/Heapy/reflekt/actions/runs/52774667682) and [publication](https://github.com/Heapy/reflekt/actions/runs/52774673449) jobs never acquired a macOS runner. These results predate the receiver fixes.
 
-The remaining measured gaps are [core mutation coverage](quality-and-reliability.md#3-mutation-testing) and [paired costs](quality-and-reliability.md#13-performance-regressions). Recheck Full defaults, first use and rotating Lite dispatch.
+The [remaining gates](#candidate-acceptance) include [runtime mutation](quality-and-reliability.md#3-mutation-testing), a complete compiler score and [paired costs](quality-and-reliability.md#13-performance-regressions). The compiler plan at `ea345321` needs **1,904 of 4,760** sites. The [previous compiler run](https://github.com/Heapy/reflekt/actions/runs/52775165481) cannot establish that result.
 
 | Order | Milestone | What must be demonstrated |
 |---|---|---|
@@ -200,8 +200,9 @@ P2 · [Evidence and controls for §16](quality-and-reliability.md#16-published-a
 
 ### Candidate acceptance
 
-- [ ] Meet the [mutation thresholds](quality-and-reliability.md#3-mutation-testing) on the integrated candidate. Require 90% for core and resolution and 95% each for type relations and argument binding. Require **40%** of all compiler sites in a complete, reproducible campaign across both K2 versions. Count only reproducible changes to public observations. Report surviving, uncovered and unresolved sites. Prior runs and pilots cannot close this gate. The **85%** compiler target does not block either milestone or feature development.
-- [ ] Replay every required operation cell on Kotlin 2.4.21 and 2.5.0. Explain each inapplicable case. Confirm the same semantics, diagnostics, provider inventory and bytecode after clean and incremental histories.
+- [ ] Meet the [runtime mutation thresholds](quality-and-reliability.md#3-mutation-testing) on the integrated candidate. Require 90% for core and resolution and 95% each for type relations and argument binding.
+- [ ] Require **40%** of all compiler sites in a complete, reproducible campaign across both K2 versions. Count only reproducible changes to public observations. Report surviving, uncovered and unresolved sites. Prior runs and pilots cannot close this gate. The **85%** compiler target does not block either milestone or feature development.
+- [ ] Reconfirm the [operation replay](quality-and-reliability.md#15-operation-coverage) for every required cell on Kotlin 2.4.21 and 2.5.0. Explain each inapplicable case. Confirm the same semantics, diagnostics, provider inventory and bytecode after clean and incremental histories.
 - [ ] Verify the [K2 matrix](../.github/workflows/gradle-build.yml), [quality campaign](../.github/workflows/quality.yml), paired costs and [release rehearsal](../.github/workflows/release-verification.yml) for one revision. Include Apple targets, shrunk Android applications and independent local publications. Attach raw results and independent review findings.
 
 ## Zero-overhead Reflection

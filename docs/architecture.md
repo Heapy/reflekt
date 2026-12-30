@@ -21,6 +21,8 @@ Run `./gradlew build publishAllPublicationsToFixtureRepository` before the consu
 
 Seven independent reviews of `33fdcbb8` checked changes since `e808b536`. Architecture, incremental compilation, the public API, tests and performance methodology passed. Runtime review reproduced a [lost directory entry](../core/src/test/kotlin/io/heapy/reflekt/DynamicDirectoryTest.kt) during catalog publication. Transformation review found [companion annotation side effects](../integration/scenarios/MemberAnnotations.kt) on the wrong JVM owner. Both reviewers passed the corrections in `9862449a` and `b3864986`. The static reviews cover the implementation. Candidate execution and measured budgets remain separate gates.
 
+Follow-up reviews passed the [source](../integration/scenarios/InheritedAny.kt) and [linked](../integration/binary-members/GenericSlots.kt) receiver fixes and the [index initialization change](../core/src/main/kotlin/io/heapy/reflekt/index/Registry.kt). On Kotlin 2.4.21 and 2.5.0, both dependency swap directions matched Full with optimizations enabled and disabled. This includes mixed superclass order, inherited method and parameter annotations, receiver checks and supplied versus omitted arguments.
+
 The remaining cost review requires [paired measurements](quality-and-reliability.md#13-performance-regressions) on the integrated revision.
 
 ## Module boundaries
