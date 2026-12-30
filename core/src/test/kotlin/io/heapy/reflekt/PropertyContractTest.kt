@@ -374,6 +374,25 @@ class PropertyContractTest {
         }
     }
 
+    @Test fun methodGetterAndFieldSetterObserveTheirOwnGrantBits() {
+        val details = buildMetadata {
+            property(Cell.hidden, FUNCTION_PRIVATE or FUNCTION_FIELD or FUNCTION_GETTER_METHOD, FUNCTION_PRIVATE)
+        }
+        val ref = assertIs<KMutableProperty1<Cell, String>>(details.expose(Cell.hidden))
+        val owner = Cell("initial")
+        val getter = ref.getter
+        val setter = ref.setter
+        setIndexedAccessible(getter, true)
+        setter.call(owner, "first")
+        setIndexedAccessible(setter, false)
+        assertEquals("first", getter.call(owner))
+        assertFailsWith<IllegalAccessException> { setter.call(owner, "denied") }
+        setIndexedAccessible(getter, false)
+        setIndexedAccessible(setter, true)
+        setter.call(owner, "second")
+        assertFailsWith<IllegalAccessException> { getter.call(owner) }
+    }
+
     @Test fun setterOnlyOpensTheGetterWhenBothUseTheSameBackingField() {
         val owner = Cell("initial")
         for (shape in listOf(FUNCTION_FIELD, FUNCTION_ACCESS_MASK)) {
