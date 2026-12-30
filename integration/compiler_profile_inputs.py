@@ -61,6 +61,7 @@ def _array_bounds(component, dimensions):
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "flag-board": ("FlagBoard", None, "boundary.FlagBoardKt", "flags|[false:true:Double[][]:Float[], true:true:Long[][]:Byte[]]"),
     "transfers": ("TransferQueue", None, "boundary.TransferQueueKt", "transfers|[large:Long[]:Byte[][], number:String[]:Integer[][]]"),
     "stock": ("Stock", None, "boundary.StockKt", "stock|7:3:[]|0:[weight]|0:[weight, zone]|0:[weight, zone]"),
     "parcel-order": ("Parcels", None, "boundary.ParcelsKt", "parcel|[]|[default, explicit]|EXPRESS:[BOX]|true|[default, explicit]"),
@@ -516,6 +517,7 @@ for profile in OWNER_PROFILES:
     LIBRARIES[profile] = FIXTURES / "MethodParents.kt"
 LIBRARIES["extension-annotations"] = FIXTURES / "AnnotatedExtensions.kt"
 LIBRARIES["archived-annotations"] = FIXTURES / "ArchivedContract.kt"
+LIBRARIES["flag-board"] = FIXTURES / "TraceFlags.kt"
 LIBRARIES["transfers"] = FIXTURES / "Transfers.kt"
 LIBRARIES["binary-arguments"] = BINARY_ARGUMENTS / "Inherited.kt"
 LIBRARIES["binary-labels"] = FIXTURES / "ColumnLabels.kt"
