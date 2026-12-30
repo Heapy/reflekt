@@ -206,10 +206,13 @@ Read `audit.json` for the inventory digest and source identities, the per-target
 
 ## Compare optimization and diagnostic modes
 
-For a JVM profile with checked source positions and signatures, run the same consumer with all optional passes enabled and disabled. This replaces any profile-specific pass exclusions. Each REPORT execution must match Full and the source contract. STRICT must reject exactly the reported locations, operations and reasons. A warning-free stage must emit identical classes in both modes. A binary reader uses its own mode's producer. A rejection never earns mutation credit.
+For a JVM profile with checked source positions and signatures, run the same consumer with all optional passes enabled and disabled. This replaces any profile-specific pass exclusions. Each REPORT execution must match the reference and the source contract. STRICT must reject exactly the reported locations, operations and reasons. A warning-free stage must emit identical classes in both modes. A binary reader uses its own mode's producer. A rejection never earns mutation credit.
+
+For `lite` and `facades`, prepare `mutationAdapters` as above. Only the transformed programs load the Reflekt bridge. Use `--adapters` to select a different adapter manifest.
 
 ```sh
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-modes intersections
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-facades facades
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-tags portable-tags
 ```
 
@@ -217,7 +220,7 @@ Portable profiles skip the JVM pass matrix. Both policies must compile complete 
 
 ## Reachability map
 
-Run the controls alone to plan which profile can exercise each instruction. `suite` adds the paired campaign’s application. Any subset of profile names is valid. Omit `js`, `lite`, `lite-shadow` and `serialization` to avoid their optional inputs.
+Run the controls alone to plan which profile can exercise each instruction. `suite` adds the paired campaign’s application. Any subset of profile names is valid. Omit `js`, `lite`, `lite-shadow`, `facades` and `serialization` to avoid their optional inputs.
 
 ```sh
 python3 integration/compiler_audit.py --jar "$jar" --out build/check-map --map-only \
