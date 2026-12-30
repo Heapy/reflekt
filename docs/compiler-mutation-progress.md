@@ -2,7 +2,9 @@
 
 ## Current acceptance
 
-**40% mandatory minimum and 85% engineering target.** Both remain unverified. With overload headers from `09076d0f`, the full inventory at `914d1d20` has 4,567 sites. It needs **1,827** and **3,882** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
+**40% mandatory minimum and 85% engineering target.** Both remain unverified. With the generic bounds change at `d5010b88`, 4,591 sites require **1,837** and **3,903** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
+
+Against `914d1d20`, 4,322 IDs matched. Method comparison found 4,535 unchanged positions, 37 new and 19 modified. Repeat constructor tests after the shared type traversal moved to `AnnotationAccess.marked`.
 
 Against `06e338ce`, 4,149 IDs matched. Method comparison found 4,369 unchanged positions, 143 new and 55 modified. Check paired coverage of 18 changed sites in `NestedAnnotationReaders` first. The call to `OverloadHeaders.groups` is guarded on 2.4.21. Keep all 126 new sites in that file.
 
@@ -124,6 +126,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| 914d1d20 | Missing required arguments with nested type arguments. Eleven earlier constructor changes retained. | 5 / 29 |
 | fccd5223 | Diagnostic choices within four inputs. Eight retained. All nine additional changes already known on 33c60d07. | 9 / 24 |
 | 1271226d | Direct and erased constructor parameters. One further change had no earlier pair. | 10 / 22 |
 | 8648b554 | Constructor annotation loading before invocation | 12 / 19 |

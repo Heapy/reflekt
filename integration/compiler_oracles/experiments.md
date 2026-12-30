@@ -960,4 +960,8 @@ On `914d1d20` run
 select_plan ded44c2094e2bb516a2ff85164355b77b6ce81941c9997cdaafcc8c56a6ce59c
 at_slots tickets-overloads admissions 439 645 1082 1102 1340 1506 2027 2179 2849 3347 3649
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zg-entry admissions
+at_slots tickets-other admissions 69 902 1730 1896 2455 2666 2800 3063 3105 3313 3432
+at_slots manifest-contract member-contract 69 520 997 2069 2445 2866 3284 3988
+at_slots manifest-nested manifests 69 439 520 902 997 1082 1340 1506 1896 2027 2069 2445 2455 2666 2800 2849 2866 3063 3105 3284 3313 3347 3432 3649 3988
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zg-missing manifests
 ```

@@ -42,6 +42,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | store-providers | Query companions through KClass values. Observe a private sibling's parent before the companion, defer later siblings and read all children if there is no companion. |
 | service-discovery | Separate cold name and instance queries from class flags, inherited members, companion discovery and construction using observable enum initialization order. |
 | post-arguments | A plain call must leave both enum types cold. Read the unannotated last parameter, verify the earlier arguments initialize in order, and invoke the top-level function with omitted values. |
+| manifests | Reject omitted required arguments, then retry with nested maps and lists. Check when type arguments with enum defaults initialize and when the optional count is computed. |
 | admissions | Contrast a typed constructor call, inspection of a binary-only marker and repeated reflective calls. Check the first initialization of annotated parameter classifiers and an erased generic bound. |
 | mail-annotations | Call two methods before reading bound getter and setter parameter annotations. Check when each owner's method, constructor and input enums initialize, then verify the values and the write. |
 | enum-layers | Override enum-bearing defaults through both an annotation and a nonempty array of annotations. Verify initialization of both hidden enum types before reading the explicitly empty values. |

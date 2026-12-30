@@ -431,3 +431,9 @@ All nine were previously known on `33c60d07`. Replaying the four-input schedule 
 - At `06e338ce`, `release-parents` changed none of five and `shelf` changed three of seven (36 launches in 95 s and 28 in 119 s). `published-types` retained those three, omitted both `kind` and `access` on a newly paired site, survived three and failed compilation once (64 in 190 s). [Incremental replay](incremental-score.md) confirmed four of all eight changed positions. The additional position has no earlier paired comparison.
 
 All 11 constructor witnesses from `tickets-repeat` remained on unchanged methods at `06e338ce` and again at `914d1d20` (52 launches in 199 s and 52 in 210 s). Both modes checked all five positions on each K2. These repeats add no new detections.
+
+### Missing constructor arguments at 914d1d20
+
+`manifests` requires `callBy` to reject a missing argument and identify its name. It observes when rendering the rejection initializes annotations on the inner value of a map and the key of a nested map with a star projection. Valid retries check a dependent count and both constructor effects. Full, control, coverage and restored runs agreed. REPORT and STRICT checked seven operations including six fallbacks on each compiler with optimizations enabled and disabled.
+
+Replay added **five on 29 shared sites** at `AnnotationAccess.needsCallerHeaders` and retained all 11 earlier `admissions` changes. Four nested type decisions survived `member-contract`. Another previously failed compilation on both earlier profiles. Four changes lost both initialization events, the fifth only the key. The new input changed 12 of 25, with ten survivors, one disagreement and one failure each at compile time and runtime (82 K2 launches in 412 s). `manifest-contract` used 24 launches in 130 s and `tickets-other` used another 22 in 133 s reusing the `tickets-overloads` controls. The schedule with these three measured profiles retains a witness at all 16 sites.

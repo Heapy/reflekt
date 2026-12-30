@@ -96,11 +96,12 @@ RULES = (
      r"|^IndexScope\.classModifiers$",
      "service-discovery class-queries published-types release-parents replacement scope inherited"),
     (r"AnnotationAccess\.canRead$", "nested-defaults feature-flags foreign-defaults columns array-roles"),
-    (r"^MemberGenerator\.(annotations|memberAnnotations)$",
+    (r"^MemberGenerator\.(annotations|memberAnnotations)$"
+     r"|^AnnotationAccess\.(mayInitializeEnum|needsAnnotationScan(\$.*)?|replaceable(\$.*)?)$",
      "mail-annotations release-marks static-orders post-arguments member-contract enum-layers"),
-    (r"^AnnotationAccess\.(mayInitializeEnum|needsAnnotationScan(\$.*)?|replaceable(\$.*)?|needsCallerHeaders(\$.*)?)$"
+    (r"^AnnotationAccess\.(marked|needsCallerHeaders(\$.*)?)$"
      r"|^MemberGenerator\.callerFlags$|^MetadataGenerator\.constructors$",
-     "admissions mail-annotations release-marks post-arguments member-contract enum-layers"),
+     "admissions manifests mail-annotations release-marks post-arguments member-contract enum-layers"),
     (r"AnnotationAccess\.containsEnumArray$", "enum-layers release-marks post-arguments mail-annotations array-roles defaults"),
     (r"AnnotationAccess\.(mayOmitEnum|needsInitialization)$", "enum-layers array-roles defaults"),
     (r"\.(isRuntimeAnnotation|annotationConstructor)|AnnotationAccess\.", "array-roles defaults spelling"),
