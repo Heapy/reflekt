@@ -42,7 +42,7 @@ gh run download "$RUN" --pattern "seed-$SEED-*" --dir build/generated-reports
 python3 integration/generated_matrix.py --input build/generated-reports --seed "$SEED" --revision "$(git rev-parse HEAD)"
 ```
 
-Offline replay of [seed 2026365](https://github.com/Heapy/reflekt/actions/runs/52651997327/attempts/1) at `59820d5b` matched 155,768 observations per Kotlin version across 2,048 programs. Both versions replayed 100 edits with ten expected failures and detected a stale provider. A separate injected binding error reduced a 33-argument call to the single offending parameter, `p31`. See [replay](contributing.md#replaying-a-failure) for the exit codes.
+Offline replay of [seed 2026366](https://github.com/Heapy/reflekt/actions/runs/52685289781/attempts/1) at `a0a6471b` matched 155,376 observations per Kotlin version across 2,048 programs. Both versions replayed 100 edits with nine expected failures and detected a stale provider. A separate injected binding error reduced a 33-argument call to the single offending parameter, `p31`. See [replay](contributing.md#replaying-a-failure) for the exit codes.
 
 | Generated cases | Defects to expose |
 |---|---|
@@ -68,6 +68,8 @@ The [conversion suite](../integration/scenarios/static/ConversionFailures.kt) co
 [Mixed callers](../integration/scenarios/ForeignKeys.kt) exchange argument maps with [untransformed Java](../integration/scenarios/java/cases/NativeKeys.java). The previous runtime rejected the constructor keys on both Kotlin versions with Full installed. Also check the [frozen clients](../integration/binary-members.sh) with Full alone. An adapter can change which implementation supplies an incomplete member group.
 
 [Member annotations](../integration/scenarios/MemberAnnotations.kt) used to initialize an unrelated enum on a plain call. Check call order against user map lookups, constructor defaults, failed initialization and retry. A bound getter, setter or setter parameter can load sibling methods and then constructors on both versions. Kotlin 2.5 reads the unbound member independently. Verify `@JvmStatic` calls with and without a receiver, including a setter with no annotations of its own. A bare last argument triggers both preceding readers on constructors and Kotlin 2.5 methods. The instance receiver triggers neither. Ordinary optional parameters resolve a static caller before the first map lookup. Value-class defaults alone defer that read until binding succeeds. JDK 17 can enumerate identical classes in different orders across processes. Check the order inside each JVM. The [core tests](../core/src/test/kotlin/io/heapy/reflekt/DeferredAnnotationsTest.kt) also exercise overloads, missing signature types and concurrent publication. The [frozen bridge](../integration/binary-members/Bridges.kt) keeps six enum initializers cold during lookup and invocation. Kotlin 2.4 loads five on method access and the property separately. Kotlin 2.5 loads one per read.
+
+The [frozen STRICT client](../integration/annotation-replacement.sh) replaces two marker annotations with enum defaults. Neither an ordinary method call nor an explicit argument may initialize them. The first method annotation read loads both on 2.4.21 and just the method on 2.5.0. Reading the parameter’s local wrapper then loads the nested binary default on both.
 
 Record [reference-library discrepancies](library-bugs.md) by exact version, fixture and expected result. Fail if an exception stops matching. Never suppress a whole operation for one discrepancy.
 
@@ -106,7 +108,7 @@ At `257244d7` [hosted PIT](https://github.com/Heapy/reflekt/actions/runs/5263627
 
 At `e416abfb` Linux JDK 17 killed 2,364/2,626 core mutations, exactly the required minimum. PIT reported 213 survivors, 33 uncovered sites and 16 timeouts. Binding reached 172/177. Types and resolution were unchanged. All 16 seeds failed their named checks on both compilers.
 
-At `31546ccb` macOS JDK 17 PIT killed 2,595/2,883 core mutations, the exact minimum. All 233 survivors, 39 uncovered sites and 16 timeouts remain in the denominator. Types reached 371/385, binding 197/205 and resolution 282/296. On Linux `afe847cc` reached 2,538/2,819 and detected all 16 seeded defects on both Kotlin versions. The [Full boundary tests](../core/src/test/kotlin/io/heapy/reflekt/FullBoundaryTest.kt) load Kotlin reflection in an isolated consumer so ordinary core tests still run without it.
+The [hosted core check](https://github.com/Heapy/reflekt/actions/runs/52685289781/job/163048830209) at `a0a6471b` killed 2,594/2,883, one short of 90%. The same code at `31546ccb` reached 2,595 locally on macOS JDK 17. The raw PIT records differed at `CallableCache.kt:42` only. An invalid probe mask timed out on Linux and failed a test locally. Keep all 233 survivors, 39 uncovered sites and 17 hosted timeouts in the denominator. Types reached 371/385, binding 197/205 and resolution 282/296. On Linux `afe847cc` reached 2,538/2,819 and detected all 16 seeded defects on both Kotlin versions. The [Full boundary tests](../core/src/test/kotlin/io/heapy/reflekt/FullBoundaryTest.kt) load Kotlin reflection in an isolated consumer so ordinary core tests still run without it.
 
 #### Compiler calibration
 
@@ -496,6 +498,7 @@ At [`2ac754f6`](https://github.com/Heapy/reflekt/actions/runs/52590809583) the b
 | [`257244d7`](https://github.com/Heapy/reflekt/actions/runs/52636246361) | 3m17s | 2m47s | 11m26s / 10m40s | 7m21s / 10m40s |
 | [`bcc4b9ef`](https://github.com/Heapy/reflekt/actions/runs/52667208571) | 3m19s | 2m44s | 10m07s / 7m41s | 9m35s / 5m49s |
 | [`afe847cc`](https://github.com/Heapy/reflekt/actions/runs/52678655630) | 3m57s | 3m37s | 8m46s / 9m52s | 7m04s / 6m27s |
+| [`a0a6471b`](https://github.com/Heapy/reflekt/actions/runs/52685275793) | 3m48s | 2m58s | 7m15s / 11m18s | 6m31s / 10m46s |
 
 | Lane | Trigger | Target duration |
 |---|---|---:|
