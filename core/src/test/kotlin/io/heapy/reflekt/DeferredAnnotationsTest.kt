@@ -313,6 +313,28 @@ class DeferredAnnotationsTest {
         assertEquals(listOf("method", "parameter"), calls)
     }
 
+    private class Constructed(val id: String = "fresh")
+
+    @Test fun aConstructorWithOmissionsDoesNotReadItsOwnAnnotations() {
+        for (grouped in listOf(false, true)) {
+            val builder = MetadataBuilder()
+            val broken = ExceptionInInitializerError("constructor annotation")
+            var reads = 0
+            val notes = builder.deferredAnnotations(grouped, true) { reads++; throw broken }
+            builder.add(::Constructed, typeOf<(String) -> Constructed>(), FUNCTION_CONSTRUCTOR, notes) {
+                if (isOmitted(it[0])) Constructed() else Constructed(it[0] as String)
+            }
+            builder.plainParameter("id", PARAMETER_VALUE or PARAMETER_OPTIONAL)
+            val fn = builder.build().functions.getValue(::Constructed)
+            assertEquals("fresh", (fn.callBy(emptyMap()) as Constructed).id)
+            assertEquals("explicit", (fn.call("explicit") as Constructed).id)
+            assertEquals(0, reads)
+            assertSame(broken, assertFails { fn.annotations })
+            assertEquals("fresh", (fn.callBy(emptyMap()) as Constructed).id)
+            assertEquals(1, reads)
+        }
+    }
+
     @Test fun descriptorReadsScanMembersBeforeConstructorsButConstructorReadsAreIndependent() {
         for (constructorFirst in listOf(false, true)) {
             val builder = MetadataBuilder()

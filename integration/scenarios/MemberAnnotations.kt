@@ -27,7 +27,7 @@ annotation class ReadGetter(val signal: GetterSignal)
 annotation class ReadSetter(val signal: SetterSignal)
 annotation class ReadBroken(val signal: BrokenSignal)
 
-class TimedMember @ReadConstructor(ConstructorSignal.READY) constructor() {
+class TimedMember @ReadConstructor(ConstructorSignal.READY) constructor(val id: String = "fresh") {
     @ReadMethod(MethodSignal.READY)
     fun marked(@ReadInput input: String = "default") = input
 }
@@ -93,7 +93,8 @@ private fun compareArgumentReads() {
 fun compareMemberAnnotations() {
     compareArgumentReads()
     val ctor = TimedMember::class.constructors.single()
-    val owner = ctor.call()
+    val owner = ctor.callBy(emptyMap())
+    check(owner.id == "fresh" && memberEvents.isEmpty())
     val method = TimedMember::class.members.single { it.name == "marked" }
     val (receiver, input) = method.parameters
     check(input.isOptional && method.callBy(mapOf(receiver to owner, input to "explicit")) == "explicit")
