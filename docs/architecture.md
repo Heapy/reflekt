@@ -154,7 +154,9 @@ The [type graph](../core/src/main/kotlin/io/heapy/reflekt/types/graph/TypeGraph.
 
 ## Changes across modules
 
-Format 46 adds `MetadataBuilder.deferredAnnotations`. A generated reader captures member annotations that can initialize enums, including nested defaults. Ordinary explicit arguments and constructor defaults leave the reader cold. An instance default stub or static caller can read method annotations during binding. Bound properties can trigger a [descriptor scan](quality-and-reliability.md#1-differential-fuzzing) even on Kotlin 2.5. Publish immutable results without holding a lock across user initialization. [Rebuild indexed libraries and consumers together](migration.html).
+Format 47 preserves JVM annotation initialization during class and accessor queries. [ClassAnnotationLookup](../core/src/main/kotlin/io/heapy/reflekt/index/ClassAnnotationLookup.kt) reads the JVM header only where an enum default can run. Both literal and indexed queries follow the same policy for parents, interfaces and nested declarations. The declaring file supplies private nested tokens in source order without publishing an incomplete list. Class annotations use a separate reader so resolving an accessor need not initialize the class. [Rebuild indexed libraries and consumers together](migration.html).
+
+Format 46 adds `MetadataBuilder.deferredAnnotations`. A generated reader captures member annotations that can initialize enums, including nested defaults. Ordinary explicit arguments and constructor defaults leave the reader cold. An instance default stub or static caller can read method annotations during binding. Bound properties can trigger a [descriptor scan](quality-and-reliability.md#1-differential-fuzzing) even on Kotlin 2.5. Publish immutable results without holding a lock across user initialization.
 
 Kotlin 2.5 reads JVM declarations separately. Reading any argument’s annotations loads [all physical parameters](../core/src/main/kotlin/io/heapy/reflekt/metadata/MetadataBuilder.kt) in order, even when the requested parameter has none. Instance receivers stay separate. Both versions use this rule for constructors.
 
