@@ -155,6 +155,7 @@ class ProfileRoutesTest(unittest.TestCase):
             "CallableMetadataGenerator.emitAnyMethod": "member-contract intersections route-registry slots",
             "CallableMetadataGenerator.emitFull": "catalog-keys facts platform-types route-registry",
             "CallableMetadataGenerator.emitParameters$lambda$2": "binary-arguments dispatch-orders slots defaults",
+            "ParameterLayout.hasPropertyShape": "bindings reified restricted accessors",
             "InvokerGenerator.kotlinCall": "omissions dispatch-orders masks slots",
             "MetadataGenerator.generate": "generic-registry local-rows array-roles slots",
             "MetadataGenerator.generate$lambda$0": "generic-registry local-rows array-roles slots",

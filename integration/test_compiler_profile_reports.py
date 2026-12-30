@@ -432,6 +432,48 @@ def bindings_log(extra=False):
     return "\n".join(lines) + "\n"
 
 
+class ReifiedWarningsTest(unittest.TestCase):
+    def observe(self, text):
+        return observations("reified", PROFILES["reified"][-1], {"GenericAccess": text}, True)
+
+    def test_generic_property_requires_its_own_warning_and_exact_type_parameter_signatures(self):
+        risky = WARNINGS["reified"]
+        self.assertEqual(len(risky), 8)
+        self.assertEqual(risky[0], "23:39 declaredMemberExtensionProperties")
+        sites = risky + SAFE_SITES["reified"]
+        self.assertEqual(len(sites), 17)
+        operations = {
+            "simpleName": class_signature("simpleName"),
+            "isReified": "KOTLIN|kotlin.reflect.KTypeParameter|kotlin.reflect.KTypeParameter|GET|isReified|0||kotlin.Boolean|false",
+            "call": "KOTLIN|kotlin.reflect.KCallable|kotlin.reflect.KCallable|FUNCTION|call|0|kotlin.Array...|*|false",
+        }
+        for name in ("typeParameters", "parameters"):
+            operations[name] = f"KOTLIN|kotlin.reflect.KCallable|kotlin.reflect.KCallable|GET|{name}|0||kotlin.collections.List|false"
+
+        def log(warnings):
+            lines = ["info: reflekt compilation report: calls=17 constants=0 direct=0 standard=0 "
+                     "indexed=17 fallback=0 unsupported=0 supportedCoverage=100.0%"]
+            for number, label in enumerate(sites, 1):
+                position, name = label.split()
+                call = operations.get(name, binding_signature(name))
+                prefix = f"GenericAccess.kt:{position}: info: reflekt"
+                lines.append(f"{prefix} decision {number} {call} Indexed risk={str(label in warnings).lower()}")
+                if label in warnings:
+                    lines.append(f"{prefix} REPORT: {name} (indexed operation may require JVM fallback)")
+            return "\n".join(lines) + "\n"
+
+        text = log(risky)
+        self.assertEqual(self.observe(text)["values"]["REPORT.fallback"], risky)
+        self.assertEqual(self.observe(log(risky[1:]))["values"]["REPORT.fallback"], risky[1:])
+        for before, after in (("23:39: info: reflekt REPORT", "25:36: info: reflekt REPORT"),
+                              ("KTypeParameter|GET|isReified", "KType|GET|isReified"),
+                              ("KCallable|GET|typeParameters", "KClass|GET|typeParameters"),
+                              ("call|0|kotlin.Array...", "call|0|kotlin.Array")):
+            with self.subTest(before=before):
+                self.assertIn(before, text)
+                self.assertEqual(self.observe(text.replace(before, after))["status"], "report_error")
+
+
 class BindingWarningsTest(unittest.TestCase):
     def observe(self, text):
         return observations("bindings", PROFILES["bindings"][-1], {"Bindings": text}, True)

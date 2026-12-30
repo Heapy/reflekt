@@ -231,8 +231,8 @@ RULES = (
     (r"Reference|SuspendViews\.", "handles bridges accessors"),
     (r"AccessibilityAnalyzer\.isInheritedEnumMethod$", "commands bindings"),
     (r"AccessibilityAnalyzer\.(supportsMethodIndex|supportsPropertyIndex)$", "shelf-views bindings restricted accessors"),
-    (r"AccessibilityAnalyzer\.(supportsCallableIndex|supportsAccessors)$"
-     r"|ParameterLayout\.hasPropertyShape$", "bindings restricted accessors"),
+    (r"AccessibilityAnalyzer\.(supportsCallableIndex|supportsAccessors)$", "bindings restricted accessors"),
+    (r"ParameterLayout\.hasPropertyShape$", "bindings reified restricted accessors"),
     (r"ParameterLayout\.isObjectReceiver$", "static-receiver slots reified bridges"),
     (r"ParameterLayout\.|CallableModifiers\.", "slots reified bridges"),
     (r"AccessibilityAnalyzer\.requiresJvmAccess$", "rejections jvm-factories detached-rows creation-full restricted"),

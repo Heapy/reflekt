@@ -24,8 +24,8 @@ WARNINGS = {
     "class-queries": ["37:26 typeParameters", "39:26 supertypes", "46:23 primaryConstructor"],
     "bindings": ["57:30 declaredMemberProperties"],
     "outer-local": ["20:25 callBy", "20:43 parameters"],
-    "reified": ["24:51 typeParameters", "25:36 declaredMemberFunctions", "26:26 typeParameters",
-                "31:62 parameters", "31:88 call", "32:18 parameters", "32:43 call", "declaredMemberExtensionProperties"],
+    "reified": ["23:39 declaredMemberExtensionProperties", "24:51 typeParameters", "25:36 declaredMemberFunctions",
+                "26:26 typeParameters", "31:62 parameters", "31:88 call", "32:18 parameters", "32:43 call"],
     "java-owners": ["18:29 call", "19:41 call"],
     "restricted": ["40:39 declaredMemberExtensionProperties", "41:33 declaredMemberExtensionProperties",
                    "42:39 declaredMemberExtensionProperties", "44:35 primaryConstructor", "45:33 primaryConstructor",
@@ -68,7 +68,8 @@ SAFE_SITES = {
                  "53:29 declaredMembers", "54:28 declaredMemberFunctions", "55:27 declaredMemberFunctions",
                  "56:39 declaredMemberFunctions"],
     "outer-local": ["19:41 members", "19:61 name"],
-    "reified": ["29:31 declaredMemberFunctions", "30:44 declaredMemberFunctions"],
+    "reified": ["9:61 simpleName", "24:40 name", "24:79 isReified", "26:15 name", "26:54 isReified",
+                "28:45 memberProperties", "28:71 name", "29:31 declaredMemberFunctions", "30:44 declaredMemberFunctions"],
     "java-owners": ["17:33 memberFunctions", "20:33 superclasses", "21:34 allSupertypes", "23:40 createInstance"],
     "lite-shadow": ["15:37 kotlin", "15:44 isFinal"],
     "local-rows": ["33:31 declaredMemberFunctions", "34:30 memberFunctions",
@@ -1095,6 +1096,16 @@ def source_signature(owner, signature):
 
 def checked_signature(profile, row):
     name = row.operation.split("|")[4]
+    if profile == "reified":
+        if name == "simpleName":
+            return class_signature(name)
+        if name == "isReified":
+            return source_signature("KTypeParameter", "GET|isReified|0||kotlin.Boolean")
+        if name in {"typeParameters", "parameters"}:
+            return source_signature("KCallable", f"GET|{name}|0||kotlin.collections.List")
+        if name == "call":
+            return source_signature("KCallable", "FUNCTION|call|0|kotlin.Array...|*")
+        return binding_signature(name)
     if profile == "compatibility" and name == "typeOf":
         return source_signature(*TYPE_OF)
     if (profile in {"bindings", "stored", "parent-rows", "local-rows", "derivations"}
@@ -1110,7 +1121,7 @@ def checked_signature(profile, row):
 
 
 CHECKED_PROFILES = {
-    "bindings", "parent-rows", "local-rows", "class-queries", "dsl-owners", "stored", "parent-shapes",
+    "bindings", "reified", "parent-rows", "local-rows", "class-queries", "dsl-owners", "stored", "parent-shapes",
     "columns", "compatibility", "derivations", "jvm-factories", "foreign-defaults", "creation-full", "rejections",
 }
 
