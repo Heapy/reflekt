@@ -22,6 +22,7 @@ internal class HeaderCases {
     enum class LeftValue { YES; init { (javaClass.classLoader as HeaderClasses).reads += "left" } }
     enum class RightValue { YES; init { (javaClass.classLoader as HeaderClasses).reads += "right" } }
     enum class NestedValue { YES; init { (javaClass.classLoader as HeaderClasses).reads += "nested" } }
+    enum class RemoteValue { YES; init { (javaClass.classLoader as HeaderClasses).reads += "remote" } }
 
     annotation class Local(val value: ChildValue = ChildValue.YES)
     annotation class Parent(val value: BaseValue = BaseValue.YES)
@@ -29,11 +30,13 @@ internal class HeaderCases {
     annotation class First(val value: LeftValue = LeftValue.YES)
     annotation class Second(val value: RightValue = RightValue.YES)
     annotation class Member(val value: NestedValue = NestedValue.YES)
+    annotation class FromBase(val value: RemoteValue = RemoteValue.YES)
 
     @Ancestor interface Root
     @First interface Left : Root
     @Second interface Right : Root
-    @Parent open class Base
+    @FromBase interface Remote
+    @Parent open class Base : Remote
     @Local class Child : Base(), Left, Right {
         @Member class Nested
     }
@@ -41,8 +44,8 @@ internal class HeaderCases {
 
 class ClassAnnotationLookupTest {
     private val declaration = listOf("child", "base")
-    private val descriptors = declaration + listOf("left", "right", "root")
-    private val jvm = declaration + listOf("left", "root", "right")
+    private val descriptors = declaration + listOf("left", "right", "remote", "root")
+    private val jvm = declaration + listOf("remote", "left", "root", "right")
 
     private fun HeaderClasses.entry(bits: Int) = TypeEntry(
         child, emptyList(), emptyList(), { reads += "instance"; this }, bits or CLASS_FINAL,
@@ -117,8 +120,8 @@ class ClassAnnotationLookupTest {
             assertEquals(expected, classes.reads)
         }
         verify(HeaderCases.Base::class, declaration)
-        verify(HeaderCases.Left::class, declaration)
-        verify(HeaderCases.Right::class, declaration + listOf("left", "root"))
+        verify(HeaderCases.Left::class, declaration + "remote")
+        verify(HeaderCases.Right::class, declaration + listOf("remote", "left", "root"))
         verify(String::class, jvm)
     }
 

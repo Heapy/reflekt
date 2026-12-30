@@ -57,25 +57,27 @@ private fun KClass<*>.readNested(stopAtCompanion: Boolean) {
     }
 }
 
-// Descriptor resolution discovers the direct interfaces before examining their parents.
+// Descriptors load all direct interfaces, then follow each branch in declaration order.
 private fun KClass<*>.readDescriptors() {
-    val seen = hashSetOf<Class<*>>()
-    fun visit(type: Class<*>) {
+    val seen = hashSetOf<KClass<*>>()
+    fun visit(type: KClass<*>) {
         if (!seen.add(type)) return
-        val interfaces = type.interfaces
-        for (parent in interfaces) parent.kotlin.readHeader()
-        for (parent in interfaces) visit(parent)
-        type.superclass?.let(::visit)
+        val parents = type.parents()
+        for (parent in parents) if (parent.java.isInterface) parent.readHeader()
+        for (parent in parents) visit(parent)
     }
-    visit(java)
+    visit(this)
 }
 
-// Full inspects the leading interfaces while deciding whether to supply implicit Any.
-private fun KClass<*>.directParents(): List<KClass<*>> {
-    val parents = indexedEntry(this)?.details?.superclasses ?: buildList {
+private fun KClass<*>.parents(): List<KClass<*>> =
+    indexedEntry(this)?.details?.superclasses ?: buildList {
         java.superclass?.let { add(it.kotlin) }
         java.interfaces.forEach { add(it.kotlin) }
     }
+
+// Full inspects the leading interfaces while deciding whether to supply implicit Any.
+private fun KClass<*>.directParents(): List<KClass<*>> {
+    val parents = parents()
     for (parent in parents) {
         if (!parent.java.isInterface) break
         parent.readHeader()
