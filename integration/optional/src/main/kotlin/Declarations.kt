@@ -4,6 +4,8 @@ class GoodBefore {
     @foreign.Remote @Deprecated("local") fun kotlinMarker() = Unit
     @foreign.JavaRoute fun javaMarker() = Unit
     fun plain() = 42
+    fun plus(delta: Int = 7) = 1000 + delta
+    fun unrelated() = foreign.Base()
 }
 class Unavailable : foreign.Base()
 object GoodAfter

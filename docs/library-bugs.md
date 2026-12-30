@@ -10,6 +10,7 @@ Publish the local fixtures with `./gradlew publishAllPublicationsToFixtureReposi
 |---|---|---|
 | Full | `integration/compare.sh 2.5.0` | `build/consumer-2.5.0/{oracle,probe}.log` |
 | Lite | `integration/lite.sh 2.5.0` | `build/consumer-2.5.0/lite-{false,true}.log` |
+| Frozen dependencies | `integration/binary-members.sh 2.5.0` | Both application binaries run with and without the compile-only JAR. |
 | Reduced cases | `python3 integration/fuzz.py --kotlin 2.5.0 --seed 731 --count 6` with [pinned transcripts](../integration/fuzz/reference.json) | The fixture digest, reference transcript and transformed transcript are pinned together. |
 
 ## kotlin-reflect
@@ -48,6 +49,8 @@ Publish the local fixtures with `./gradlew publishAllPublicationsToFixtureReposi
 | F30 | 2.5.0 | In [the same fixture](../integration/scenarios/InheritedValues.kt), call `TokenStore.pair` with the second argument omitted. Full raises `KotlinReflectionInternalError` reporting that the callable does not support a default call. | Full 2.4.21 and Reflekt on both K2 versions execute the method once. |
 | F31 | 2.4.21 | [Remove an annotation default under a compiled parameter](../integration/annotation-replacement.sh). Calling the function succeeds, but `KParameter.annotations` throws `InvocationTargetException` wrapping `IncompleteAnnotationException` before the caller reads the missing element. | Full 2.5.0 and both indexed versions return the annotation and report `IncompleteAnnotationException` on element access. |
 | F32 | Both | [Place `@JvmStatic` on an object property’s getter, setter or both](../integration/scenarios/StaticAccessors.kt). `call` and `callBy` on the static accessor throw `IllegalArgumentException`. On 2.5.0 an unbound static getter throws `ArrayIndexOutOfBoundsException` instead. Failed writes leave the original value. | Typed reads and writes work. Indexed positional and named calls also preserve the value and update the same field. `@JvmStatic` on the property works in all three paths. |
+| F33 | 2.4.21 | [Remove the component class of an array return type](../integration/binary-members/MissingSignatures.kt). Reading the classifier throws `StackOverflowError`. | The same query for a missing scalar returns `null`. Both indexed queries report `null` for the unavailable classifier. |
+| F34 | 2.5.0 | [Remove a method’s type parameter bound](../integration/binary-members/MissingSignatures.kt). Listing an unrelated method by name throws `KotlinReflectionInternalError`. Reading an absent return classifier throws the same error. | Full 2.4.21 and both indexed versions keep the name and receiver key readable. Invoking the sibling still fails with `NoClassDefFoundError` caused by `ClassNotFoundException`. |
 
 ## kotlinx.reflect.lite 1.2.0-RC
 

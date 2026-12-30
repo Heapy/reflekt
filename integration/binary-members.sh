@@ -8,7 +8,10 @@ folder=build/binary-members-$version
 python3 integration/sync_consumer.py "$folder"
 for module in oracle probe; do
     cat >> "$folder/$module/build.gradle.kts" <<'EOF'
-dependencies { implementation(project(":lib")) }
+dependencies {
+    implementation(project(":lib"))
+    compileOnly(project(":foreign"))
+}
 kotlin.sourceSets.main { kotlin.setSrcDirs(listOf("../frozen")) }
 sourceSets.main { java.srcDir("../frozen") }
 application { mainClass = "frozen.FrozenKt" }
@@ -53,6 +56,7 @@ application { mainClass = "frozen.LiteContextKt" }
 EOF
 mkdir -p "$folder/frozen" "$folder/context-lite" "$folder/lib/src/main/java/external"
 cp "$folder/binary-members/LiteContext.kt" "$folder/context-lite/"
+cp "$folder/binary-members/MissingSignatures.kt" "$folder/frozen/"
 cp "$folder"/binary-members/{Across,ArrayBounds,Boundaries,BoundChild,Bridges,Context,Coverage,Excluded,FieldSlots,Internal,Order,PlatformCalls,RawArrays,RelayArrays,WriterViews}.kt "$folder/frozen/"
 cp "$folder"/compiler_oracles/{ArrayViews,KotlinRelays,PlatformTypes,ProjectionViews,RawViews}.kt "$folder/frozen/"
 cp "$folder"/binary-members/{DelayedLabels,KotlinArrays}.kt "$folder/lib/src/main/kotlin/"
@@ -176,6 +180,18 @@ lite_context() {
     done
 }
 
+signature_dependencies() {
+    local oracle=$folder/oracle/build/install/oracle/lib probe=$folder/probe/build/install/probe/lib
+    local full=$folder/probe/build/optional/kotlin-reflect-$version.jar state extra
+    for state in present absent; do
+        extra=''
+        if [[ $state == present ]]; then extra=:$folder/foreign/build/libs/foreign.jar; fi
+        java -cp "$oracle/*$extra" frozen.MissingSignaturesKt "$version" "$state" oracle
+        java -cp "$probe/*$extra" frozen.MissingSignaturesKt "$version" "$state" indexed
+        java -cp "$probe/*:$full$extra" frozen.MissingSignaturesKt "$version" "$state" indexed
+    done
+}
+
 test_pair() {
     local mode=$1
     shift
@@ -195,8 +211,9 @@ test_pair() {
         local log=$folder/$mode-$revision.log
         ./gradlew -p "$folder" -Pcompiler="$version" -PinternalIndex="$revision" --no-build-cache --console=plain "$@" \
             :oracle:clean :probe:clean :lite:clean :lib:clean :probe:installDist :probe:optionalClasspath \
-            :oracle:installDist :lite:installDist > "$log" 2>&1 ||
+            :oracle:installDist :lite:installDist :foreign:jar > "$log" 2>&1 ||
             { tail -60 "$log" >&2; exit 1; }
+        if [[ $revision == v1 ]]; then signature_dependencies; fi
         cp "$folder/lib/build/libs/lib.jar" "$folder/$mode-$revision.jar"
         cp "$folder/lite/build/install/lite/lib/lite.jar" "$folder/$mode-$revision-lite.jar"
         # Even with no JAR swap, private and public rows can occur in a different order with Full.
