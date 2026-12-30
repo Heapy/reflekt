@@ -298,6 +298,23 @@ class ProfileRoutesTest(unittest.TestCase):
              "mail-annotations" if i != 3 else "member-contract"] for i in range(5)
         ])
 
+    def test_replaced_classifier_headers_keep_bound_getters_and_paired_parent_fallbacks(self):
+        names = ["class-queries", "shelf", "suite", "service-discovery", "published-types", "release-parents"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["published-types"][VERSIONS[-1]].remove(1)
+        hits["shelf"][VERSIONS[0]].remove(3)
+        for site, method in zip(self.plan["sites"], [
+            "inspectHierarchy", "inspectHierarchy", "signatureHeaders", "signatureHeaders", "classLookup",
+        ], strict=True):
+            for target in site["targets"].values():
+                target["path"] = "AnnotationAccess.kt"
+            site["method"] = method
+        rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in rows], [
+            ["service-discovery", "suite", "class-queries", last]
+            for last in ("published-types", "release-parents", "shelf", "published-types", "shelf")
+        ])
+
     def test_release_parents_only_join_class_queries_with_two_sided_coverage(self):
         names = ["replacement", "class-queries", "release-parents", "service-discovery", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

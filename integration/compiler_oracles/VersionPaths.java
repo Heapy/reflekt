@@ -9,7 +9,7 @@ public final class VersionPaths implements Opcodes {
     private static final String PREFIX = "META-INF/kotlin/plugin/io.heapy.reflekt/versions/";
 
     record Key(String owner, String name, String descriptor) {}
-    record Call(Key caller, AbstractInsnNode instruction) {}
+    record Call(Key target, AbstractInsnNode instruction) {}
 
     static Map<Key, Integer> constants(Map<Key, MethodNode> methods) {
         Map<Key, Integer> found = new HashMap<>();
@@ -81,19 +81,25 @@ public final class VersionPaths implements Opcodes {
     static final class Payload {
         final Map<Key, MethodNode> methods = new HashMap<>();
         final Map<Key, Set<AbstractInsnNode>> hidden = new HashMap<>();
-        final Map<Key, Set<Call>> callers = new HashMap<>();
+        final Map<Key, List<Call>> calls = new HashMap<>();
+        final Set<Key> targets = new HashSet<>(), instanceHelpers = new HashSet<>();
         final Set<Key> indirect = new HashSet<>(), gated = new HashSet<>(), helpers = new HashSet<>();
 
         void add(ClassNode owner) {
+            boolean plain = "java/lang/Object".equals(owner.superName) && owner.interfaces.isEmpty();
             for (MethodNode m : owner.methods) {
                 var key = new Key(owner.name, m.name, m.desc);
                 if (methods.put(key, m) != null) throw new IllegalArgumentException("Duplicate method " + key);
-                if ((owner.access & ACC_FINAL) != 0 && (m.access & ACC_STATIC) != 0 && !m.name.startsWith("<"))
-                    helpers.add(key);
+                if ((owner.access & ACC_FINAL) != 0 && !m.name.startsWith("<")) {
+                    if ((m.access & ACC_STATIC) != 0) helpers.add(key);
+                    else if (plain && !Set.of("equals", "hashCode", "toString", "clone", "finalize").contains(m.name))
+                        instanceHelpers.add(key);
+                }
                 for (var n : m.instructions) {
-                    if (n instanceof MethodInsnNode call && n.getOpcode() == INVOKESTATIC) {
+                    if (n instanceof MethodInsnNode call) {
                         var callee = new Key(call.owner, call.name, call.desc);
-                        callers.computeIfAbsent(callee, k -> new HashSet<>()).add(new Call(key, n));
+                        targets.add(callee);
+                        calls.computeIfAbsent(key, k -> new ArrayList<>()).add(new Call(callee, n));
                     } else if (n instanceof InvokeDynamicInsnNode call) {
                         handles(call.bsm, indirect);
                         for (var arg : call.bsmArgs) handles(arg, indirect);
@@ -105,16 +111,27 @@ public final class VersionPaths implements Opcodes {
         void analyze(Map<Key, Integer> flags) {
             methods.forEach((key, m) -> hidden.put(key, skipped(m, flags)));
             helpers.removeAll(indirect);
-            // Only propagate to final-owner static helpers with recorded direct callers.
-            int count;
-            do {
-                count = gated.size();
-                for (var key : helpers) {
-                    var uses = callers.get(key);
-                    if (uses != null && uses.stream().allMatch(c ->
-                            gated.contains(c.caller) || hidden.get(c.caller).contains(c.instruction))) gated.add(key);
-                }
-            } while (count != gated.size());
+            // External dispatch, handles and methods without direct users are possible entries.
+            var entries = new HashSet<>(methods.keySet());
+            entries.removeIf(k -> targets.contains(k) && !indirect.contains(k) &&
+                    (helpers.contains(k) || instanceHelpers.contains(k)));
+            // Subtract two walks so recursion cannot keep a guarded group open or turn an
+            // isolated cycle into evidence of a version difference.
+            gated.addAll(reachable(entries, false));
+            gated.removeAll(reachable(entries, true));
+        }
+
+        private Set<Key> reachable(Set<Key> entries, boolean resolveFlags) {
+            var pending = new ArrayDeque<>(entries);
+            var seen = new HashSet<Key>();
+            while (!pending.isEmpty()) {
+                var key = pending.remove();
+                if (!seen.add(key)) continue;
+                for (var call : calls.getOrDefault(key, List.of()))
+                    if (methods.containsKey(call.target) && !(resolveFlags && hidden.get(key).contains(call.instruction)))
+                        pending.add(call.target);
+            }
+            return seen;
         }
 
         String classify(Key key, int index, int opcode) {
@@ -122,7 +139,7 @@ public final class VersionPaths implements Opcodes {
             if (n.getOpcode() != opcode) throw new IllegalArgumentException("Mismatched instruction " + key);
             if (hidden.get(key).contains(n)) return "guarded";
             if (gated.contains(key)) return "guarded_callers";
-            if (helpers.contains(key) && !callers.containsKey(key)) return "no_direct_caller";
+            if (helpers.contains(key) && !targets.contains(key)) return "no_direct_caller";
             return "open";
         }
     }

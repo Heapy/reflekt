@@ -1270,6 +1270,28 @@ class CompilerInputTest(unittest.TestCase):
                         expected.replace("remote", "required")):
             self.assertEqual(audit.sample(changed, expected), changed)
 
+    def test_bound_getters_visit_local_and_replaced_type_arguments_once_in_request_order(self):
+        name = "published-types"
+        self.assertEqual(profiles.units(name), ["Consignment", "PublishedDirectory"])
+        self.assertEqual(profiles.dependencies(Path("base"), name), [Path("base/InitialDirectory-indexed")])
+        self.assertEqual(reports.report_unit(name), "Consignment")
+        self.assertEqual(passes(name), 2)
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 3,
+            "REPORT.fallback": [f"{site} {call} (indexed operation may require JVM fallback)"
+                                for site, call in [("21:27", "getter"), ("22:24", "parameters"), ("24:24", "call")]],
+        })
+        expected = profiles.PROFILES[name][-1]
+        all_reads = "[kind, access, region, lot]"
+        self.assertEqual(expected.split("|"), [
+            "consignment", "0:0:[]", "0:[kind, access]:{}:[kind, access]",
+            f"0:{all_reads}:[]:{all_reads}", f"0:{all_reads}:{{}}:{all_reads}",
+        ])
+        for change in (expected.replace("0:0:[]", "0:0:[kind]"), expected.replace("kind, access", "access, kind"),
+                       expected.replace("region, ", ""), expected.replace(", lot]", ", lot, lot]")):
+            self.assertEqual(audit.sample(change, expected), change)
+
     def test_published_superinterface_and_added_parent_annotations_are_read_by_the_old_client(self):
         name = "release-parents"
         self.assertEqual(profiles.units(name), ["CourierReader", "PublishedDirectory"])

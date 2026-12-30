@@ -36,7 +36,44 @@ public final class VersionPathsTest implements Opcodes {
         return payload.gated.contains(HELPER);
     }
 
+    private static void recursion() {
+        var owner = new ClassNode();
+        owner.access = ACC_FINAL;
+        owner.name = "G";
+        owner.superName = "java/lang/Object";
+        var entry = branch(IFNE, false, false);
+        entry.access = 0;
+        var call = entry.instructions.getLast().getPrevious();
+        entry.instructions.insertBefore(call, new VarInsnNode(ALOAD, 0));
+        entry.instructions.set(call, new MethodInsnNode(INVOKEVIRTUAL, "G", "helper", "()Z", false));
+        var helper = new MethodNode(0, "helper", "()Z", null, null);
+        helper.visitVarInsn(ALOAD, 0);
+        helper.visitMethodInsn(INVOKEVIRTUAL, "G", "helper", "()Z", false);
+        helper.visitInsn(IRETURN);
+        owner.methods.addAll(List.of(entry, helper));
+        if (!gated(owner)) throw new AssertionError("Recursive call behind a guard");
+        owner.interfaces.add("Callback");
+        if (gated(owner)) throw new AssertionError("Interface dispatch");
+        owner.interfaces.clear();
+        owner.superName = "Parent";
+        if (gated(owner)) throw new AssertionError("Parent dispatch");
+        owner.superName = "java/lang/Object";
+        owner.access = 0;
+        if (gated(owner)) throw new AssertionError("Non-final owner");
+        owner.access = ACC_FINAL;
+        var other = new MethodNode(0, "other", "()Z", null, null);
+        other.visitVarInsn(ALOAD, 0);
+        other.visitMethodInsn(INVOKEVIRTUAL, "G", "helper", "()Z", false);
+        other.visitInsn(IRETURN);
+        owner.methods.add(other);
+        if (gated(owner)) throw new AssertionError("Unguarded entry");
+        owner.methods.remove(other);
+        owner.methods.remove(entry);
+        if (gated(owner)) throw new AssertionError("Unconnected cycle");
+    }
+
     public static void main(String[] args) {
+        recursion();
         for (int value : List.of(0, 1)) for (int jump : List.of(IFEQ, IFNE)) {
             var m = branch(jump, false, false);
             var lost = VersionPaths.skipped(m, Map.of(FLAG, value));

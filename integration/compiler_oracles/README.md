@@ -46,6 +46,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | mail-annotations | Call two methods before reading bound getter and setter parameter annotations. Check when each owner's method, constructor and input enums initialize, then verify the values and the write. |
 | enum-layers | Override enum-bearing defaults through both an annotation and a nonempty array of annotations. Verify initialization of both hidden enum types before reading the explicitly empty values. |
 | release-parents | Add a superinterface and annotate previously plain binary parents. Compare class flags, transitive parents, member dispatch and the order in which annotations initialize. |
+| published-types | Reuse that replacement with a bound getter whose name is overloaded. Check nested type arguments in a second getter, an annotated local type and an inherited binary parent. Repeating the first call must leave the event list unchanged. |
 | release-marks | Add enum defaults to two previously empty binary annotations. Read bound accessors separately and check when each enum initializes, including a nested array default. |
 | schema-update | Compile the caller against the original indexed annotation, then run with only a separately compiled replacement. Check added defaults, field order and equality of hash codes. |
 | live-policy | Recompile a dependency after compiling an annotation query. Empty arguments must stay empty while the current defaults initialize both enums. Check the caller’s public report and require a clean replacement. |

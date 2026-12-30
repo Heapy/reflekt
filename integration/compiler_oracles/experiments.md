@@ -896,6 +896,12 @@ at_slots parcel-tags delivery-labels 154 530 546 593 613 667 985 1634 1794 2023 
 at_slots delivery-columns annotation-keys 154 530 546 593 613 667 985 1634 1794 2023 2066 2398 2623 2901 2958 4115 4248
 at_slots delivery-flags array-roles 154 530 546 593 613 1794 2023 2398 2623 2901 2958 4115 4248
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zb-parcel delivery-labels
+at_slots consign-parents release-parents 143 340 695 707 798 802 803 871 940 1311 1330 1761 1976 2207 2286 3232 3304 3419 3504 3591 3718 3977 4032 4265 4339
+at_slots consign-service service-discovery 695 802 803 1311 1330 1761 1976 2286 3232 3419 3504 3977 4032 4265
+at_slots consign-query class-queries 695 803 1311 1330 1761 1976 2286 3419 3504 3977 4032 4265
+at_slots consign-shelf shelf 695 803 1311 1330 1761 1976 2286 3419 3504 3977 4032 4265
+at_slots consign-lots published-types 143 255 340 695 707 798 802 803 871 940 1047 1311 1330 1761 1976 2207 2286 3232 3304 3419 3504 3591 3718 3977 4032 4265 4339 4374
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zb-lots published-types
 ```
 
 On `8648b554` run
@@ -934,4 +940,24 @@ at_slots ze-packet-old dispatch 521 1875
 at_slots ze-packet-new packet-edges 521 1875
 at_slots ze-companions-old compatibility 211 1902 2835
 at_slots ze-handles-old hidden 310 1228 1341 1785 2342 3020
+```
+
+On `06e338ce` run
+
+```bash
+select_plan e407b975eab2bab75c445ef5f012a5285d1915fea30889902dbb946366caa326
+at_slots tickets-check admissions 294 731 1085 2594 2954 3325 3516 3570 3776 4032 4163
+at_slots visibility-library release-parents 958 1261 3141 3353 4117
+at_slots visibility-shelf shelf 958 1261 1867 2886 3141 3353 4117
+at_slots visibility-lots published-types 958 1261 1867 2785 2886 3141 3353 4117
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zf-entry admissions
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zf-lots published-types
+```
+
+On `914d1d20` run
+
+```bash
+select_plan ded44c2094e2bb516a2ff85164355b77b6ce81941c9997cdaafcc8c56a6ce59c
+at_slots tickets-overloads admissions 439 645 1082 1102 1340 1506 2027 2179 2849 3347 3649
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zg-entry admissions
 ```

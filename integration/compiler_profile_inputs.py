@@ -87,6 +87,10 @@ PROFILES = {
     "release-parents": ("CourierReader", None, "boundary.CourierReaderKt",
                         "directory|Courier:[]|true:[region]|[Any, Channel, Source, Transport]:[region, access, origin]|"
                         "ready:true:[region, access, origin, kind]"),
+    "published-types": ("Consignment", None, "boundary.ConsignmentKt",
+                        "consignment|0:0:[]|0:[kind, access]:{}:[kind, access]|"
+                        "0:[kind, access, region, lot]:[]:[kind, access, region, lot]|"
+                        "0:[kind, access, region, lot]:{}:[kind, access, region, lot]"),
     "static-orders": ("StaticOrders", None, "boundary.StaticOrdersKt",
                       "orders|[]:pen:[has, get, sale, item]|[]:pen/null:[has, get, has, coupon, quote]|[]:pen/2/3:[ship, has, get, has, has, reserve]"),
     "release-marks": ("MarkReader", None, "boundary.MarkReaderKt",
@@ -423,6 +427,7 @@ REPLACEMENTS = {
     "schema-update": "UpdatedHeader",
     "release-marks": "ReleaseMarks",
     "release-parents": "PublishedDirectory",
+    "published-types": "PublishedDirectory",
 }
 DEPENDENCY_READERS = {"published-defaults": "ForeignReaders"}
 FOLLOW_UP = {**UNINDEXED, **REPLACEMENTS, **DEPENDENCY_READERS, "stored": "StoredQueries", "creator-rows": "CreatorQueries",
@@ -482,12 +487,13 @@ LIBRARIES["live-policy"] = FIXTURES / "InitialPolicy.kt"
 LIBRARIES["schema-update"] = FIXTURES / "InitialHeader.kt"
 LIBRARIES["release-marks"] = FIXTURES / "InitialMarks.kt"
 LIBRARIES["release-parents"] = FIXTURES / "InitialDirectory.kt"
+LIBRARIES["published-types"] = LIBRARIES["release-parents"]
 LIBRARIES["foreign-defaults"] = FIXTURES / "ForeignDefaults.kt"
 LIBRARIES["nested-defaults"] = FIXTURES / "NestedDefaults.kt"
 LIBRARIES["binary-layout"] = FIXTURES / "BinaryLayout.kt"
 LIBRARIES["indexed-layout"] = LIBRARIES["binary-layout"]
 INDEXED_LIBRARIES = {"indexed-layout", "internal-paths", "java-arrays", "platform-types", "projection-views",
-                     "kotlin-relays", "java-bounds", "schema-update", "release-marks", "release-parents"}
+                     "kotlin-relays", "java-bounds", "schema-update", "release-marks", "release-parents", "published-types"}
 OWNER_PROFILES = ("method-owners", "method-parameters")
 for profile in OWNER_PROFILES:
     LIBRARIES[profile] = FIXTURES / "MethodParents.kt"

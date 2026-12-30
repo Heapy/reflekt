@@ -91,9 +91,10 @@ RULES = (
     (r"^AnnotationAccess\.constructor$", "class-queries array-roles defaults spelling"),
     (r"^ClassAnalyzer\.hasClassAnnotationTable$|^SignatureHeaders\.|^AnnotationAccess\.(signatureHeaders(\$.*)?|classLookup)$"
      r"|^MetadataGenerator\.emitSignatureHeaders$",
-     "service-discovery class-queries shelf release-parents replacement mail-annotations array-roles defaults spelling"),
+     "service-discovery class-queries shelf published-types release-parents replacement mail-annotations array-roles defaults spelling"),
     (r"^AnnotationAccess\.inspectHierarchy$|^LiteralAnalyzer\.getAnnotationLookup$"
-     r"|^IndexScope\.classModifiers$", "service-discovery class-queries release-parents replacement scope inherited"),
+     r"|^IndexScope\.classModifiers$",
+     "service-discovery class-queries published-types release-parents replacement scope inherited"),
     (r"AnnotationAccess\.canRead$", "nested-defaults feature-flags foreign-defaults columns array-roles"),
     (r"^MemberGenerator\.(annotations|memberAnnotations)$",
      "mail-annotations release-marks static-orders post-arguments member-contract enum-layers"),

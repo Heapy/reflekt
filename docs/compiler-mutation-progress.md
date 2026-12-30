@@ -8,6 +8,8 @@ Against `06e338ce`, 4,149 IDs matched. Method comparison found 4,369 unchanged p
 
 The policy update preserved all 4,421 bodies from `e7a4395d`. Replaying `33c60d07` reproduced its original survivor analysis byte for byte. Across the visibility change, 4,246 IDs matched and [method comparison](../integration/compiler_oracles/incremental-score.md) identified 4,416 unchanged positions, seven new and one modified. Check previous witnesses even when lines move.
 
+All 11 tested constructor witnesses repeated across both the visibility and overload changes. The visibility comparison detected four of eight changed positions. One needed a replacement library to reach it on both K2s.
+
 ## Verified baselines
 
 These historical campaigns used an 85% gate. All three failed it. The 41.0% run also contained a blocking harness error. Keep its verdict and the original requirements below.
@@ -51,7 +53,7 @@ The total includes all 100 [cross-revision proposals](../integration/compiler_or
 Outcomes overlap. There were 1,163 sites with a survivor, 1,036 with compiler errors, 290 with application errors, 76 with invalid reports, 51 with version disagreements and 13 with uncredited value changes. Boolean, null and zero tests account for 685, 653 and 512 sites. The sole harness error was an empty mutable property list at `InheritedDeclaration.kt:71`. Both versions printed an incomplete `settings.access|` record.
 
 - Of 676 paired output changes, 433 changed only generated indexes, including 66 in `CallableMetadataGenerator` and 51 in `MetadataGenerator`. Try nullable arguments, independent provider consumers and delayed annotation reads. Another 468 sites had unchanged outputs, 19 changed on one target and 1,196 had no surviving trials.
-- Public calls or warnings changed at four surviving sites and 40 sites with failed applications. None of these hints earns credit. All 739 attempts at 206 reached branches with a throwing successor failed compilation. Five more had no hits. The version scan identified 53 one-sided paths and 16 sites without a direct caller. These remain in the denominator.
+- Public calls or warnings changed at four surviving sites and 40 sites with failed applications. None of these hints earns credit. All 739 attempts at 206 reached branches with a throwing successor failed compilation. Five more had no hits.
 
 ## What survived at 646b0741
 
@@ -110,7 +112,9 @@ The [branch scan](../integration/compiler_branch_paths.py) found 119 throwing fa
 
 ### Version-specific paths
 
-The [version scan](../integration/compiler_version_paths.py) checks adjacent calls to static boolean getters with opposite constant bodies. At `646b0741`, 20 sites on 2.4.21 and nine on 2.5.0 lie behind closed branches. Another 24 on 2.4.21 have only guarded direct callers. Together they account for 53 of the 113 single-version sites. Fifteen of 101 unseen sites are in the inline `MetadataBatches` templates with no direct call in either payload. The respective totals were 37 and 15 at `1777b518`. Both control bundles had zero contradictory hits. At `ca8c9627` the scan found 53 and 16, including `Discovery.reportRuntimeMismatch`.
+The [version scan](../integration/compiler_version_paths.py) checks adjacent calls to static boolean getters with opposite constant bodies. Comparing direct calls before and after resolving the guards adds recursive helpers and instance methods on final classes without inherited dispatch. In both `646b0741` and `33c60d07` this explains 74 of 113 single-version hits, up from 53. The extra 21 were `ReflectionOrder.metadataNames` (11) and `TypeAnalyzer.mentions` (10). At `1777b518` the count rose from 37 to 48. The three pinned control bundles contradicted no predictions. Static helpers without direct calls contained 16 unseen sites at `33c60d07` and 15 at each earlier revision.
+
+At `914d1d20` the scan flagged 169 one-sided paths and 32 sites in static helpers without direct calls. It found 67 of 126 new `OverloadHeaders` sites behind the 2.4.21 guard. Interface dispatch through `SignatureComparison` needs separate investigation. Both `shelf` and `pickup` controls agreed with the scan.
 
 These are triage hints. External calls or reflection can reach a helper. An inlined copy is a different instruction. For production review, consider moving version-specific policy behind the existing `actual` declarations and sharing batch bounds checks outside the inline traversal if benchmarks allow. Keep all sites.
 
@@ -123,6 +127,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 | fccd5223 | Diagnostic choices within four inputs. Eight retained. All nine additional changes already known on 33c60d07. | 9 / 24 |
 | 1271226d | Direct and erased constructor parameters. One further change had no earlier pair. | 10 / 22 |
 | 8648b554 | Constructor annotation loading before invocation | 12 / 19 |
+| 67c60180 | Binary replacement in nested getter types. The union with earlier groups retained 22 and added 29 on 95 shared sites. | 2 / 30 |
 | 67c60180 | Named annotation value beside an empty enum array. Four earlier changes retained. | 1 / 17 |
 | 67c60180 | Dynamic annotation filters, selector evaluation and portable factory flags | 6 / 18 |
 | 67c60180 | First access to annotated types in bound getter signatures. Nine earlier changes retained. | 17 / 39 |
