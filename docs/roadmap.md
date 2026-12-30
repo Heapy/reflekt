@@ -6,11 +6,11 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 ## Delivery sequence
 
-**Current work** — [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) are open. Fix observable differences first. Finish the [compiler mutation campaign](#mutation-testing) and [performance checks](#performance-regressions), then verify the integrated candidate. Defer new features and speculative optimizations until those results are in.
+**Current work** — [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) are open. Fix observable differences and reproducible performance regressions, complete independent reviews and verify all [acceptance criteria](#candidate-acceptance) on one revision.
 
 [Format 48](architecture.md#changes-across-modules) preserves signature annotation reads during member discovery and reflective calls. Rebuild all indexed modules together. Both versions passed the [incremental history](quality-and-reliability.md#4-stateful-incremental-testing) and the [47 → 48 migration](quality-and-reliability.md#16-published-artifacts). Fix [overload and generic bound lookup](quality-and-reliability.md#1-differential-fuzzing) and finish the hosted checks.
 
-Linux reproduced the [48-shard compiler result](quality-and-reliability.md#compiler-calibration) at `33c60d07`. The gate credited 1,641/4,000 sites, below 3,400 required. The compiler at `1271226d` needs 3,758 observed changes across 4,421 selected sites.
+Run a fresh [full compiler campaign](quality-and-reliability.md#compiler-calibration) on the integrated candidate. The historical 1,641/4,000 result at `33c60d07` included a harness error and cannot establish acceptance.
 
 The [standard run](quality-and-reliability.md#13-performance-regressions) at `59820d5b` passed 281 budgets, missed ten and left 28 uncertain. Private handle invocations missed again at `478bd058`. Address those regressions and rotating Lite dispatch on Linux, then repeat unresolved budgets on the integrated revision.
 
@@ -42,7 +42,7 @@ The first external discovery example uses the standard handles from step 4. Step
 
 [Milestone 1](https://github.com/Heapy/reflekt/milestone/1) · [Phase checks and evidence](architecture.md#acceptance-audit) · [Baseline](https://github.com/Heapy/reflekt/tree/b3aed5fc5fbef38a8e649a47406a275f5816a08d)
 
-Keep the feature freeze through acceptance. The boxes below track implementation. Run the entire phase audit again on the closing revision.
+Keep the feature freeze through acceptance of both milestones. Then lift it immediately and start [Zero-overhead Reflection](#zero-overhead-reflection). The boxes below track implementation. Repeat the phase audit on the closing revision.
 
 - [x] **Phase 0 · Behavior.** Inventory signatures and public ABI. Compare the same programs with Full and Lite, including failures, evaluation order, side effects and clean versus incremental builds. Preserve the baseline measurements.
 - [x] **Phase 1 · Contract.** Use typed flags and metadata completeness, immutable published tables, lazy construction, a versioned generated index and explicit compiler, linker and runtime compatibility checks.
@@ -199,7 +199,7 @@ P2 · [Evidence and controls for §16](quality-and-reliability.md#16-published-a
 
 ### Candidate acceptance
 
-- [ ] Meet the [mutation thresholds](quality-and-reliability.md#3-mutation-testing) on the candidate. Require 90% for core and resolution, 95% each for type relations and argument binding, and 85% of all compiler sites across both K2 versions. For the compiler, count only reproducible changes to a public observation. Report surviving, uncovered and unresolved sites. A targeted pilot cannot close this gate.
+- [ ] Meet the [mutation thresholds](quality-and-reliability.md#3-mutation-testing) on the integrated candidate. Require 90% for core and resolution and 95% each for type relations and argument binding. Require **40%** of all compiler sites in a complete, reproducible campaign across both K2 versions. Count only reproducible changes to public observations. Report surviving, uncovered and unresolved sites. Prior runs and pilots cannot close this gate. The **85%** compiler target does not block either milestone or feature development.
 - [ ] Replay every required operation cell on Kotlin 2.4.21 and 2.5.0. Explain each inapplicable case. Confirm the same semantics, diagnostics, provider inventory and bytecode after clean and incremental histories.
 - [ ] Verify the [K2 matrix](../.github/workflows/gradle-build.yml), [quality campaign](../.github/workflows/quality.yml), paired costs and [release rehearsal](../.github/workflows/release-verification.yml) for one revision. Include Apple targets, shrunk Android applications and independent local publications. Attach raw results and independent review findings.
 

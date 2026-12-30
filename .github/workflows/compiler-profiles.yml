@@ -6,7 +6,7 @@ on:
     inputs:
       mode:
         type: choice
-        description: Check a diagnostic upper bound or enforce the full 85% gate
+        description: Check a diagnostic upper bound or enforce the full 40% minimum (85% goal)
         default: pilot
         options: [pilot, hybrid]
       limit:

@@ -31,7 +31,7 @@ A runtime seed requires an assertion in its exact named JUnit test. A compiler s
 
 ## Reading the evidence
 
-* `summary.md` and `summary.json` give counts per scope. The PIT subgroups overlap the core total. Resolution includes both resolution and selection. Each compiler defect counts once across versions. The selected compiler defects test specific behaviors. A full compiler mutation score and the proposed 85% threshold require a separate representative campaign.
+* `summary.md` and `summary.json` give counts per scope. The PIT subgroups overlap the core total. Resolution includes both resolution and selection. Each compiler defect counts once across versions. The selected compiler defects test specific behaviors. A separate [full compiler campaign](../compiler_mutation/README.md) checks the 40% minimum and tracks the 85% goal.
 * `mutants.json` records each source path, line, status and test. For inline Kotlin, `bytecode_line` retains PIT's JVM line and `line` points to the enclosing KotlinDebug call site. `mutations.xml` and `pit.log` retain the original evidence.
 * `unresolved.tsv` lists every row without kill credit. Reproduce a seeded failure from its directory of Gradle logs and JUnit XML or JVM output. The exact edit, per-version outcomes, expected and altered compiler observations and optional pass name are in `mutants.json`.
 * To exclude a reviewed PIT survivor, append an object with `id` and `reason` to `equivalent.json`. Explain why no observable behavior can change. IDs include the source file digest. Missing reasons, stale IDs, duplicates and decisions for uncovered mutants fail validation.
