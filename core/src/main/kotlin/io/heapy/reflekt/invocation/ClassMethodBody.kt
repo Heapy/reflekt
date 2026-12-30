@@ -9,6 +9,8 @@ internal class ClassMethodBody(
 ) : (Arguments) -> Any? {
     override fun invoke(args: Arguments): Any? {
         val target = if (child.isInstance(args[0])) logical else physical
+        // The parent binder already wraps failures from wide inherited defaults.
+        if (target.delegatesDefaults && args.any(::isOmitted)) return target.body(args)
         return target.invoke(args, args)
     }
 }
