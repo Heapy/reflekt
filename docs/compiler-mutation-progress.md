@@ -203,6 +203,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| ea345321 | [Defensive annotation reads](../integration/compiler_oracles/pilot-results.md#defensive-annotation-reads). All 24 earlier detections retained across two inputs. Repeated the three getter observations on 6c54511f and b3864986. | 1 / 44 |
 | ea345321 | [Factory warnings and stale inherited properties](../integration/compiler_oracles/pilot-results.md#factory-and-member-specialization). Both reproduced on b3864986. Fourteen comparisons included nine survivors, two more application errors and one compiler error. | 2 / 14 |
 | ea345321 | [Binary annotation values](../integration/compiler_oracles/pilot-results.md#binary-annotation-values-and-visibility) on nine owners. Seven retained. All seven earlier array descriptor observations also repeated. | 1 / 37 |
 | ea345321 | Reified property signatures. Three retained and four more historical pairs reproduced outside the comparison. | 1 / 11 |

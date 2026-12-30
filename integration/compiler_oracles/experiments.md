@@ -1405,6 +1405,8 @@ at_slots live-earlier-arguments binary-arguments 2392
 at_slots live-earlier-commands commands 4596
 at_slots live-previous-rows derivations 218 374 693 896 1057 1278 2104 2392 2620 4409 4677 4718
 at_slots repeat-live-parents replacement 218 374 693 896 1057 1278 2104 2392 2620 4409 4677 4718
+# Start again at b3864986. Add the array-roles input and observations from 087d89e4.
+at_slots reference-zw array-roles 1549 2103 2577
 ```
 
 On `ff944698` run
@@ -1444,6 +1446,8 @@ at_slots rates-sales ticket-sales 450 483 611 867 1485 1736 1747 1831 1983 2447 
 # Add ParcelRates.kt and its input and diagnostic entries from 9e078dab.
 at_slots rates-checks parcel-rates 450 483 611 867 952 1485 1518 1673 1736 1747 1831 1898 1983 2081 2447 2457 2974 3181 3268 3536 3598 3602 3793 3876 3880 3999 4065 4262 4280 4320 4415 4467 4480 4549 4569 4618 4651
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zy-parcel parcel-rates
+# Start again at 6c54511f. Add the array-roles input and observations from 087d89e4.
+at_slots reference-zy array-roles 1551 2101 2578
 ```
 
 On `63d2cb69` run
@@ -1519,4 +1523,12 @@ at_slots shift-transfers transfers 2020 2039 2241 2747 3259 3331 4161
 at_slots query-links links 82 1907 2235 2350 2394 2695 2793 3398 3697 4169 4265 4282 4616 4757
 at_slots query-factories factory-keys 82 2235 2350 2695 3398 3697 4169 4616
 at_slots live-retained replacement 806 835 1060 1284 2394 3697 3793 4308
+# Start again at ea345321.
+at_slots copy-plain array-roles 538 774 914 2308 2581 2813 4363
+at_slots copy-old-24 array-roles 833 847 1001 1254 1419 1545 1657 1677 1678 1809 1883 1941 2098 2173 2237 2616 2872 3232 3440 3570 3923 3990 4124 4141
+at_slots copy-old-lookup array-roles 162 568 630 837 992 1387 1658 1681 2568 2890 3093 3200 4312
+at_slots copy-market market-local 1001 2237 4141
+# Add the array-roles input and observations from 087d89e4.
+at_slots copy-references array-roles 162 538 568 630 774 833 837 847 914 992 1001 1254 1387 1419 1545 1657 1658 1677 1678 1681 1809 1883 1941 2098 2173 2237 2308 2568 2581 2616 2813 2872 2890 3093 3200 3232 3440 3570 3923 3990 4124 4141 4312 4363
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-array-roles array-roles
 ```

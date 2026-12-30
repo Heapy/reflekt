@@ -728,3 +728,11 @@ For the [incremental comparison](incremental-score.md) with the original `33c60d
 ### Optional signatures and projections
 
 At `b3864986`, `optional-present` changed library annotations while retaining the signature classes. All 34 trials survived (154 launches in 424 s). An experimental replacement deleting a classifier in four secondary constructors gave 11 application errors and a survivor on 12 positions (66 in 161 s). Method enumeration with that dependency also produced extra runtime warnings on clean 2.4.21. Do not ignore these warnings. `mapped-projections` had 18 survivors, four compiler errors, two application errors and one disagreement on 25 positions (60 K2 launches in 187 s). No gains.
+
+### Defensive annotation reads
+
+The [array-roles selections](experiments.md#additional-selections-on-macos-arm64) at `ea345321` change a returned string array before reading the annotation again. Missing copies exposed `[changed, age]` instead of `[name, age]`. Pin the JVM class-array getter signature separately. Both K2s reported nine calls with six warnings and matching STRICT sites with optimizations enabled and disabled.
+
+- Compare the first three `copy-` runs (138 K2 launches in 451 s with shared controls) with `copy-references` (140 in 486 s). Keep `copy-market` (20 in 62 s) on both sides. Of **44 shared positions**, 24 detections remain, one is added and 19 stay uncredited. The new input alone had 22 value changes, 10 survivors, 11 application errors and one invalid report. The three historical enum-initialization detections now depend on `market-local` here. All three are scheduled there at `c01ffd46`.
+- At `6c54511f` and `b3864986` all three getter observations repeated (20 launches each in 74 s each). Count the new copy detection once. Independent replays use each selection's full plan.
+- Rejected two combinations. Adding an integer array to the ABI input gained two detections but lost both getter signature detections to compiler errors (140 launches in 433 s). Adding primitive arrays to `annotation-keys` gained one and lost a rendering detection for the same reason (82 launches in 252 s before, 84 in 292 s after). Neither contributes evidence for the selected fixtures.
