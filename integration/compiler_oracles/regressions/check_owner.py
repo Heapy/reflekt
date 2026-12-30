@@ -30,7 +30,8 @@ def main():
     parser.add_argument("jar", type=Path)
     parser.add_argument("config", type=Path)
     parser.add_argument("fixture", nargs="?", default="OwnerBound",
-                        choices=("OwnerBound", "OmittedVararg", "BridgeDefault", "InheritedAny", "NestedValue"))
+                        choices=("OwnerBound", "OmittedVararg", "BridgeDefault", "InheritedAny", "NestedValue",
+                                 "WideCounts"))
     parser.add_argument("--disable-passes", action="store_true", help="Disable all optional Reflekt optimizations")
     parser.add_argument("--split-parent", action="store_true",
                         help="Compile Entry separately for InheritedAny, indexing it on both plugin classpaths")
