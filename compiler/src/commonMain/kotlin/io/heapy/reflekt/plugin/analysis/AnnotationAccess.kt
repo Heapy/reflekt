@@ -56,7 +56,13 @@ internal class AnnotationAccess(
     // Both versions deserialize bound properties. Only descriptor-based member
     // enumeration also resolves every declared function and its type arguments.
     fun signatureHeaders(owner: IrClass): List<SignatureHeaders> = signatures.getOrPut(owner) {
-        owner.signatureHeaders { it != owner && hierarchy(it) and CLASS_ANNOTATION_LOOKUP != 0 }
+        val from = owner.fileOrNull
+        owner.signatureHeaders { type ->
+            // The child can inherit a public method whose JVM signature names a
+            // package-private type. A header must obey the same access as a member row.
+            type != owner && hierarchy(type) and CLASS_ANNOTATION_LOOKUP != 0 &&
+                (from != null && type.fileOrNull === from || !type.hasPrivateOwner(from, record))
+        }
     }
 
     // JVM callers inspect direct classifiers and erased constructor bounds.
