@@ -892,4 +892,8 @@ at_slots choice-views portable-views 155 366 672 962 1008 1961 2048 2166 2204 32
 at_slots choice-factory portable-factories 155 366 672 962 1008 1961 2048 2166 2204 3218 3487 3627 3872 3992 4096 4243 4363
 at_slots choice-dynamic portable-choice 155 366 672 962 1008 1961 2048 2166 2204 3218 3487 3586 3627 3872 3992 4096 4243 4363
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zb-choice portable-choice
+at_slots parcel-tags delivery-labels 154 530 546 593 613 667 985 1634 1794 2023 2066 2398 2623 2901 2958 4115 4248
+at_slots delivery-columns annotation-keys 154 530 546 593 613 667 985 1634 1794 2023 2066 2398 2623 2901 2958 4115 4248
+at_slots delivery-flags array-roles 154 530 546 593 613 1794 2023 2398 2623 2901 2958 4115 4248
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zb-parcel delivery-labels
 ```

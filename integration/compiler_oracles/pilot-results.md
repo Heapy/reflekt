@@ -399,3 +399,9 @@ All roots carry annotations. Select twice through a function that returns a diff
 Independent replay confirmed **six additions on 18 shared sites**. Two mutations lost both selections while still evaluating the selector. A third skipped both evaluations. Two removed regular factories and one lost the singleton factory. The new input also had two survivors, nine application failures and a compiler failure (56 K2 launches in 202 s). `portable-views` had three survivors, nine application failures and six compiler failures (44 launches in 157 s). `portable-factories` had one survivor, ten application failures and six compiler failures on 17 sites (42 launches in 169 s). Two additions reversed survivors. Four had only failures on the earlier inputs.
 
 Replaying the union with bound getters and array bounds on this plan gave 26 distinct additions and nine retained on 62 shared sites.
+
+### Multi-member annotation text on 67c60180
+
+`delivery-labels` checks `value=` with an explicitly empty second member in either order. The enum in the overridden default must initialize. A directly constructed key must match in both directions. Full and both unmodified compilers agreed, including restored and coverage builds. Enabled and disabled REPORT and STRICT each checked one position per K2.
+
+Replay verified **one new change on 17 shared sites**, retaining four with `annotation-keys`. Both versions originally failed to compile the singleton case at `AnnotationObject.text` (exit 2). The multi-member program ran successfully and produced the wrong label in both marked and plain runs. Ten survived and four failed compilation on the new input. The three pilots used 48 K2 launches in 146 s, 50 in 130 s and 34 in 105 s respectively. The union with the earlier groups on this plan has 27 additions and 13 retained on 79 shared sites.

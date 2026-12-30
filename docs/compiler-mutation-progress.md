@@ -118,6 +118,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| 67c60180 | Named annotation value beside an empty enum array. Four earlier changes retained. | 1 / 17 |
 | 67c60180 | Dynamic annotation filters, selector evaluation and portable factory flags | 6 / 18 |
 | 67c60180 | First access to annotated types in bound getter signatures. Nine earlier changes retained. | 17 / 39 |
 | c9e79149 | Callable flags and accessor dispatch. Three prior warning changes retained. | 2 / 16 |
