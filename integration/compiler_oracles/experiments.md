@@ -1407,6 +1407,12 @@ at_slots live-previous-rows derivations 218 374 693 896 1057 1278 2104 2392 2620
 at_slots repeat-live-parents replacement 218 374 693 896 1057 1278 2104 2392 2620 4409 4677 4718
 # Start again at b3864986. Add the array-roles input and observations from 087d89e4.
 at_slots reference-zw array-roles 1549 2103 2577
+# Start again at b3864986.
+at_slots class-query-zw class-queries 813 986 1645 1795 2201 3870
+# Add projected-keys and its contract from 60c64e25 to b3864986.
+at_slots projected-zw projected-keys 986 1645
+# Add histogram-keys and its contract from f9a573e8 to b3864986.
+at_slots histogram-zw histogram-keys 2155 3097 3499 4151
 ```
 
 On `ff944698` run
@@ -1448,6 +1454,10 @@ at_slots rates-checks parcel-rates 450 483 611 867 952 1485 1518 1673 1736 1747 
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zy-parcel parcel-rates
 # Start again at 6c54511f. Add the array-roles input and observations from 087d89e4.
 at_slots reference-zy array-roles 1551 2101 2578
+# Add projected-keys and its contract from 60c64e25 to 6c54511f.
+at_slots projected-zy projected-keys 994 1649
+# Add histogram-keys and its contract from f9a573e8 to 6c54511f.
+at_slots histogram-zy histogram-keys 2151 3094 3507 4152
 ```
 
 On `63d2cb69` run
@@ -1531,4 +1541,17 @@ at_slots copy-market market-local 1001 2237 4141
 # Add the array-roles input and observations from 087d89e4.
 at_slots copy-references array-roles 162 538 568 630 774 833 837 847 914 992 1001 1254 1387 1419 1545 1657 1658 1677 1678 1681 1809 1883 1941 2098 2173 2237 2308 2568 2581 2616 2813 2872 2890 3093 3200 3232 3440 3570 3923 3990 4124 4141 4312 4363
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-array-roles array-roles
+# Start again at ea345321.
+at_slots class-key-base class-queries 378 686 876 992 1644 1658 1794 1888 1905 2844 3200 3885 3936 4324
+at_slots class-key-history class-queries 112 131 817 818 1245 2196 2711 3498 3723
+at_slots copy-old-keys annotation-keys 220 246 250 538 708 774 914 1012 1048 1450 1545 1790 1966 2098 2148 2260 2308 2581 2813 2851 3027 3097 4363
+at_slots copy-standard defaults 774 2581 3518 4363
+at_slots histogram-base annotation-keys 99 2227 2615 4163 4620
+# Add projected-keys and its report contract from 60c64e25.
+at_slots class-key-views projected-keys 378 686 876 992 1644 1658 1794 1888 1905 2844 3200 3885 3936 4324
+at_slots class-key-old projected-keys 112 131 817 818 1245 2711 3498 3723
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-projected projected-keys
+# Start again at ea345321. Add histogram-keys and its contract from f9a573e8.
+at_slots histogram-probe histogram-keys 99 538 774 914 1450 1545 2098 2148 2227 2581 2615 2813 3097 3518 4163 4363 4620
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-histogram histogram-keys
 ```
