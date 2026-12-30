@@ -18,6 +18,7 @@ from compiler_mutation.evidence import save
 from compiler_mutation.plan import ROOT, VERSIONS, digest, file_hash
 from compiler_mutation.runner import artifact
 from compiler_observability import write_map
+import compiler_profile_history as incremental
 from compiler_profile_control import controls, equal, load, sources
 from compiler_profile_evidence import decide
 from compiler_profile_inputs import PROFILES, units
@@ -89,17 +90,17 @@ def updated(folder, profile, version=None):
     target = {"version": version} if "version" in signature(original_observations).parameters else {}
     runtime = (folder / "application.log").read_text()
     raw = {unit: (folder / (unit + ".log")).read_text() for unit in units(profile)}
-    if profile in {"java-history", "retention-history"}:
-        from compiler_profile_history import split
+    is_history = profile in incremental.NAMES
+    if is_history:
         raw.update({u: (folder / (u + ".log")).read_text() for u in ("initial", "clean")})
-    # The retention history validates different dirty source sets for plugin and Full.
-    response = original_observations(profile, runtime, raw, profile == "retention-history", **target)["values"]["application"]
+    # Archived plugin histories must validate the dirty sources of the actual plugin run.
+    response = original_observations(profile, runtime, raw, is_history, **target)["values"]["application"]
     equal(response, row["values"]["application"], "application response")
     try:
         if profile in reviewed.PORTABLE_REPORTS and "REPORT.portable" not in row["values"]:
             raise ValueError("Archived launcher did not verify portable REPORT options")
-        if profile in {"java-history", "retention-history"}:
-            raw = split(raw)
+        if is_history:
+            raw = incremental.split(raw)
         values = dict(application=response, **reviewed.emitted(profile, raw, version))
     except ValueError as failure:
         return dict(status="report_error", reason=str(failure))
