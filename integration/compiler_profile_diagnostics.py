@@ -188,6 +188,11 @@ def callable_views(*derived):
 
 
 SOURCE_CONTRACTS = {
+    "admissions": source_contract([], [
+        ("KCallable", "GET|annotations|0||kotlin.collections.List", (29, 26)),
+        ("KClass", "GET|constructors|0||kotlin.collections.Collection", (32, 33)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (30, 26), (32, 55), (33, 21)),
+    ]),
     "delivery-labels": source_contract([], [
         ("KClass", "GET|annotations|0||kotlin.collections.List", (13, 43)),
     ]),

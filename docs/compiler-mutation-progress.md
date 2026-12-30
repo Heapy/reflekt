@@ -2,7 +2,9 @@
 
 ## Current acceptance
 
-**40% mandatory minimum and 85% engineering target.** Both remain unverified. After the JVM visibility fix at `d0d529b0`, the full inventory on `06e338ce` has 4,424 sites. It needs **1,770** and **3,761** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
+**40% mandatory minimum and 85% engineering target.** Both remain unverified. With overload headers from `09076d0f`, the full inventory at `914d1d20` has 4,567 sites. It needs **1,827** and **3,882** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
+
+Against `06e338ce`, 4,149 IDs matched. Method comparison found 4,369 unchanged positions, 143 new and 55 modified. Check paired coverage of 18 changed sites in `NestedAnnotationReaders` first. The call to `OverloadHeaders.groups` is guarded on 2.4.21. Keep all 126 new sites in that file.
 
 The policy update preserved all 4,421 bodies from `e7a4395d`. Replaying `33c60d07` reproduced its original survivor analysis byte for byte. Across the visibility change, 4,246 IDs matched and [method comparison](../integration/compiler_oracles/incremental-score.md) identified 4,416 unchanged positions, seven new and one modified. Check previous witnesses even when lines move.
 
@@ -42,7 +44,7 @@ Both replays verified original hits, controls and raw trials independently. The 
 
 [Replaying 26 follow-up pilots](../integration/compiler_oracles/experiments.md#historical-controls) verified **128 distinct additions on 134 previously uncredited sites**, including 12 exhausted sites, two previously unreached sites and the blocked setter. They changed 88 application results, 39 warnings and one call count. The 128 include the factory from the residual replay once. Three sites still had application failures, one had a compiler failure and two survived. The pilots used 1,150 K2 launches in 3,494 s summed across workers. The original 41.0% is unchanged.
 
-The [schedule review](../integration/compiler_oracles/experiments.md#check-the-four-input-schedule) with `e7a4395d` preferences and 131 measured profiles omitted every known witness at 24 of 1,769 sites. The repaired `access-grants` observer had one mixed result. Recheck constructor selection, operation dispatch and class flags with fresh controls. This comparison predicts no score.
+The [schedule review](../integration/compiler_oracles/experiments.md#check-the-four-input-schedule) with 131 measured profiles omitted every known witness at 24 of 1,769 sites with `e7a4395d` preferences. After checking constructor selection, operation dispatch and class flags on `fccd5223`, routing preserved nine more witnesses and dropped none. Fifteen omissions and one mixed result for the repaired `access-grants` observer remain. This comparison predicts no score.
 
 The total includes all 100 [cross-revision proposals](../integration/compiler_oracles/experiments.md#select-inputs-across-revisions) from `646b0741`. Twenty-six had paired coverage and 74 needed fresh controls. The 87 proposals from `1777b518` were a subset. None earned credit until it ran on this compiler.
 
@@ -118,6 +120,9 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| fccd5223 | Diagnostic choices within four inputs. Eight retained. All nine additional changes already known on 33c60d07. | 9 / 24 |
+| 1271226d | Direct and erased constructor parameters. One further change had no earlier pair. | 10 / 22 |
+| 8648b554 | Constructor annotation loading before invocation | 12 / 19 |
 | 67c60180 | Named annotation value beside an empty enum array. Four earlier changes retained. | 1 / 17 |
 | 67c60180 | Dynamic annotation filters, selector evaluation and portable factory flags | 6 / 18 |
 | 67c60180 | First access to annotated types in bound getter signatures. Nine earlier changes retained. | 17 / 39 |
@@ -223,7 +228,7 @@ For individual inputs use the [revision-specific pilot commands](../integration/
 
 ## Next campaign
 
-After integrating the threshold change, the primary agent can dispatch a full campaign from the integrated revision.
+The primary agent can dispatch a full campaign from the integrated revision.
 
 ```bash
 gh workflow run compiler-profiles.yml --repo Heapy/reflekt --ref master -f mode=hybrid -f limit=4
@@ -231,6 +236,6 @@ gh run list --repo Heapy/reflekt --workflow compiler-profiles.yml --limit 3 \
   --json databaseId,headSha,status,conclusion
 ```
 
-Confirm the run SHA. Use Linux x64 Temurin 17, Python 3.13 and fresh `--profiles jvm suite --hybrid 4 --shards 48`. Merge all shards with `--gate`. The workflow input description still mentions the old gate. The primary agent owns that label. Keep the control ID, plan ID, result and summary digests, `compiler-control` and `paired-input-evidence`. Independently replay from that SHA. Report `current_score.passed`, `target_met`, both required counts and any blockers. Use [unchanged methods](../integration/compiler_oracles/incremental-score.md) to check lost witnesses across plans.
+Confirm the run SHA. Use Linux x64 Temurin 17, Python 3.13 and fresh `--profiles jvm suite --hybrid 4 --shards 48`. Merge all shards with `--gate`. Keep the control ID, plan ID, result and summary digests, `compiler-control` and `paired-input-evidence`. Independently replay from that SHA. Report `current_score.passed`, `target_met`, both required counts and any blockers. Use [unchanged methods](../integration/compiler_oracles/incremental-score.md) to check lost witnesses across plans.
 
 Run the [JDK 21 annotation comparison](../integration/compiler_oracles/experiments.md#additional-selections-on-macos-arm64) as a separate pilot. Do not combine host digests or apply its gains to the JDK 17 campaign.

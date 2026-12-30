@@ -253,6 +253,51 @@ class ProfileRoutesTest(unittest.TestCase):
             ["actions", "suite", "receiver-types", "slots"],
         ])
 
+    def test_four_inputs_cover_constructor_and_operation_diagnostics(self):
+        names = ["suite", "links", "enums", "dispatch", "compound", "origin-queries", "packet-edges",
+                 "related-indexed", "hidden", "creation", "rejections", "creator-rows", "abstract",
+                 "compatibility", "related"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        for site, (owner, method) in zip(self.plan["sites"], [
+            ("ClassAnalyzer", "modifierBits"), ("ClassAnalyzer", "hasAccessibleCompanionField"),
+            ("ClassAnalyzer", "defaultConstructor"), ("OperationRegistry", "classQuery$full"),
+            ("ReflectionLowering", "resolve"),
+        ], strict=True):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in rows], [
+            ["abstract", "suite", "creator-rows", "related-indexed"],
+            ["compatibility", "suite", "creator-rows", "links"],
+            ["related-indexed", "suite", "hidden", "rejections"],
+            ["dispatch", "suite", "packet-edges", "enums"],
+            ["origin-queries", "suite", "compound", "links"],
+        ])
+        self.plan["sites"][3]["method"] = "extension"
+        hits["rejections"][VERSIONS[-1]].remove(2)
+        rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual(rows[2]["planned"], ["related-indexed", "suite", "hidden", "creation"])
+        self.assertEqual(rows[3]["planned"], ["dispatch", "suite", "packet-edges", "enums"])
+
+    def test_constructor_calls_prefer_direct_and_erased_argument_headers_only_on_paired_hits(self):
+        names = ["mail-annotations", "suite", "admissions", "member-contract"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["admissions"][VERSIONS[-1]].remove(3)
+        for site, (owner, method) in zip(self.plan["sites"], [
+            ("AnnotationAccess", "needsCallerHeaders"), ("AnnotationAccess", "needsCallerHeaders$marked"),
+            ("MemberGenerator", "callerFlags"), ("MemberGenerator", "callerFlags"),
+            ("MetadataGenerator", "constructors"),
+        ], strict=True):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([r["planned"] for r in rows], [
+            ["admissions" if i != 3 else "mail-annotations", "suite",
+             "mail-annotations" if i != 3 else "member-contract"] for i in range(5)
+        ])
+
     def test_release_parents_only_join_class_queries_with_two_sided_coverage(self):
         names = ["replacement", "class-queries", "release-parents", "service-discovery", "suite"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}

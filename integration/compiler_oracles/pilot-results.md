@@ -405,3 +405,20 @@ Replaying the union with bound getters and array bounds on this plan gave 26 dis
 `delivery-labels` checks `value=` with an explicitly empty second member in either order. The enum in the overridden default must initialize. A directly constructed key must match in both directions. Full and both unmodified compilers agreed, including restored and coverage builds. Enabled and disabled REPORT and STRICT each checked one position per K2.
 
 Replay verified **one new change on 17 shared sites**, retaining four with `annotation-keys`. Both versions originally failed to compile the singleton case at `AnnotationObject.text` (exit 2). The multi-member program ran successfully and produced the wrong label in both marked and plain runs. Ten survived and four failed compilation on the new input. The three pilots used 48 K2 launches in 146 s, 50 in 130 s and 34 in 105 s respectively. The union with the earlier groups on this plan has 27 additions and 13 retained on 79 shared sites.
+
+### Constructor argument headers across two revisions
+
+`admissions` invokes a typed constructor before requesting its binary-only annotations, calls it reflectively, then calls a generic constructor whose erased bound carries an enum default. Check initialization order, absent runtime markers, null arguments and a repeated call. Full, control, coverage and restored runs agreed. Enabled and disabled REPORT and STRICT each verified all five positions on both K2s.
+
+- `8648b554` gave **12 additions on 19 shared sites** against `generic` and `mail-annotations` (46 K2 launches in 159 s and 26 in 109 s). Across 21 sites the new input used 74 in 249 s with five survivors, three disagreements and one application failure. A prototype also exercising a setter produced four paired changes and 13 disagreements in 58 launches over 242 s. The two versions can initialize the setter type at different times. The independent constructor program retains all four and observes eight more.
+- `1271226d` gave **10 additions on 22 shared sites** against `generic` and `shelf` (52 in 157 s and 48 in 166 s). One further change had no earlier comparison. The new input used 74 in 266 s over 22 trials. Six survived, two disagreed, two failed compilation and one failed at runtime. No results transfer between inventories.
+
+### Keeping diagnostic witnesses inside four inputs
+
+The proposed schedule retained eight earlier detections and restored nine public warning changes on 24 common sites at `fccd5223`. Compare the first four profile pairs below, retaining the old inputs on the second arm too. Include `compatibility` and `hidden` on both arms. Five sites still survived and two failed compilation. Two additional sites survived without a paired comparison. The ten pilots used 316 K2 launches in 1,057 s.
+
+- `creator-rows` distinguished two class modifier decisions and a companion field after `abstract` or `compatibility` survived.
+- `rejections` observed two default constructor decisions where `creation` had failed at runtime.
+- `packet-edges` distinguished two forms of dispatch after `dispatch` survived. `origin-queries` exposed both resolution decisions where `compound` failed compilation or execution.
+
+All nine were previously known on `33c60d07`. Replaying the four-input schedule over those earlier controls restored these nine profile choices with zero new omissions. Neither the schedule simulation nor this comparison adds to historical credit.
