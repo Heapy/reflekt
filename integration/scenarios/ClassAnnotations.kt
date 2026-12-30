@@ -79,6 +79,41 @@ private fun declared(type: KClass<*>) = type.declaredMembers.single().name
 private fun constructors(type: KClass<*>) = type.constructors.size
 private fun companion(type: KClass<*>) = type.companionObject
 
+enum class TypeInput { YES; init { classReads += "input" } }
+enum class TypeOutput { YES; init { classReads += "output" } }
+enum class TypeOther { YES; init { classReads += "other" } }
+enum class TypeTag { YES; init { classReads += "tag" } }
+annotation class ReadSignatureInput(val value: TypeInput = TypeInput.YES)
+annotation class ReadSignatureOutput(val value: TypeOutput = TypeOutput.YES)
+annotation class ReadSignatureOther(val value: TypeOther = TypeOther.YES)
+annotation class ReadSignatureTag(val value: TypeTag = TypeTag.YES)
+@ReadSignatureInput class HeaderInput
+@ReadSignatureOutput class HeaderOutput
+@ReadSignatureOther class HeaderOther
+@ReadSignatureTag class HeaderTag
+
+class HeaderSignatures {
+    fun route(value: HeaderInput?): HeaderOutput? = null
+    fun accept(value: HeaderOther?) = value
+    val tags: List<HeaderTag> = emptyList()
+}
+
+private fun signatureNames(type: KClass<*>) = type.declaredMembers.map { it.name }
+
+private fun compareSignatureHeaders() {
+    classReads.clear()
+    val target = HeaderSignatures()
+    check(target::route.invoke(null) == null && target.tags.isEmpty() && classReads.isEmpty())
+    val names = signatureNames(HeaderSignatures::class)
+    check(names.size == 3 && names.toSet() == setOf("tags", "accept", "route"))
+    println("case signature-annotations members $names $classReads")
+    val getter = target::tags.getter
+    check(getter.name == "<get-tags>")
+    println("case signature-annotations getter $classReads")
+    check(getter.parameters.isEmpty())
+    println("case signature-annotations bound $classReads")
+}
+
 fun compareClassAnnotations() {
     val instance = HeaderChild()
     check(HeaderChild::class.simpleName == "HeaderChild" && HeaderChild::class.isInstance(instance))
@@ -104,4 +139,5 @@ fun compareClassAnnotations() {
     println("case class-annotations companion $classReads")
     check(declared(HeaderOrder::class) == "ping")
     println("case class-annotations nested $classReads")
+    compareSignatureHeaders()
 }

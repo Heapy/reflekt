@@ -125,6 +125,8 @@ val events = mutableListOf<String>()
 enum class Active { YES; init { events += "base" } }
 enum class Early { YES; init { events += "early" } }
 enum class Late { YES; init { events += "late" } }
+enum class BoundTag { YES; init { events += "bound" } }
+enum class ArgumentTag { YES; init { events += "argument" } }
 annotation class First(val value: Early = Early.YES)
 annotation class Last(val value: Late = Late.YES)
 KOTLIN
@@ -140,6 +142,13 @@ class Catalog {
     class Apple
 }
 KOTLIN
+        cat > "$src/Payload.kt" <<'KOTLIN'
+package api
+@BoundHeader class Payload
+@ArgumentHeader class Argument
+KOTLIN
+        change 'val values: List<Payload> = emptyList()'
+        echo 'package api; class Echo { fun echo(value: Argument) = value }' > "$src/Echo.kt"
         # This owner has no index. The JVM enumerates Apple before Zebra.
         cat > "$src/Order.kt" <<'KOTLIN'
 package api
@@ -154,10 +163,13 @@ KOTLIN
 package query
 import api.Base
 import api.Catalog
+import api.Changing
+import api.Echo
 import api.Order
 import api.events
 import kotlin.reflect.KClass
 import kotlin.reflect.full.companionObject
+import kotlin.reflect.full.declaredMembers
 import kotlin.reflect.full.isSuperclassOf
 
 private fun inherits(type: KClass<*>) = Base::class.isSuperclassOf(type)
@@ -171,24 +183,48 @@ fun main() {
     events.clear()
     check(inherits(Order::class))
     println("state leading $events")
+    events.clear()
+    val getter = Changing("reader")::values.getter
+    check(getter.name == "<get-values>" && events.isEmpty())
+    check(getter.parameters.isEmpty())
+    println("state bound $events")
+    events.clear()
+    check(Echo::class.declaredMembers.single().name == "echo")
+    println("state argument $events")
 }
 KOTLIN
+        local_headers='package api; annotation class BoundHeader; annotation class ArgumentHeader'
+        echo "$local_headers" > "$src/Types.kt"
         echo 'package api; annotation class Header' > "$src/Header.kt"
         compile cold :history:clean
         grep -Fxq 'state Companion []' "$folder/cold.txt"
         grep -Fxq 'state excluded [early]' "$folder/cold.txt"
         grep -Fxq 'state leading []' "$folder/cold.txt"
+        grep -Fxq 'state bound []' "$folder/cold.txt"
+        grep -Fxq 'state argument []' "$folder/cold.txt"
         echo 'package api; annotation class Header(val value: Active = Active.YES)' > "$src/Header.kt"
+        cat > "$src/Types.kt" <<'KOTLIN'
+package api
+annotation class BoundHeader(val value: BoundTag = BoundTag.YES)
+annotation class ArgumentHeader(val value: ArgumentTag = ArgumentTag.YES)
+KOTLIN
         compile introduced
         compile fresh :history:clean
         grep -Fxq 'state Companion [base]' "$folder/fresh.txt"
         grep -Fxq 'state excluded [early]' "$folder/fresh.txt"
         grep -Fxq 'state leading []' "$folder/fresh.txt"
+        grep -Fxq 'state bound [bound]' "$folder/fresh.txt"
+        if [[ "$version" == 2.4.* ]]; then
+            grep -Fxq 'state argument [argument]' "$folder/fresh.txt"
+        else
+            grep -Fxq 'state argument []' "$folder/fresh.txt"
+        fi
         diff -u "$folder/"{fresh,introduced}.txt
         echo '// Edit only the call site.' >> "$src/Query.kt"
         compile reread
         assert_recompiled Query
         diff -u "$folder/"{fresh,reread}.txt
+        echo "$local_headers" > "$src/Types.kt"
         echo 'package api; annotation class Header' > "$src/Header.kt"
         compile removed
         diff -u "$folder/"{cold,removed}.txt
