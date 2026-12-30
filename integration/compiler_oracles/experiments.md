@@ -1193,3 +1193,23 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zp-o
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zp-prints print-registry
 at_slots spring-decoder generic-registry 460 1038 1270 3539
 ```
+
+On `8ce3d55d` run
+
+```bash
+select_plan cdefb3a09a277b36d84aba13dc31822dec5b9c2b6cee66e97483bac961311e4d
+at_slots new-local local-rows 303 519 797 876 1033 1268 1967 3458 3895 4336
+at_slots new-settings settings 1292 1897 3937 4281
+at_slots new-print print-registry 747 822 1011 1118 1897 2233 2707 2919 3937 4180 4281 4459
+at_slots new-generic generic-registry 62 103 135 303 304 453 797 876 887 1010 1023 1033 1142 1156 1214 1268 1362 1450 1464 1520 1647 1656 1781 1854 1900 1967 2060 2183 2351 3083 3221 3458 3492 3556 3736 3758 3891 3895 3900 4062 4329 4336 4413 4429 4474 4517 4558 4629
+at_slots orders-together print-registry 903 1259 1482 1855 2334 2411 3117
+at_slots jvm-factories-before jvm-factories 482 1223 1358 2762
+at_slots jvm-factories-existing jvm-factories 126 576 1332 1780 2169 2306 2371 3037 3218 3283 3353 3580 3789 3940 4077 4084 4519
+# For the discarded split, move PrintDefinitions.kt lines 3–9 to PrintTypes.kt in package boundary.
+# Make the Sheet default call private fun defaultCopies() = 2 there. Add PrintTypes.kt to
+# ADDITIONAL_SOURCES["print-registry"] and retain the original reader.
+at_slots orders-separate print-registry 747 822 903 1011 1118 1259 1308 1482 1665 1855 1897 2233 2334 2411 2707 2919 3117 3937 4180 4281 4459
+# Start again at 8ce3d55d and apply the JavaFactories, input and diagnostic changes from af6e217f.
+at_slots jvm-factories-after jvm-factories 126 482 576 1223 1332 1358 1780 2169 2306 2371 2762 3037 3218 3283 3353 3580 3789 3940 4077 4084 4519
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zs-factories jvm-factories
+```
