@@ -34,8 +34,9 @@ class ProjectedMemberTest {
     private fun MetadataBuilder.reader(
         type: KClass<*>, label: String, result: KClass<*>, flags: Int,
         method: String = "read", input: KClass<*> = String::class, erasedResult: KClass<*> = result,
+        erasedInput: KClass<*> = input,
     ) {
-        val signature = method + "(" + input.java.descriptorString() + ")" + erasedResult.java.descriptorString()
+        val signature = method + "(" + erasedInput.java.descriptorString() + ")" + erasedResult.java.descriptorString()
         val key = FunctionReferenceImpl(2, type.java, "read", signature, 0)
         val shape = classType(Function2::class, false, false,
             KTypeProjection.invariant(classType(type, false, false)),
@@ -80,6 +81,53 @@ class ProjectedMemberTest {
             assertEquals(2, model.functions.size)
             val actual = model.functions.values.associate { (it.parameters[1] as ParameterMetadata).type.classifier to it.parameters[1].name }
             assertEquals(mapOf<KClassifier?, String?>(String::class to "new", CharSequence::class to "unrelated"), actual)
+        }
+    }
+
+    @Test fun aPartialParentCanReplaceTheLogicalInputBehindAnUnchangedErasedSlot() {
+        val parent = table(ReaderService::class, false) {
+            reader(it, "new", String::class, FUNCTION_OPEN or FUNCTION_DECLARED,
+                input = Int::class, erasedInput = Any::class)
+        }
+        for (jvm in listOf(false, true)) {
+            val model = link(mapOf(ReaderService::class to parent), jvm) {
+                reader(JoinedReader::class, "old", String::class, FUNCTION_OPEN, erasedInput = Any::class)
+                inheritedFrom(0)
+            }
+            assertFalse(model.knowsFunctions)
+            val row = model.functions.values.single()
+            assertEquals(typeOf<Int>(), row.parameters.last().type)
+            assertEquals("new", row.call(JoinedReader(), 42))
+        }
+    }
+
+    @Test fun aCompleteParentCanWithdrawItsLastContributionToAPartialIntersection() {
+        val port = table(ReaderPort::class) {}
+        val service = table(ReaderService::class, false) {
+            reader(it, "current", String::class, FUNCTION_OPEN or FUNCTION_DECLARED)
+        }
+        for (jvm in listOf(false, true)) {
+            val model = link(mapOf(ReaderPort::class to port, ReaderService::class to service), jvm) {
+                reader(JoinedReader::class, "old", CharSequence::class, FUNCTION_OPEN)
+                inheritedFrom(0, 1)
+            }
+            assertFalse(model.knowsFunctions)
+            val row = model.functions.values.single()
+            assertEquals(typeOf<String>(), row.returnType)
+            checkReader(row, "current", "current")
+        }
+    }
+
+    @Test fun emptyOrUnmappedContributorPositionsNeverCertifyAReplacement() {
+        val parent = table(ReaderService::class) {
+            reader(it, "unverified", String::class, FUNCTION_OPEN or FUNCTION_DECLARED)
+        }
+        for (jvm in listOf(false, true)) for (edges in listOf(intArrayOf(), intArrayOf(0, 1))) {
+            val model = link(mapOf(ReaderService::class to parent), jvm) {
+                reader(JoinedReader::class, "frozen", String::class, FUNCTION_OPEN)
+                inheritedFrom(*edges)
+            }
+            checkReader(model.functions.values.single(), "frozen", "frozen")
         }
     }
 
