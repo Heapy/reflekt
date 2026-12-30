@@ -783,4 +783,7 @@ at_slots pickup-compat compatibility 66 394 398 458 522 595 1004 1015 1020 1062 
 at_slots pickup-formats message-formats 66 394 595 1004 1233 1419 1606 1827 2204 2229 2355 3032 3089 3309 3792 3902
 at_slots pickup-reads pickup 66 394 398 458 522 595 990 1004 1015 1020 1062 1064 1111 1233 1419 1532 1606 1803 1827 1922 2045 2104 2204 2208 2228 2229 2309 2355 2368 2391 2662 2880 3032 3072 3089 3117 3309 3468 3492 3595 3597 3605 3691 3713 3719 3757 3792 3902 3915 3965 3970 4107 4251
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ww-pickup pickup
+at_slots header-retention retention-history 2709
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ww-header header-history
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ww-retention retention-history
 ```
