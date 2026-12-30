@@ -23,7 +23,8 @@ internal class NestedAnnotationReaders(
 
     fun call(builder: IrBuilderWithScope, target: LiteralTarget): IrExpression? {
         val query = target.query ?: return null
-        if (target.lite || !query.readsNestedClasses(lookupJvmMethodAnnotations)) return null
+        if (target.lite) return null
+        if (!query.readsNestedClasses(lookupJvmMethodAnnotations) && !query.readsSignatures(lookupJvmMethodAnnotations)) return null
         val owner = target.type
         val reader = if (target.hidden.nestedReader && target.origin == IndexOrigin.UNINDEXED)
             readers.getOrPut(owner) { build(owner) } else readers[owner] ?: return null
@@ -42,10 +43,11 @@ internal class NestedAnnotationReaders(
                 arguments[1] = enumValue(symbol.owner.parameters[1].type, ClassOperation.ANNOTATIONS)
                 arguments[2] = irInt(CLASS_ANNOTATION_LOOKUP)
             }
-            if (!lookupJvmMethodAnnotations) {
-                val signatures = index.annotationAccess(file).signatureHeaders(owner)
-                if (signatures.isNotEmpty()) +irIfThen(context.irBuiltIns.unitType, irEquals(irGet(stop), irBoolean(false)), irBlock {
+            val signatures = index.annotationAccess(file).signatureHeaders(owner).filter { it.forEnumeration }
+            if (signatures.isNotEmpty() || lookupJvmMethodAnnotations) {
+                +irIfThen(context.irBuiltIns.unitType, irEquals(irGet(stop), irBoolean(false)), irBlock {
                     for (group in signatures) for (type in group.types) +read(type)
+                    if (lookupJvmMethodAnnotations) +irReturnUnit()
                 })
             }
             for (child in owner.nestedTypes()) {

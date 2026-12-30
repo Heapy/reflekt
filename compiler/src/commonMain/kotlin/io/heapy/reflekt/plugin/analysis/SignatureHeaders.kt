@@ -8,6 +8,10 @@ import org.jetbrains.kotlin.ir.types.*
 internal class SignatureHeaders(val name: String, val property: Boolean) {
     val types = linkedSetOf<IrClass>()
 
+    // On 2.5 a property group serves bound references only. The JVM group
+    // combines function and property overload comparisons of the same name.
+    val forEnumeration get() = !lookupJvmMethodAnnotations || !property
+
     fun add(method: IrSimpleFunction, include: (IrClass) -> Boolean) {
         for (slot in method.parameters) {
             if (slot.kind != IrParameterKind.DispatchReceiver) collect(slot.type, include)
