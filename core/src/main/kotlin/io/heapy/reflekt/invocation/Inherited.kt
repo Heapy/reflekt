@@ -32,3 +32,23 @@ internal class ProtectedEnumMethod(@JvmField val declaringClass: Class<*>, name:
         return handle.call(receiver)
     }
 }
+
+internal object ObjectMethods {
+    private const val EQUALS = "equals(Ljava/lang/Object;)Z"
+    private const val HASH_CODE = "hashCode()I"
+    private const val TO_STRING = "toString()Ljava/lang/String;"
+
+    fun descriptor(name: String): String = when (name) {
+        "equals" -> EQUALS
+        "hashCode" -> HASH_CODE
+        "toString" -> TO_STRING
+        else -> error("Unknown inherited method $name")
+    }
+
+    fun body(signature: String): ((Arguments) -> Any?)? = when (signature) {
+        EQUALS -> { args -> args[0]!!.equals(args[1]) }
+        HASH_CODE -> { args -> args[0]!!.hashCode() }
+        TO_STRING -> { args -> args[0]!!.toString() }
+        else -> null
+    }
+}

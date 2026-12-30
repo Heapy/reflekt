@@ -391,21 +391,9 @@ public class MetadataBuilder internal constructor(private val jvmDispatch: Boole
 
     internal fun inherited(name: String, signature: KType, flags: Int) {
         val owner = signature.arguments.first().type!!.classifier as KClass<*>
-        when (name) {
-            "equals" -> {
-                val fn = sharedFunctionReference(owner, name, "equals(Ljava/lang/Object;)Z", 2)
-                add(fn, signature, flags, emptyList()) { it[0]!!.equals(it[1]) }
-            }
-            "hashCode" -> {
-                val fn = sharedFunctionReference(owner, name, "hashCode()I", 1)
-                add(fn, signature, flags, emptyList()) { it[0]!!.hashCode() }
-            }
-            "toString" -> {
-                val fn = sharedFunctionReference(owner, name, "toString()Ljava/lang/String;", 1)
-                add(fn, signature, flags, emptyList()) { it[0]!!.toString() }
-            }
-            else -> error("Unknown inherited method $name")
-        }
+        val descriptor = ObjectMethods.descriptor(name)
+        val fn = sharedFunctionReference(owner, name, descriptor, if (name == "equals") 2 else 1)
+        add(fn, signature, flags, emptyList(), requireNotNull(ObjectMethods.body(descriptor)))
     }
 
     public fun getterAnnotations(values: List<Annotation>?) {

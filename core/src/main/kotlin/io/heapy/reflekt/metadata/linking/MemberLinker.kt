@@ -164,7 +164,8 @@ private fun MetadataBuilder.inherit(
     if (compiled?.isDeclared == true || contributors?.containsKey(token) == true) return true
     val key = token.matchingKey(compiled?.reference)
     val frozen = token !in projection.linked && (ref.owner as? KClass<*>)?.java?.isInterface == true
-    val rebound = source.inherit(key, child, arguments, projection, compiled.forwardingOwner(child, frozen)) ?: return false
+    val rebound = source.inherit(key, child, arguments, projection, compiled.forwardingOwner(child, frozen))
+        ?.inheritedObjectMethod(ref, child, projection.jvmDispatch) ?: return false
     // A failed accessor must not turn a frozen bridge into evidence of a replacement.
     val writer = if (setter == null) null else setter.inherit(key, child, arguments, projection,
         setters[key].forwardingOwner(child, frozen)) ?: return false
@@ -181,10 +182,41 @@ private fun MetadataBuilder.inherit(
         writer == null -> setters[key]
         else -> setters[key].mergeSameKey(writer, classMethod, jvm, preferNext)
     }
-    val markers = if (selected.metadata === rebound.metadata) parent.annotationTypes?.get(ref) else annotationTypes?.get(key)
+    val markers = when {
+        selected.metadata !== rebound.metadata -> annotationTypes?.get(key)
+        rebound.metadata === source.metadata -> parent.annotationTypes?.get(ref)
+        else -> null
+    }
     if (compiled == null || !compiled.overrides(selected, typeParameters.orEmpty())) projection.changed.add(key)
     install(key, selected, update, markers)
     return true
+}
+
+// On a class, an interface's abstract redeclaration of an Object method is
+// implemented by Object. Full 2.4 still describes the interface declaration.
+// Full 2.5 reads annotations from the JVM method and reports the method as open.
+private fun GeneratedFunction.inheritedObjectMethod(
+    source: CallableReference, child: KType, jvm: Boolean,
+): GeneratedFunction {
+    val invoke = ObjectMethods.body(source.signature) ?: return this
+    if ((source.owner as? KClass<*>)?.java?.isInterface != true) return this
+    val owner = (child.classifier as KClass<*>).java
+    val flags = if (jvm) (bits and FUNCTION_ABSTRACT.inv()) or FUNCTION_OPEN else bits
+    if (owner.isInterface) {
+        if (flags == bits) return this
+        return GeneratedFunction(reference, signature, flags, metadata, generics, body, slots,
+            getterAnnotations, delegate, callerHeaders)
+    }
+    // A superclass supplies its own row, including inherited Object methods.
+    if (owner.superclass != Any::class.java) return this
+    val inputs = slots.mapIndexed { i, input ->
+        val slot = input as ParameterMetadata
+        val modifiers = if (i == 0) slot.bits or PARAMETER_ANY_ERASURE else slot.bits
+        ParameterMetadata(i, slot.name, slot.token, modifiers, if (jvm) emptyList() else slot.metadata, reference, false)
+    }
+    val shape = flags and (FUNCTION_CHECKED_BODY or FUNCTION_PAIR_BODY).inv()
+    return GeneratedFunction(reference, signature, shape, if (jvm) emptyList() else metadata, generics,
+        invoke, inputs.immutableCopy(), null, null, if (jvm) null else callerHeaders)
 }
 
 private fun MetadataBuilder.install(
