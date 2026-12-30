@@ -964,4 +964,20 @@ at_slots tickets-other admissions 69 902 1730 1896 2455 2666 2800 3063 3105 3313
 at_slots manifest-contract member-contract 69 520 997 2069 2445 2866 3284 3988
 at_slots manifest-nested manifests 69 439 520 902 997 1082 1340 1506 1896 2027 2069 2445 2455 2666 2800 2849 2866 3063 3105 3284 3313 3347 3432 3649 3988
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zg-missing manifests
+at_slots orders-pickup pickup 92 152 304 368 576 628 678 1026 1077 1461 1573 1700 1763 2234 2569 2730 2806 3078 3405 3520 3603 3613 3785 3816 3855 4008 4041 4069 4366 4520
+at_slots orders-shelf shelf 549 1098 1104 1454 2387 3314 3461 3580
+at_slots orders-lots published-types 549 1098 1104 1454 1703 2387 3314 3461 3580
+at_slots orders-freight freight 92 152 304 368 549 576 628 634 678 837 845 1026 1077 1098 1104 1454 1461 1621 1700 1703 1763 1966 2219 2234 2387 2569 2755 2806 3078 3314 3405 3461 3520 3580 3603 3832 3855 4008 4041 4054 4069 4130 4366 4463 4520
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zg-lots published-types
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zg-freight freight
+```
+
+On `d5010b88` run
+
+```bash
+select_plan c64f92f7e4f2d43587a13d0b93804e707f8b500bff0fb79dabd6e5af1b163084
+at_slots tokens-bounds admissions 125 338 592 679 716 763 1057 1365 1531 1801 2243 2365 2413 2464 2568 2739 2811 2894 2992 2998 3442 3469 3981 4220 4381
+at_slots tokens-missing manifests 192 296 338 466 592 679 716 763 1057 1365 1531 1801 1941 2243 2365 2413 2452 2464 2739 2811 2992 2998 3442 3469 3734 4220 4314 4381
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zh-missing manifests
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zh-entry admissions
 ```

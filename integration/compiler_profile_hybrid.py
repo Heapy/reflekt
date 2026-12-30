@@ -40,8 +40,9 @@ RULES = (
     (r"ClassAnalyzer\.(referencesClass|needsAnnotationAccessor(\$.*)?)$", "message-formats columns binary-slots spelling"),
     (r"ClassAnalyzer\.hasPrivateDefault$", "published-defaults columns binary-slots spelling"),
     (r"^NestedAnnotationReaders\.(call|build)$|^IncrementalFacts\.(readers|getNestedReader)$"
+     r"|^(FileAnalyzer|AnnotationAccess)\.needsHeaderReader$|^OverloadHeaders\.|^SignatureHeaders\.getForEnumeration$"
      r"|^LiteralCallGenerator\.replacement$|^FileAnalyzer\.collect$",
-     "pickup compatibility classes published-defaults message-formats"),
+     "pickup freight compatibility classes published-defaults message-formats shelf published-types"),
     (r"IncrementalFacts\.(missing|supplies(\$covered)?)$", "parent-rows local-rows"),
     (r"IncrementalFacts\.(memberMask|blocks)$", "stored private-table hidden"),
     (r"IncrementalFacts\.blockedQueries$", "creator-rows stored private-table hidden"),

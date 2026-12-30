@@ -2,11 +2,14 @@
 
 ## Current acceptance
 
-**40% mandatory minimum and 85% engineering target.** Both remain unverified. With the generic bounds change at `d5010b88`, 4,591 sites require **1,837** and **3,903** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
+**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `e808b536`, 4,594 sites require **1,838** and **3,905** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
 
-Against `914d1d20`, 4,322 IDs matched. Method comparison found 4,535 unchanged positions, 37 new and 19 modified. Repeat constructor tests after the shared type traversal moved to `AnnotationAccess.marked`.
-
-Against `06e338ce`, 4,149 IDs matched. Method comparison found 4,369 unchanged positions, 143 new and 55 modified. Check paired coverage of 18 changed sites in `NestedAnnotationReaders` first. The call to `OverloadHeaders.groups` is guarded on 2.4.21. Keep all 126 new sites in that file.
+| Revision against preceding compiler | Bodies | Shared IDs | Unchanged positions | New | Modified |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| `e808b536` format 49 | 4,594 | 4,593 | 4,568 | 0 | 26 |
+| `2a70705f` query-side overload reads | 4,593 | 4,289 | 4,517 | 27 | 49 |
+| `d5010b88` generic bounds | 4,591 | 4,322 | 4,535 | 37 | 19 |
+| `914d1d20` overloads after `06e338ce` | 4,567 | 4,149 | 4,369 | 143 | 55 |
 
 The policy update preserved all 4,421 bodies from `e7a4395d`. Replaying `33c60d07` reproduced its original survivor analysis byte for byte. Across the visibility change, 4,246 IDs matched and [method comparison](../integration/compiler_oracles/incremental-score.md) identified 4,416 unchanged positions, seven new and one modified. Check previous witnesses even when lines move.
 
@@ -120,9 +123,9 @@ At `914d1d20` the scan flagged 169 one-sided paths and 32 sites in static helper
 
 These are triage hints. External calls or reflection can reach a helper. An inlined copy is a different instruction. For production review, consider moving version-specific policy behind the existing `actual` declarations and sharing batch bounds checks outside the inline traversal if benchmarks allow. Keep all sites.
 
-## Standalone index discrepancy
+## Resolved standalone index discrepancy
 
-At `d5010b88`, reading the nested `T?` classifier of `Catalog<T : Product>.items(): List<Map<Int, T?>>` initializes the annotation default on `Product` only with Full on 2.4.21. The standalone index printed `false|false|false|T`. Full and the same index with Full present printed `false|false|true|T`. On 2.5.0 all three printed `false|false|false|T`. Each result repeated in two fresh JVMs. Check when the standalone descriptor resolves owner type parameters. This unmodified discrepancy excludes the fixture from scoring.
+At `d5010b88` and `2a70705f`, reading the nested `T?` classifier of `Catalog<T : Product>.items(): List<Map<Int, T?>>` skipped initialization of the annotation default on `Product` with the standalone 2.4.21 index. After the format 49 fix at `e808b536`, Full, standalone and index with Full all printed `false|false|true|T` on 2.4.21 and `false|false|false|T` on 2.5.0. Two fresh JVMs per case agreed. A second check including a nullable method variable and nested argument bound also agreed. No mutation credit.
 
 After the [JDK 17 build](../integration/compiler_mutation/README.md#run) with `jar` set, run the [reproducer](../integration/compiler_oracles/regressions/OwnerBound.kt). Exit 1 indicates a mismatch.
 
@@ -137,6 +140,8 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| d5010b88 | Repeated constructor calls after moving the shared type walk. Thirteen retained, four further changes newly paired. | 1 / 25 |
+| 914d1d20 | Excluded binary overloads and member counts. Thirteen retained and eight further changes on newly paired sites. | 2 / 39 |
 | 914d1d20 | Missing required arguments with nested type arguments. Eleven earlier constructor changes retained. | 5 / 29 |
 | fccd5223 | Diagnostic choices within four inputs. Eight retained. All nine additional changes already known on 33c60d07. | 9 / 24 |
 | 1271226d | Direct and erased constructor parameters. One further change had no earlier pair. | 10 / 22 |

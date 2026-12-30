@@ -61,6 +61,7 @@ def _array_bounds(component, dimensions):
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "freight": ("Freight", None, "boundary.FreightQueriesKt", "prices|Shipping:null:[]|2:[zone]|[rate]:[zone, range]|3:2:[zone, range]"),
     "manifests": ("Manifests", None, "boundary.ManifestsKt",
                   "manifests|[false, true]:[]|[label]|1:[label, count, shipment]|"
                   "[label, count, shipment, address]|0:[label, count, shipment, address, transfer]"),
@@ -424,6 +425,7 @@ PORTABLE_PROFILES = {"portable", "catalog", "portable-views", *PORTABLE_READERS,
 LITE_PROFILES = {"lite", "lite-shadow", "facades"}
 ADAPTER_PROFILES = LITE_PROFILES | {"serialization"}
 UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slots": "SlotQueries",
+             "freight": "FreightQueries",
              "columns": "ColumnQueries", "message-formats": "MessageQueries", "pickup": "PickupReader"}
 REPLACEMENTS = {
     "live-policy": "CurrentPolicy",

@@ -1247,6 +1247,22 @@ class CompilerInputTest(unittest.TestCase):
                        expected.replace("route, pickup", "extra, pickup, route"), expected.replace(", locker", "")):
             self.assertEqual(audit.sample(change, expected), change)
 
+    def test_excluded_overload_queries_preserve_cold_and_repeated_header_reads(self):
+        name = "freight"
+        self.assertIn(name, profiles.PARTIAL)
+        self.assertEqual(profiles.INCLUDES[name], "boundary.Sentinel")
+        self.assertEqual(profiles.units(name), ["Freight", "FreightQueries"])
+        self.assertEqual(passes(name), 2)
+        self.assertEqual(reports.report_unit(name), "FreightQueries")
+        self.assertEqual(reports.observations(name), {"REPORT.calls": 10, "REPORT.fallback": []})
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), [
+            "prices", "Shipping:null:[]", "2:[zone]", "[rate]:[zone, range]", "3:2:[zone, range]",
+        ])
+        for change in (expected.replace("null:[]", "null:[zone]"), expected.replace("2:[zone]", "2:[]"),
+                       expected.replace("[rate]", "[]"), expected.replace("3:2:", "2:1:")):
+            self.assertEqual(audit.sample(change, expected), change)
+
     def test_literal_array_shapes_are_compared_across_source_and_binary_owners(self):
         profile = "message-formats"
         self.assertEqual(profiles.units(profile), ["Formats", "MessageQueries"])
