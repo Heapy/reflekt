@@ -216,6 +216,8 @@ PROFILES = {
                       "method.owners|[InterfaceFirst, ClassFirst, AbstractReceiver, Explicit]|[]|matches target dispatch"),
     "projection-views": ("ProjectionViews", None, "frozen.ProjectionViewsKt",
                          "projection.views|parent|child|relay|replacement|method"),
+    "erased-gauges": ("Gauges", None, "boundary.GaugesKt",
+                      "gauge|[" + ", ".join(["true:true:byte:3:short:4:byte:5:byte:5"] * 3) + "]"),
     "kotlin-relays": ("KotlinRelays", None, "frozen.KotlinRelaysKt",
                       "kotlin.relays|String,String?,List<String?>?,List<String?>?,N=null/42|"
                       "String,String?,List<String?>?,List<String?>?,N=null/42|"

@@ -410,6 +410,28 @@ class CompilerInputTest(unittest.TestCase):
             "23:27 returnType", "23:59 typeParameters",
         ]))
 
+    def test_erased_calls_preserve_the_supplied_boxes_and_the_default_reads_the_setter_value(self):
+        from compiler_profile_grade import witness
+
+        name = "erased-gauges"
+        self.assertNotIn(name, profiles.PARTIAL)
+        expected = profiles.PROFILES[name][-1]
+        row = "true:true:byte:3:short:4:byte:5:byte:5"
+        self.assertEqual(expected, f"gauge|[{row}, {row}, {row}]")
+        for change in (row.replace("byte:3", "int:3"), row.replace("short:4", "int:4"),
+                       row.replace("byte:5", "int:5"), row.removesuffix("byte:5") + "short:4"):
+            output = f"gauge|[{change}, {change}, {row}]"
+            response = audit.observations(name, output, {}, False)["values"]["application"]
+            self.assertEqual(response, output)
+            trial = dict(status="value_change", witnesses={"application": [expected, response]})
+            self.assertEqual(witness(name, trial), "application")
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 14)
+        self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]], [
+            "31:24 members", "34:23 parameters", "35:24 setter", "36:24 parameters",
+            "38:24 call", "39:24 callBy", "40:12 callBy", "41:29 call", "42:26 callBy",
+        ])
+
     def test_kotlin_relays_keep_declared_nulls_and_erase_raw_method_variables(self):
         from compiler_profile_hybrid import plan_inputs
 

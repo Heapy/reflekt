@@ -21,6 +21,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | java-bounds | Check variance and type variable identity in two inherited Java method bounds. Compare the first argument with the bound variable, then verify the return type and invoke the identity method. |
 | platform-types | Track marked nullability across Java arrays, bounds and a Kotlin superclass. Check variance when only the parameter is an array, nullable replacements, boxed number calls and primitive widening. |
 | numeric-slots | Reject a Byte for boxed Java and Kotlin integer parameters by position and name, including enhanced, nullable, generic and definitely non-null parameters. |
+| erased-gauges | Check that an inherited Int parameter still accepts boxed Byte and Short values through its erased JVM signature. Inspect positional and named arguments, a mutable setter and the input read by an omitted default through two interfaces and a class. |
 | kotlin-relays | Read Kotlin declarations through Java parents. Preserve written question marks, erase methods only on raw paths and invoke with a named null argument. |
 | raw-types | Compare raw Java collections, a raw superclass and an explicit `Object` argument. Check wildcards, nested arrays, erased method variables and invocation after a Kotlin relay. |
 | projection-views | Compare declared and inherited projection variance with the matching Full version. Include a second substitution in method bounds and distinguish Kotlin, mutable and explicit Java lists behind one JVM descriptor. |
