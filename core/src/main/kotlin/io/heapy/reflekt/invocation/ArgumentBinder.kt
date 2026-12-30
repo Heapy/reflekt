@@ -170,15 +170,14 @@ else omittedArgument
 
 /** Check logical receivers before access. Only a JVM instance needs a separate receiver type check. */
 private fun GeneratedFunction.validateReceiver(args: Arguments, defaults: Boolean): Boolean {
-    val receiver = slots.firstOrNull() ?: return false
-    val value = args.firstOrNull()
     // The JVM static method omits its object instance. Full checks that logical slot before access.
-    if (receiver is ParameterMetadata && receiver.objectReceiver) {
-        require(value != null && receiver.erasedClass()?.isInstance(value) == true)
+    if (hasObjectReceiver) {
+        val value = args[0]
+        require(value != null && slots[0].erasedClass()?.isInstance(value) == true)
     }
     // An inner constructor's outer slot and a default stub's receiver are ordinary JVM arguments.
-    if (isConstructor || defaults || receiver.kind != KParameter.Kind.INSTANCE) return false
-    if (value == null) throw NullPointerException()
+    if (defaults || !hasInstanceReceiver) return false
+    if (args[0] == null) throw NullPointerException()
     return true
 }
 
