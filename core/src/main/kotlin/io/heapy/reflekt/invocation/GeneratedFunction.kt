@@ -100,6 +100,8 @@ internal class GeneratedFunction(
     // the lock so racing readers can all use their keys in identity-based maps.
     @Synchronized private fun publishKeys(candidate: List<KParameter>) = keys ?: candidate.also { keys = it }
 
+    fun ownsNativeKeys(input: List<*>) = reference is SharedFunction && input !== slots && input === keys
+
     val isConstructor get() = has(FUNCTION_CONSTRUCTOR)
 
     fun prepareMethodAnnotations() {

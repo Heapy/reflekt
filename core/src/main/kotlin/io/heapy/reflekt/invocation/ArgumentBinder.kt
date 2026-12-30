@@ -130,6 +130,33 @@ internal fun <P> InvocationView.named(
     return if (defaults && target.delegatesDefaults) target.body(values) else target.invoke(values, caller = null)
 }
 
+private val singletonMapType = java.util.Collections.singletonMap(null, null).javaClass
+
+// Full compares the owning callable even for a missing key. Only the JDK immutable
+// singleton with an exact published key can use identity for all the other slots.
+private fun InvocationView.singleArgument(args: Map<*, *>, keys: List<*>, values: Array<Any?>): Int {
+    if (!fullReferences || args.javaClass !== singletonMapType || this !is GeneratedFunction || !ownsNativeKeys(keys)) return -1
+    // SingletonMap.forEach visits its fields directly, avoiding a fresh entry set for one-shot maps.
+    var index = -1
+    args.forEach(java.util.function.BiConsumer { key, value ->
+        for (i in keys.indices) if (keys[i] === key) {
+            values[i] = value
+            index = i
+            break
+        }
+    })
+    return index
+}
+
+private fun <P> Map<out P, Any?>.supply(
+    key: P, single: Int, values: Array<Any?>, index: Int,
+): Boolean {
+    if (single >= 0) return single == index
+    if (key !in this) return false
+    values[index] = this[key]
+    return true
+}
+
 private fun <P> InvocationView.bindNamed(
     values: Array<Any?>, args: Map<out P, Any?>, keys: List<P>, useOverrideDefaults: Boolean,
 ): Boolean {
@@ -137,23 +164,22 @@ private fun <P> InvocationView.bindNamed(
     val bound = this as? BoundFunction
     bound?.fill(values, positional = null)
     val callerReady = target.prepareNamedCaller()
+    val single = singleArgument(args, keys, values)
     var firstDefault = target.parameterCount
     for (i in 0 until (bound?.slots?.size ?: target.parameterCount)) {
         val index = bound?.physical(i) ?: i
-        val key = keys[i]
-        values[index] = if (key in args) args[key] else {
-            val parameter = target.slots[index]
-            if (parameter.isOptional && (useOverrideDefaults || !parameter.hasOverrideDefault())) {
-                firstDefault = minOf(index, firstDefault)
-                omittedArgument
-            } else {
-                require(parameter.isVararg) {
-                    target.callerHeaders?.describe()
-                    variableHeaders?.describe(target.slots)
-                    "Missing argument $parameter for $name"
-                }
-                parameter.emptyVararg()
+        if (args.supply(keys[i], single, values, index)) continue
+        val parameter = target.slots[index]
+        values[index] = if (parameter.isOptional && (useOverrideDefaults || !parameter.hasOverrideDefault())) {
+            firstDefault = minOf(index, firstDefault)
+            omittedArgument
+        } else {
+            require(parameter.isVararg) {
+                target.callerHeaders?.describe()
+                variableHeaders?.describe(target.slots)
+                "Missing argument $parameter for $name"
             }
+            parameter.emptyVararg()
         }
     }
     // Map lookups can revoke a grant. Check access against the completed snapshot.

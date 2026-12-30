@@ -12,6 +12,7 @@ import kotlin.reflect.*
 import kotlin.test.*
 
 class FullBoundaryTest {
+    @Test fun bindNativeSingletonArgumentsAndRespectOtherMapLookups() = withFull(Singletons::class.java)
     @Test fun shareKeysForBoundMethodsAndBothAccessors() = withFull(Keys::class.java)
     @Test fun preserveNativeClassNamesAndTypeFactories() = withFull(Types::class.java)
     @Test fun exposeTheSameMarkedTypesAsTheNativeDeclaration() = withFull(Marked::class.java)
@@ -72,6 +73,44 @@ class FullBoundaryTest {
         private fun hidden() = text
 
         companion object { val secret = Row::hidden }
+    }
+
+    class Singletons : Runnable {
+        class Target {
+            fun format(suffix: String = "!") = "ok$suffix"
+        }
+
+        override fun run() {
+            val key = sharedFunctionReference(Target::class, "format", "format(Ljava/lang/String;)Ljava/lang/String;", 2)
+            val fn = buildMetadata {
+                addPlain(key, FUNCTION_DECLARED, typeOf<String>(), typeOf<Target>(), typeOf<String>()) {
+                    val target = it[0] as Target
+                    if (isOmitted(it[1])) target.format() else target.format(it[1] as String)
+                }
+                plainParameter(null, PARAMETER_INSTANCE)
+                plainParameter("suffix", PARAMETER_VALUE or PARAMETER_OPTIONAL)
+            }.linkShared().functions.getValue(key)
+            val (owner, suffix) = fn.parameters
+            val row = Target()
+            val native = Target::format.parameters.first()
+            check(owner == native)
+            check(fn.callBy(mapOf(owner to row)) == "ok!")
+            check(fn.callBy(mapOf(native to row)) == "ok!")
+            check(runCatching { fn.callBy(mapOf(suffix to "?")) }.exceptionOrNull() is IllegalArgumentException)
+            val foreign = Row::append.parameters.first()
+            check(runCatching { fn.callBy(mapOf(foreign to row)) }.exceptionOrNull() is IllegalArgumentException)
+            val expected = runCatching { fn.callBy(linkedMapOf(owner to null)) }.exceptionOrNull()
+            val actual = runCatching { fn.callBy(mapOf(owner to null)) }.exceptionOrNull()
+            check(expected != null && actual?.javaClass == expected.javaClass)
+            val lookups = mutableListOf<String>()
+            val custom = object : Map<KParameter, Any?> by mapOf(owner to row) {
+                override val entries: Set<Map.Entry<KParameter, Any?>> get() = error("Unexpected iteration")
+                override fun containsKey(key: KParameter) = (key === owner).also { lookups += "has ${key.index}" }
+                override fun get(key: KParameter) = row.also { lookups += "get ${key.index}" }
+            }
+            check(fn.callBy(custom) == "ok!")
+            check(lookups == listOf("has 0", "get 0", "has 1"))
+        }
     }
 
     class Keys : Runnable {
