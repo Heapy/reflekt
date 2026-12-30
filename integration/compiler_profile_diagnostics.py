@@ -193,6 +193,16 @@ MARKET_READER = source_contract([], [
 
 
 SOURCE_CONTRACTS = {
+    "depot-routes": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (29, 49)),
+        ("KParameter", "GET|type|0||kotlin.reflect.KType", (31, 43)),
+        ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (31, 48)),
+    ], [
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (29, 23)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (30, 28)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (32, 24)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (33, 23)),
+    ]),
     "courier-calls": source_contract([
         ("KCallable", "GET|name|0||kotlin.String", (31, 53)),
         ("KParameter", "GET|type|0||kotlin.reflect.KType", (33, 40), (34, 39)),

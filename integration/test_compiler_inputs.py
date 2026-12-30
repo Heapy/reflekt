@@ -410,6 +410,32 @@ class CompilerInputTest(unittest.TestCase):
             "23:27 returnType", "23:59 typeParameters",
         ]))
 
+    def test_generic_default_method_only_checks_a_class_receiver_on_compatibility_bridges(self):
+        from compiler_profile_grade import witness
+
+        name = "depot-routes"
+        self.assertNotIn(name, profiles.PARTIAL)
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 7)
+        self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]],
+                         ["29:23 members", "30:28 parameters", "32:24 call", "33:23 callBy"])
+
+        def result(accepted):
+            owners = ["warehouse", "warehouse", "counter", *accepted, "vendor"]
+            values = [f"true:{owner}-1:{owner}-2" if owner else "rejected" for owner in owners]
+            events = [f"{owner}-{arg}" for owner in owners if owner for arg in (1, 2)]
+            return f"depot|[{', '.join(values)}]|[{', '.join(events)}]"
+
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, result((None, None)))
+        for owners in ((None, "vendor"), ("vendor", None), ("vendor", "vendor")):
+            output = result(owners)
+            response = audit.observations(name, output, {}, False)["values"]["application"]
+            self.assertEqual(response, output)
+            trial = dict(status="value_change", witnesses={"application": [expected, response]})
+            self.assertEqual(witness(name, trial), "application")
+        self.assertIsNone(witness(name, dict(status="application_error")))
+
     def test_both_abstract_parent_orders_require_a_class_receiver_before_dispatch(self):
         from compiler_profile_grade import witness
 

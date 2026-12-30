@@ -128,6 +128,7 @@ RULES = (
     (r"\.(isRuntimeAnnotation|annotationConstructor)|AnnotationAccess\.", "array-roles defaults spelling"),
     (r"CallableOperations\.callables$", "method-parameters mixer origin-queries method-owners"),
     (r"CallableOperations\.types$", "method-parameters method-owners"),
+    (r"^InterfaceBridge\.dispatchBridge(\$|$)", "binary-arguments depot-routes actions marker-edges"),
     (r"InheritedDeclaration\.reflectiveSetter$", "access-grants method-owners binary-arguments"),
     (r"^InheritedDeclaration\.descriptor$", "archived-annotations binary-arguments flag-board extension-annotations"),
     (r"^InheritedDeclaration\.argumentDescriptor$", "archived-annotations binary-arguments transfers extension-annotations"),

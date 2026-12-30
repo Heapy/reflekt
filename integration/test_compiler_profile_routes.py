@@ -165,6 +165,8 @@ class ProfileRoutesTest(unittest.TestCase):
             "TypeAnalyzer.containsFlexibleArray": "java-arrays generic platform-types receiver-types",
             "AnnotationGenerator.instance": "live-policy hub-upgrade schema-update array-roles",
             "InheritedDeclaration.invocationTarget": "erased-gauges method-owners numeric-slots kotlin-relays",
+            "InterfaceBridge.dispatchBridge": "binary-arguments depot-routes actions marker-edges",
+            "InterfaceBridge.dispatchBridge$lambda$1$0": "binary-arguments depot-routes actions marker-edges",
             "InheritedDeclaration.classDeclaration": "method-owners courier-calls binary-arguments erased-gauges",
             "InheritedDeclaration.physicalDeclaration": "method-owners courier-calls binary-arguments erased-gauges",
             "ParameterLayout.invocationTarget": "erased-gauges method-owners numeric-slots kotlin-relays",
