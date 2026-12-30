@@ -1,6 +1,7 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.invocation.*
+import io.heapy.reflekt.index.orderedAnnotationDefaults
 import io.heapy.reflekt.metadata.MetadataBuilder
 import io.heapy.reflekt.model.*
 import java.util.concurrent.CountDownLatch
@@ -15,6 +16,58 @@ import kotlin.test.*
 
 class DeferredAnnotationsTest {
     private annotation class Note(val value: String)
+
+    private annotation class Elements(val right: String, val extra: Int, val left: Boolean)
+
+    @Test fun contiguousDefaultReadsRespectTheVmAndPreserveMissingValues() {
+        val order = Elements::class.java.declaredMethods.map { it.name }
+        val calls = mutableListOf<String>()
+        val first = Any()
+        val lookup = orderedAnnotationDefaults(Elements::class) { name ->
+            calls += name
+            when (name) {
+                "right" -> first
+                "left" -> false
+                else -> null
+            }
+        }
+        assertEquals(order, calls)
+        assertSame(first, lookup("right"))
+        assertNull(lookup("extra"))
+        assertEquals(false, lookup("left"))
+        assertNull(lookup("removed"))
+        assertEquals(order, calls)
+        calls.clear()
+        val failure = ExceptionInInitializerError("first")
+        val thrown = assertFailsWith<ExceptionInInitializerError> {
+            orderedAnnotationDefaults(Elements::class) { calls += it; throw failure }
+        }
+        assertSame(failure, thrown)
+        assertEquals(order.take(1), calls)
+    }
+
+    @Test fun fieldReadsAreOnlyTriggeredByDescriptorsAndStopAtTheFirstFailure() {
+        val builder = MetadataBuilder()
+        val calls = mutableListOf<String>()
+        val failure = ExceptionInInitializerError("hidden field")
+        val method = builder.deferredAnnotations(false, false) { calls += "method"; emptyList() }
+        val peer = builder.deferredAnnotations(false, false) { calls += "peer"; listOf(Note("peer")) }
+        val ctor = builder.deferredAnnotations(false, true) { calls += "constructor"; emptyList() }
+        builder.fieldAnnotations { calls += "first"; throw failure }
+        builder.fieldAnnotations { error("later field must stay cold") }
+        builder.build()
+        assertFailsWith<IllegalStateException> { builder.fieldAnnotations { emptyList() } }
+        assertTrue(calls.isEmpty())
+        assertTrue(method.isEmpty())
+        assertTrue(ctor.isEmpty())
+        assertEquals(listOf("method", "constructor"), calls)
+        for (row in listOf(method, peer)) {
+            val thrown = assertFailsWith<ExceptionInInitializerError> { DeferredAnnotations.materialize(row, true) }
+            assertSame(failure, thrown)
+        }
+        assertEquals(listOf("method", "constructor", "peer", "first"), calls)
+        assertEquals(Note("peer"), peer.single())
+    }
 
     @Test fun listSearchOnlyMaterializesRowsForAnnotationKeys() {
         var loads = 0
@@ -209,12 +262,14 @@ class DeferredAnnotationsTest {
                 },
             )
             for (register in if (reverse) registrations.reversed() else registrations) builder.register()
+            builder.fieldAnnotations { calls += "z"; listOf(Note("hidden")) }
+            builder.fieldAnnotations { calls += "a"; emptyList() }
             val table = builder.build()
             assertTrue(calls.isEmpty())
             assertEquals(Note("string"), table.functions.getValue(string).annotations.single())
             assertEquals(Note("property"), table.functions.getValue(Handlers::text).annotations.single())
             assertEquals(Note("flag"), table.setters.getValue(Handlers::isReady).slots.last().annotations.single())
-            assertEquals(ordered + listOf("retired", "constructor"), calls)
+            assertEquals(ordered + listOf("retired", "constructor", "z", "a"), calls)
         }
     }
 

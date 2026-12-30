@@ -67,11 +67,39 @@ class OrderedNote {
     @WithFlags(ExplicitFlag.YES) fun read() = Unit
 }
 
+enum class PayloadGate { YES; init { defaultEvents += "payload" } }
+enum class HiddenGate { YES; init { defaultEvents += "hidden" } }
+enum class ExtraGate { YES; init { defaultEvents += "extra" } }
+enum class SuppliedGate { YES; init { defaultEvents += "supplied" } }
+
+annotation class SeveralDefaults(
+    val supplied: SuppliedGate,
+    val payload: PayloadGate = PayloadGate.YES,
+    val hidden: Array<HiddenGate> = [HiddenGate.YES],
+    val extra: ExtraGate = ExtraGate.YES,
+)
+
+class SeveralNote {
+    @SeveralDefaults(extra = ExtraGate.YES, hidden = [], supplied = SuppliedGate.YES) fun read() = Unit
+}
+
+private fun compareSeveralDefaults() {
+    val method = SeveralNote::read
+    check(defaultEvents.isEmpty())
+    val note = method.annotations.single() as SeveralDefaults
+    val order = MemberOrder.names(SeveralDefaults::class.java).filterNot { it == "supplied" } + "supplied"
+    check(defaultEvents == order) { "$defaultEvents != $order" }
+    check(note.payload.name == "YES" && note.extra.name == "YES" && note.hidden.isEmpty())
+    println("case annotation-defaults several ${defaultEvents.size} ${defaultEvents.last()}")
+    defaultEvents.clear()
+}
+
 class FailingNote {
     @WithFailure(explicit = UnreachedFlag.YES) fun read() = Unit
 }
 
 private fun compareDefaultOrder() {
+    compareSeveralDefaults()
     val read = OrderedNote::read
     check(defaultEvents.isEmpty())
     val note = read.annotations.single() as WithFlags

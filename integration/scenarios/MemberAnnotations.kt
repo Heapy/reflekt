@@ -59,6 +59,37 @@ class BoundWrite {
     @setparam:BoundLabel var value = "fresh"
 }
 
+enum class FieldCtor { READY; init { memberEvents += "constructor" } }
+enum class FieldMethod { READY; init { memberEvents += "method" } }
+enum class FirstField { READY; init { memberEvents += "first" } }
+enum class LastField { READY; init { memberEvents += "last" } }
+annotation class ReadFieldCtor(val value: FieldCtor = FieldCtor.READY)
+annotation class ReadFieldMethod(val value: FieldMethod = FieldMethod.READY)
+annotation class ReadFirstField(val value: FirstField = FirstField.READY)
+annotation class ReadLastField(val value: LastField = LastField.READY)
+@Retention(AnnotationRetention.BINARY) annotation class BinaryRead
+@Retention(AnnotationRetention.SOURCE) annotation class SourceRead
+
+class FieldOrder @ReadFieldCtor constructor() {
+    @field:ReadFirstField private val z = 1
+    @ReadFieldMethod fun sibling() = z
+    @field:ReadLastField val a = 2
+    @get:SourceRead val source = 3
+    @get:BinaryRead val binary = 4
+    @BinaryRead fun read() = a
+}
+
+private fun compareFieldOrder() {
+    val owner = FieldOrder()
+    check(owner::source.getter.annotations.isEmpty() && memberEvents.isEmpty())
+    check(FieldOrder::read.annotations.isEmpty())
+    println("case field-order method $memberEvents")
+    check(owner::binary.getter.annotations.isEmpty())
+    check(owner::a.annotations.isEmpty())
+    println("case field-order bound $memberEvents")
+    memberEvents.clear()
+}
+
 enum class StaticReader { READY; init { memberEvents += "reader" } }
 enum class StaticWriter { READY; init { memberEvents += "writer" } }
 annotation class ReadStaticPeer(val signal: StaticReader)
@@ -261,6 +292,7 @@ private fun compareStaticCalls() {
 }
 
 fun compareMemberAnnotations() {
+    compareFieldOrder()
     compareStaticProperties()
     compareBoundProperties()
     compareStaticCalls()

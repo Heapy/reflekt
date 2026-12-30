@@ -13,7 +13,8 @@ dependencies { implementation(project(":ordinary")) }
 kotlin.sourceSets.main { kotlin.setSrcDirs(listOf("../library")) }
 reflekt {
     indexIncludes.set(setOf("intermediate.Ann", "intermediate.Many", "intermediate.Tag",
-        "intermediate.Marker", "intermediate.Shift", "intermediate.MethodMark", "intermediate.InputMark"))
+        "intermediate.Marker", "intermediate.Shift", "intermediate.MethodMark", "intermediate.InputMark",
+        "intermediate.Replaced"))
 }
 GRADLE
 for lane in oracle probe; do
@@ -32,7 +33,7 @@ done
 cat >> "$folder/probe/build.gradle.kts" <<'GRADLE'
 reflekt {
     mode.set(io.heapy.reflekt.ReflectionMode.STRICT)
-    indexIncludes.set(setOf("frozen.Model", "frozen.IndexedShift", "frozen.Timed", "frozen.Envelope"))
+    indexIncludes.set(setOf("frozen.Model", "frozen.IndexedShift", "frozen.Timed", "frozen.Envelope", "frozen.ClientRead"))
 }
 val adapter by configurations.creating { isTransitive = false }
 dependencies { adapter("io.heapy.reflekt:reflekt-fallback:2.0.0-SNAPSHOT") }
@@ -112,6 +113,7 @@ for phase in initial added opaque removed; do
             readField=replacement ;;
     esac
     element='' marker='' extra='' methodMark='' inputMark='' timing=0/0/0
+    replaced='' order='[explicit]'
     markerValue='fun value(tag: Marker) = 0'
     reader='fun readB(tag: Tag) = 0'
     if [[ $phase == added ]]; then
@@ -121,6 +123,8 @@ for phase in initial added opaque removed; do
         # A marker can gain a default without recompiling the method or its local envelope.
         methodMark='(val signal: MethodSignal = MethodSignal.READY)'
         inputMark='(val signal: InputSignal = InputSignal.READY)'
+        replaced=', val hidden: HiddenSignal = HiddenSignal.READY'
+        order='[hidden, explicit]'
         case "$version" in
             2.4.21) timing=0/2/2 ;;
             2.5.0) timing=0/1/2 ;;
@@ -135,6 +139,10 @@ package intermediate
 import plain.Plain
 $extra
 object Timing { var loads = 0 }
+object DefaultSequence { val events = mutableListOf<String>() }
+enum class DirectSignal { READY; init { DefaultSequence.events += "explicit" } }
+enum class HiddenSignal { READY; init { DefaultSequence.events += "hidden" } }
+annotation class Replaced(val direct: DirectSignal$replaced)
 enum class MethodSignal { READY; init { Timing.loads++ } }
 enum class InputSignal { READY; init { Timing.loads++ } }
 annotation class MethodMark$methodMark
@@ -181,6 +189,7 @@ KOTLIN
     run_parameters "$phase" "$indexed"
     for lane in oracle adapter minimal; do
         grep -Fxq "added-defaults=$timing" "$folder/$phase-$lane.txt"
+        grep -Fxq "added-order=$order" "$folder/$phase-$lane.txt"
         printf 'shift-indexed=%s\nshift-literal=%s\nshift-explicit=%s\n' "$indexed" "$literal" "$explicit" |
             diff -u - <(grep '^shift-' "$folder/$phase-$lane.txt")
     done

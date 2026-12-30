@@ -14,12 +14,20 @@ import plain.Plain
 @Shift("known", 41, 13) class ExplicitShift
 
 annotation class Envelope(val mark: InputMark = InputMark())
+class ClientRead {
+    @Replaced(DirectSignal.READY) fun read() = "value"
+}
+
 class Timed {
     @MethodMark fun read() = "value"
     fun write(@Envelope value: String) = value
 }
 
 private fun checkAddedDefaults() {
+    val method = cases.forJava(ClientRead::read)
+    check(DefaultSequence.events.isEmpty())
+    check(plain.only(method) is Replaced)
+    println("added-order=${DefaultSequence.events}")
     val owner = Timed()
     val read = cases.forJava(Timed::read)
     val write = cases.forJava(Timed::write)
