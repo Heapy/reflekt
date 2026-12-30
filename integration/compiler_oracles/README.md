@@ -108,6 +108,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | accessors | Private get and set, access revocation, extension properties, a lazy delegate with counted effects and lateinit metadata. |
 | abstract | Distinguish instantiation of an abstract class, required arguments and denied access. Check exact wrapper types and causes with Full and nine class modifiers through dynamic tokens. |
 | binary-layout, indexed-layout | Read nested defaults from plain and indexed libraries. Check initialization after an empty override, defensive copies, all explicit column names and enum values, and the rank and identity of each array literal. |
+| column-labels | Read a binary annotation with nested defaults from nine declarations in one owner. Check getter, setter and parameter arguments separately, including primitive and boxed array types. |
 | binary-arrays | A plain dependency supplies grouped annotation defaults. Read primitive, boxed and nested class-literal dimensions after a defensive copy, then check an explicit override. |
 | scope | Exact and prefix filters select nested classes, a partial companion, top-level declarations, marker interfaces and collection-typed methods. |
 | marker-edges | Compare member sets across empty, private-only, mixed, public and inherited interfaces. Private metadata on the superclass makes unsafe table reuse visible in REPORT. |

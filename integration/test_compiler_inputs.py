@@ -802,6 +802,20 @@ class CompilerInputTest(unittest.TestCase):
             self.assertIn("Payload(data=bridge), Payload(data=bridge)", case)
             self.assertIn("kotlin.Unit, null", case)
 
+    def test_column_defaults_and_explicit_arguments_belong_to_individual_targets(self):
+        name = "column-labels"
+        self.assertEqual(profiles.LIBRARIES[name], profiles.LIBRARIES["binary-labels"])
+        self.assertNotIn(name, profiles.PARTIAL | profiles.INDEXED_LIBRARIES)
+        default = "[id/key=java.lang.Integer[], event=java.lang.String[][]]"
+        _, owner, ctor, param, prop, getter, setter, value, method, key = profiles.PROFILES[name][-1].split("|")
+        self.assertEqual([owner, getter, key], [default] * 3)
+        self.assertEqual([ctor, param, prop, setter, value, method], [
+            "[start=long]", "[input=java.lang.String]", "[title=java.lang.String[]]",
+            "[write=java.lang.Integer[]]", "[output=java.lang.Byte[]]", "[fetch=int]",
+        ])
+        contract = reports.observations(name)
+        self.assertEqual((contract["REPORT.calls"], len(contract["REPORT.fallback"])), (18, 13))
+
     def test_lite_profiles_load_the_official_adapter_only_in_the_transformed_program(self):
         for name in ("lite", "lite-shadow", "lite-owners", "facades"):
             oracle, plugin = self.commands(name)

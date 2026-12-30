@@ -125,6 +125,7 @@ RULES = (
     (r"^MetadataGenerator\.emitFieldAnnotations(\$.*)?$",
      "mail-annotations batch-fields station-labels release-marks static-orders post-arguments "
      "archived-annotations member-contract enum-layers"),
+    (r"^MemberGenerator\.optionalValue$", "column-labels"),
     (r"^MemberGenerator\.memberAnnotations$",
      "mail-annotations batch-fields release-marks static-orders post-arguments archived-annotations member-contract enum-layers"),
     (r"^MemberGenerator\.annotations$|^AnnotationAccess\.(mayInitializeEnum|replaceable(\$.*)?)$",

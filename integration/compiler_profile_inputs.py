@@ -389,6 +389,11 @@ PROFILES = {
                          "binary.arguments|" + binary_arguments.expected("ENABLE", binary_arguments.MATCH)),
     "binary-labels": ("ColumnReader", None, "boundary.ColumnReaderKt",
                       "binary.labels|units|[id+key:[Ljava.lang.Integer;, event:[[Ljava.lang.String;]"),
+    "column-labels": ("Headers", None, "boundary.HeadersKt",
+                      "headers|[id/key=java.lang.Integer[], event=java.lang.String[][]]|[start=long]|"
+                      "[input=java.lang.String]|[title=java.lang.String[]]|"
+                      "[id/key=java.lang.Integer[], event=java.lang.String[][]]|[write=java.lang.Integer[]]|"
+                      "[output=java.lang.Byte[]]|[fetch=int]|[id/key=java.lang.Integer[], event=java.lang.String[][]]"),
     "binary-arrays": ("ArrayDefaults", None, "boundary.ArrayDefaultsKt",
                       "binary.arrays|[Ljava.lang.String;/[[I:[Ljava.lang.String;:"
                       "[[[Ljava.lang.String;/[I, [[I/[Ljava.lang.Integer;]|[[[I"),
@@ -587,6 +592,7 @@ LIBRARIES["flag-board"] = FIXTURES / "TraceFlags.kt"
 LIBRARIES["transfers"] = FIXTURES / "Transfers.kt"
 LIBRARIES["binary-arguments"] = BINARY_ARGUMENTS / "Inherited.kt"
 LIBRARIES["binary-labels"] = FIXTURES / "ColumnLabels.kt"
+LIBRARIES["column-labels"] = LIBRARIES["binary-labels"]
 LIBRARIES["binary-arrays"] = FIXTURES / "BinaryArrays.kt"
 LIBRARIES["numeric-slots"] = BINARY_MEMBERS / "PlatformNumbers.java"
 

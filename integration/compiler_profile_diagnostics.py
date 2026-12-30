@@ -203,6 +203,18 @@ APPLICATION_EXTENSIONS = {
 }
 
 SOURCE_CONTRACTS = {
+    "column-labels": method_contract([
+        ("KCallable", "name", "kotlin.String", (28, 37), (29, 38)),
+        ("KParameter", "annotations", "kotlin.collections.List", (32, 69), (34, 34), (34, 92)),
+    ], [
+        ("KClass", "constructors", "kotlin.collections.Collection", (26, 22)),
+        ("KClass", "members", "kotlin.collections.Collection", (27, 25)),
+        ("KMutableProperty", "setter", "kotlin.reflect.KMutableProperty.Setter", (30, 24)),
+        ("KClass", "annotations", "kotlin.collections.List", (32, 15)),
+        ("KCallable", "annotations", "kotlin.collections.List", (32, 33), (33, 15), (33, 41), (33, 61), (34, 54)),
+        ("KCallable", "parameters", "kotlin.collections.List", (32, 51), (34, 16), (34, 74)),
+        ("KProperty", "getter", "kotlin.reflect.KProperty.Getter", (33, 34)),
+    ]),
     "lite-owners": source_contract([
         (LITE_JVM, "GET|kotlin|1||kotlinx.reflect.lite.KClass", (20, 35), (21, 36)),
     ], []),
