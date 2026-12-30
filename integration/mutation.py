@@ -25,6 +25,7 @@ CORE = "core/src/main/kotlin/io/heapy/reflekt/"
 JAVA = "core/src/main/java/io/heapy/reflekt/"
 COMPILER = "compiler/src/commonMain/kotlin/io/heapy/reflekt/plugin/"
 VERSIONS = ("2.4.21", "2.5.0")
+PIT_TASK = ":reflekt-core:pitMutation"
 
 
 @dataclass(frozen=True)
@@ -139,7 +140,7 @@ def project_copy(project):
         shutil.copytree(ROOT / path, project / path, ignore=shutil.ignore_patterns("build", ".gradle", ".kotlin"))
 
 
-def run(command, log, timeout=600):
+def run(command, log, timeout):
     log.parent.mkdir(parents=True, exist_ok=True)
     with log.open("w") as stream:
         result = subprocess.run(command, cwd=ROOT, timeout=timeout, stdout=stream, stderr=subprocess.STDOUT)
@@ -150,7 +151,10 @@ def gradle(project, log, *tasks, offline=False, expect_test_failure=False):
     command = [ROOT / "gradlew", "-p", project, "--no-build-cache", "--max-workers=2", "--console=plain"]
     if offline:
         command.append("--offline")
-    code = run([*command, *tasks], log)
+    # One Gradle invocation runs the entire PIT population. Leave 15 minutes
+    # of the hour-long job for setup and artifacts. PIT owns per-mutant timeouts.
+    timeout = 45 * 60 if PIT_TASK in tasks else 600
+    code = run([*command, *tasks], log, timeout)
     if code and not (expect_test_failure and code == 1 and
                      re.findall(r"^> Task (\S+) FAILED$", log.read_text(), re.M) == [":reflekt-core:test"]):
         raise RuntimeError(f"Gradle failed, see {log}")
@@ -538,7 +542,7 @@ def main():
             project.mkdir()
             project_copy(project)
             log = folder / "pit.log"
-            gradle(project, log, "-Preflekt.pit", ":reflekt-core:pitMutation", offline=args.offline)
+            gradle(project, log, "-Preflekt.pit", PIT_TASK, offline=args.offline)
             xml = shutil.copy2(project / "build/reports/mutation/pit/mutations.xml", folder)
             pit = pit_rows(xml, log.read_text(), project)
             reviewed(pit, json.loads((FIXTURES / "equivalent.json").read_text()))

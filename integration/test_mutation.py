@@ -1,15 +1,29 @@
 import csv
 import re
+import subprocess
 from contextlib import redirect_stdout
 from io import StringIO
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest import TestCase
+from unittest.mock import patch
 import xml.etree.ElementTree as ET
 
 from mutation import (COMPILER_SEEDS, CORE, CORE_SEEDS, JAVA, OPTIMIZATION_SEEDS, ROOT, SEED_GROUPS, Seed,
-                      areas, call_sites, check_incremental, compiler_outcome, coverage_route, junit_outcome,
+                      areas, call_sites, check_incremental, compiler_outcome, coverage_route, gradle, junit_outcome,
                       pit_rows, report, reviewed, score)
+
+
+class MutationProcessTest(TestCase):
+    def test_only_the_full_pit_process_has_a_campaign_deadline_and_timeouts_still_fail(self):
+        for task, seconds in ((":reflekt-core:pitMutation", 45 * 60), (":reflekt-core:test", 600)):
+            with self.subTest(task=task), TemporaryDirectory() as work:
+                root = Path(work)
+                with patch("mutation.subprocess.run", side_effect=subprocess.TimeoutExpired(task, seconds)) as launch:
+                    with self.assertRaises(subprocess.TimeoutExpired):
+                        gradle(root, root / "run.log", task, offline=True)
+                    self.assertEqual(launch.call_args.kwargs["timeout"], seconds)
+                    self.assertEqual(launch.call_count, 1)
 
 
 class SeedEvidenceTest(TestCase):
