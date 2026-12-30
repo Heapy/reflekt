@@ -39,6 +39,28 @@ class SuperclassPositionTest {
 
     private fun bytes(vararg values: Int) = values.map { it.toChar() }.joinToString("")
 
+    @Test fun explicitJvmNamesDoNotNeedAPredefinedStringRecord() {
+        val names = arrayOf("Ljava/lang/Runnable;", "Ljava/lang/Number;")
+        val data = bytes(0, 0, 50, 2, 48, 0, 50, 2, 48, 1)
+        val metadata = Metadata(data1 = arrayOf(data), data2 = names)
+        assertEquals(1, SuperclassPosition.read(metadata, Number::class.java))
+        assertNull(SuperclassPosition.read(metadata, Throwable::class.java))
+    }
+
+    @Test fun stringTableRangeSumsMustFitWithoutWrapping() {
+        // A compressed range does not allocate entries. Exactly Int.MAX_VALUE
+        // names fit, but even a single preceding record would overflow the sum.
+        val range = bytes(10, 6, 8, 255, 255, 255, 255, 7)
+        fun position(table: String): Int? {
+            val data = bytes(0, table.length) + table + bytes(50, 2, 48, 0)
+            val metadata = Metadata(data1 = arrayOf(data), data2 = arrayOf("Ljava/lang/Number;"))
+            return SuperclassPosition.read(metadata, Number::class.java)
+        }
+        assertEquals(0, position(range))
+        assertNull(position(bytes(10, 0) + range))
+        assertNull(position(range + bytes(10, 0)))
+    }
+
     @Test fun wideStringTablesAndClassifiersUseTheEntireVarint() {
         // 32 records of eight names. Both the table length (128 bytes) and
         // the class_name at the last slot need two bytes in the message.
@@ -54,6 +76,7 @@ class SuperclassPositionTest {
     @Test fun invalidRecordLengthsCannotPromoteAValidLookingClassifier() {
         val names = arrayOf("Ljava/lang/Number;")
         for (frame in listOf(
+            bytes(0, 256, 0, 50, 2, 48, 0), // not a byte, even though its low bits encode zero
             bytes(0, 0, 50, 3, 48, 0), // claims a byte beyond the class
             bytes(0, 0, 0, 0, 50, 2, 48, 0), // field zero
             bytes(0, 4, 10, 2, 8, 0, 50, 2, 48, 0), // empty string table range

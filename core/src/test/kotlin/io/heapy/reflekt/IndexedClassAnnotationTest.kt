@@ -12,7 +12,9 @@ import kotlin.jvm.internal.CallableReference
 import kotlin.reflect.*
 import kotlin.test.*
 
-internal class HeaderIndex(val policy: Int, val hidden: Boolean = false) : HeaderClasses(IndexedHeaders::class.java.name) {
+internal class HeaderIndex(
+    val policy: Int, val hidden: Boolean = false, val alternateOrder: Boolean = false,
+) : HeaderClasses(IndexedHeaders::class.java.name) {
     override fun getResources(name: String): Enumeration<URL> =
         if (name == IndexFormat.SERVICE) parent.getResources("class-headers/$name") else super.getResources(name)
 
@@ -46,9 +48,12 @@ internal class IndexedHeaders : ReflektIndex {
         val loader = javaClass.classLoader as HeaderIndex
         sink.addType(Subject::class, "", "", null, loader.policy or CLASS_FINAL or CLASS_CONCRETE, null) { table ->
             with(table) {
-                superclasses(listOf(HeaderCases.Left::class, Service::class, HeaderCases.Right::class))
+                val parents = if (loader.alternateOrder) listOf(Service::class, HeaderCases.Left::class)
+                    else listOf(HeaderCases.Left::class, Service::class)
+                superclasses(parents + HeaderCases.Right::class)
                 annotations(listOf(Deprecated("subject")))
-                val nested = listOf(Subject.Companion::class, Subject.Sibling::class)
+                val children = listOf(Subject.Companion::class, Subject.Sibling::class)
+                val nested = if (loader.alternateOrder) children.reversed() else children
                 if (loader.hidden) nestedClassHeaders(nested, Subject.Companion::class)
                 else {
                     nestedClasses(nested)
@@ -111,6 +116,25 @@ class IndexedClassAnnotationTest {
         val classes = HeaderIndex(CLASS_ANNOTATION_MASK)
         assertNotNull(classes.entry.uniqueMember("ping", invoke = false))
         assertEquals(descriptors + listOf("nested", "other"), classes.reads)
+    }
+
+    @Test fun publishedOrderControlsTraversalEvenWhenJvmEnumerationIsUnchanged() {
+        // The JVM exposes the same superclass, interface list and nested classes
+        // for either table. Only the index records which edge to follow first.
+        for (alternate in listOf(false, true)) {
+            val classes = HeaderIndex(modern, alternateOrder = alternate)
+            classes.entry.resolve(ClassOperation.SUPERTYPES)
+            val expected = if (alternate) declaration else declaration + "left"
+            assertEquals(expected, classes.reads)
+            val left = classes.loadClass(HeaderCases.Left::class.java.name).kotlin
+            assertTrue(isKotlinSubclass(classes.type, left))
+            assertEquals(if (alternate) declaration + "remote" else expected, classes.reads)
+
+            val nested = HeaderIndex(modern, hidden = true, alternateOrder = alternate)
+            assertSame(Unavailable, nested.entry.resolve(ClassOperation.COMPANION_OBJECT))
+            val beforeCompanion = if (alternate) listOf("other", "nested") else listOf("nested")
+            assertEquals(declaration + beforeCompanion, nested.reads)
+        }
     }
 
     @Test fun headerTokensDoNotPublishAnIncompleteListOrAHiddenCompanion() {
