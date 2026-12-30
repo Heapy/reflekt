@@ -31,6 +31,35 @@ annotation class ReadRelation(val value: RelationFlag = RelationFlag.YES)
 @ReadConstructors class HeaderConstructor
 @ReadRelation class HeaderRelation
 
+enum class GetterOwner { YES; init { classReads += "getter" } }
+enum class SetterOwner { YES; init { classReads += "setter" } }
+enum class SetterContract { YES; init { classReads += "contract" } }
+annotation class ReadGetterOwner(val value: GetterOwner = GetterOwner.YES)
+annotation class ReadSetterOwner(val value: SetterOwner = SetterOwner.YES)
+annotation class ReadSetterContract(val value: SetterContract = SetterContract.YES)
+@ReadGetterOwner class HeaderReader(val value: String)
+@ReadSetterContract interface HeaderWritable
+@ReadSetterOwner class HeaderWriter : HeaderWritable {
+    var status = "open"
+}
+
+private fun compareAccessorHeaders() {
+    classReads.clear()
+    val getter = HeaderReader::value.getter
+    check(getter.name == "<get-value>" && getter.property.name == "value")
+    println("case class-annotations getter $classReads")
+    check(getter.callBy(mapOf(getter.parameters.single() to HeaderReader("read"))) == "read")
+    check(classReads == listOf("getter"))
+    classReads.clear()
+    val writer = HeaderWriter()
+    val setter = writer::status.setter
+    check(setter.name == "<set-status>" && setter.property.name == "status")
+    println("case class-annotations setter $classReads")
+    setter.invoke("closed")
+    check(writer.status == "closed")
+    println("case class-annotations write $classReads")
+}
+
 private fun declared(type: KClass<*>) = type.declaredMembers.single().name
 private fun constructors(type: KClass<*>) = type.constructors.size
 
@@ -53,4 +82,5 @@ fun compareClassAnnotations() {
     check(HeaderRelation::class.isSubclassOf(HeaderRelation::class) && classReads.isEmpty())
     check(HeaderRelation::class.isSubclassOf(Any::class))
     println("case class-annotations subclass $classReads")
+    compareAccessorHeaders()
 }

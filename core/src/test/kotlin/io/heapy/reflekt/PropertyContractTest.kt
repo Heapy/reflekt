@@ -138,6 +138,35 @@ class PropertyContractTest {
         assertEquals("!#fourth", two.callBy(mapOf(keys[0] to owner, keys[1] to "!")))
     }
 
+    @Test fun typedInvocationResolvesTheDescriptorBeforeEnteringThePropertyBody() {
+        val owner = Cell("cold")
+        val zero = owner::text
+        val one = Cell::text
+        var reads = 0
+        fun pending(target: KFunction<*>) = lazy { reads++; target }
+        val getter0 = assertIs<KProperty0.Getter<String>>(readMember(zero, pending(indexedGetter(zero))))
+        val setter0 = assertIs<KMutableProperty0.Setter<String>>(writeMember(zero, pending(indexedSetter(zero))))
+        val getter1 = assertIs<KProperty1.Getter<Cell, String>>(readMember(one, pending(indexedGetter(one))))
+        val setter1 = assertIs<KMutableProperty1.Setter<Cell, String>>(writeMember(one, pending(indexedSetter(one))))
+        val getter2 = assertIs<KProperty2.Getter<Cell, String, String>>(readMember(Decorated, pending(indexedGetter(Decorated))))
+        val setter2 = assertIs<KMutableProperty2.Setter<Cell, String, String>>(writeMember(Decorated, pending(indexedSetter(Decorated))))
+        assertEquals(0, reads)
+        setter0("zero")
+        assertEquals("zero", getter0())
+        assertEquals(2, reads)
+        setter1(owner, "one")
+        assertEquals("one", getter1(owner))
+        assertEquals(4, reads)
+        setter2(owner, "*", "two")
+        assertEquals("#*two", getter2(owner, "#"))
+        assertEquals("*two", getter0())
+        assertEquals(6, reads)
+        val failure = IllegalStateException("declaration")
+        val rejected = assertIs<KMutableProperty0.Setter<String>>(writeMember(zero, lazy { throw failure }))
+        assertSame(failure, assertFailsWith<IllegalStateException> { rejected("unreachable") })
+        assertEquals("*two", owner.text)
+    }
+
     @Test fun equalAccessorKeysSurviveReadbackAndKeepGetterAndSetterAnnotationsSeparate() {
         val owner = Cell("one")
         val ref = Cell::text

@@ -1,0 +1,144 @@
+package io.heapy.reflekt
+
+import io.heapy.reflekt.contract.IndexFormat
+import io.heapy.reflekt.index.*
+import io.heapy.reflekt.model.*
+import io.heapy.reflekt.resolution.*
+import io.heapy.reflekt.types.isKotlinSubclass
+import java.net.URL
+import java.util.Enumeration
+import kotlin.reflect.*
+import kotlin.test.*
+
+internal class HeaderIndex(val policy: Int) : HeaderClasses(IndexedHeaders::class.java.name) {
+    override fun getResources(name: String): Enumeration<URL> =
+        if (name == IndexFormat.SERVICE) parent.getResources("class-headers/$name") else super.getResources(name)
+
+    val type = loadClass(IndexedHeaders.Subject::class.java.name).kotlin
+    val entry get() = checkNotNull(indexedEntry(type))
+
+    fun property(bound: Boolean): KMutableProperty<*> {
+        val owner = loadClass(IndexedHeaders::class.java.name)
+        return owner.getMethod("property", Boolean::class.javaPrimitiveType)
+            .invoke(null, bound) as KMutableProperty<*>
+    }
+}
+
+internal class IndexedHeaders : ReflektIndex {
+    enum class RemoteValue { YES; init { (javaClass.classLoader as HeaderClasses).reads += "remote" } }
+    enum class OtherValue { YES; init { (javaClass.classLoader as HeaderClasses).reads += "other" } }
+    annotation class Remote(val value: RemoteValue = RemoteValue.YES)
+    annotation class Other(val value: OtherValue = OtherValue.YES)
+    @Remote interface FromBase
+    @HeaderCases.Parent open class Service : FromBase
+    @HeaderCases.Local class Subject : HeaderCases.Left, Service(), HeaderCases.Right {
+        @HeaderCases.Member companion object
+        @Other class Sibling
+        var text = "initial"
+        fun ping() = "ok"
+    }
+
+    override fun formatVersion() = IndexFormat.VERSION
+    override fun register(sink: IndexSink) {
+        val loader = javaClass.classLoader as HeaderIndex
+        sink.addType(Subject::class, "", "", null, loader.policy or CLASS_FINAL or CLASS_CONCRETE, null) { table ->
+            with(table) {
+                superclasses(listOf(HeaderCases.Left::class, Service::class, HeaderCases.Right::class))
+                nestedClasses(listOf(Subject.Companion::class, Subject.Sibling::class))
+                companionObject(Subject.Companion::class)
+                add(::Subject, typeOf<() -> Subject>(), FUNCTION_CONSTRUCTOR, emptyList()) { Subject() }
+                add(Subject::ping, typeOf<(Subject) -> String>(), FUNCTION_PUBLIC, emptyList()) { (it[0] as Subject).ping() }
+                plainParameter(null, PARAMETER_INSTANCE)
+                add(Subject::text, typeOf<(Subject) -> String>(), FUNCTION_PUBLIC, emptyList()) { (it[0] as Subject).text }
+                plainParameter(null, PARAMETER_INSTANCE)
+                add(Subject::text, typeOf<(Subject, String) -> Unit>(), FUNCTION_SETTER or FUNCTION_SETTER_METHOD, emptyList()) {
+                    (it[0] as Subject).text = it[1] as String
+                }
+                plainParameter(null, PARAMETER_INSTANCE)
+                plainParameter("value", PARAMETER_VALUE)
+                complete(COMPLETE_CONSTRUCTORS or COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES)
+            }
+        }
+    }
+
+    companion object {
+        @JvmStatic fun property(bound: Boolean): KMutableProperty<*> = if (bound) Subject()::text else Subject::text
+    }
+}
+
+class IndexedClassAnnotationTest {
+    private val declaration = listOf("child", "base")
+    private val descriptors = declaration + listOf("left", "right", "root", "remote")
+    private val jvm = declaration + listOf("left", "root", "remote", "right")
+    private val modern = CLASS_ANNOTATION_MASK or CLASS_JVM_MEMBER_DISPATCH
+
+    @Test fun lookupUsesTheIndexedParentOrderAndStopsAtTheClass() {
+        for (operation in listOf(ClassOperation.SUPERTYPES, ClassOperation.SUPERCLASSES)) {
+            val classes = HeaderIndex(modern)
+            classes.entry.resolve(operation)
+            assertEquals(declaration + "left", classes.reads)
+        }
+        val classes = HeaderIndex(modern)
+        val left = classes.loadClass(HeaderCases.Left::class.java.name).kotlin
+        assertTrue(isKotlinSubclass(classes.type, classes.type))
+        assertTrue(classes.reads.isEmpty())
+        assertTrue(isKotlinSubclass(classes.type, left))
+        assertEquals(declaration + "left", classes.reads)
+        assertFalse(isKotlinSubclass(classes.type, String::class))
+        assertEquals(jvm, classes.reads)
+    }
+
+    @Test fun companionLookupStopsBeforeUnusedNestedTypes() {
+        for (operation in listOf(ClassOperation.COMPANION_OBJECT, ClassOperation.COMPANION_OBJECT_INSTANCE)) {
+            val classes = HeaderIndex(modern)
+            classes.entry.resolve(operation)
+            assertEquals(declaration + "nested", classes.reads)
+        }
+        val classes = HeaderIndex(CLASS_ANNOTATION_MASK)
+        assertNotNull(classes.entry.uniqueMember("ping", invoke = false))
+        assertEquals(descriptors + listOf("nested", "other"), classes.reads)
+    }
+
+    @Test fun executableShortcutsReadOnlyTheRelevantTables() {
+        val constructor = HeaderIndex(modern)
+        assertNotNull(constructor.entry.uniqueConstructor(invoke = true))
+        assertEquals(declaration, constructor.reads)
+        val linked = HeaderIndex(modern)
+        assertSame(linked.entry, linkedConstructorOwner(linked.type))
+        assertEquals(declaration, linked.reads)
+        val method = HeaderIndex(modern)
+        assertNotNull(method.entry.uniqueMember("ping", invoke = true))
+        assertEquals(jvm, method.reads)
+    }
+
+    @Test fun accessorIdentityDoesNotForceTheDescriptor() {
+        for (bound in listOf(false, true)) for (setter in listOf(false, true)) {
+            for (policy in listOf(modern, CLASS_ANNOTATION_MASK)) {
+                val classes = HeaderIndex(policy)
+                val property = classes.property(bound)
+                val accessor = if (setter) indexedSetter(property) else indexedGetter(property)
+                assertEquals(if (setter) "<set-text>" else "<get-text>", accessor.name)
+                assertSame(property, accessor.property)
+                assertEquals(property.hashCode(), accessor.hashCode())
+                val early = when {
+                    bound -> declaration
+                    policy == modern -> jvm
+                    else -> emptyList()
+                }
+                assertEquals(early, classes.reads)
+                assertEquals(KVisibility.PUBLIC, accessor.visibility)
+                val expected = if (policy == modern && !bound) jvm else descriptors
+                assertEquals(expected, classes.reads)
+                val parameters = accessor.parameters
+                val instance = if (bound) null else classes.type.java.getConstructor().newInstance()
+                val args = parameters.associateWith { if (it.kind == KParameter.Kind.INSTANCE) instance else "new" }
+                assertEquals(if (setter) Unit else "initial", accessor.callBy(args))
+                if (setter) {
+                    val reader = indexedGetter(property)
+                    assertEquals("new", if (bound) reader.call() else reader.call(instance))
+                }
+                assertEquals(expected, classes.reads)
+            }
+        }
+    }
+}

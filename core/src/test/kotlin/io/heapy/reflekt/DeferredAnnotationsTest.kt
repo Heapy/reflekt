@@ -88,6 +88,36 @@ class DeferredAnnotationsTest {
         }
     }
 
+    @Test fun classAnnotationsStayIndependentOfMemberScansAndPublishOnlyAfterSuccess() {
+        val builder = MetadataBuilder()
+        val source = mutableListOf(Note("one"), Note("two"))
+        var attempts = 0
+        val failure = IllegalStateException("retry")
+        builder.deferredClassAnnotations {
+            if (++attempts == 1) throw failure
+            source
+        }
+        val rows = builder.deferredAnnotations(true, false) { listOf(Note("member")) }
+        builder.add(Handlers::text, typeOf<(Handlers) -> String>(), FUNCTION_PUBLIC, rows) { "" }
+        builder.plainParameter(null, PARAMETER_INSTANCE)
+        val table = builder.build()
+        assertFailsWith<IllegalStateException> { builder.deferredClassAnnotations { emptyList() } }
+        val method = table.functions.getValue(Handlers::text)
+        assertEquals(Note("member"), method.annotations.single())
+        assertEquals(0, attempts)
+        assertSame(failure, assertFailsWith<IllegalStateException> { table.annotations })
+        assertEquals("", method.call(Handlers()))
+        assertEquals(1, attempts)
+        val snapshot = assertNotNull(table.annotations)
+        assertEquals(source, snapshot)
+        source.clear()
+        assertEquals(listOf<Annotation>(Note("one"), Note("two")), snapshot)
+        assertSame(snapshot, table.annotations)
+        assertEquals(2, attempts)
+        assertNull(MetadataBuilder().build().annotations)
+        assertEquals(emptyList(), MetadataBuilder().apply { deferredClassAnnotations { emptyList() } }.build().annotations)
+    }
+
     @Test fun lazyListsRetainDuplicatePositionsAndRejectUnrelatedValues() {
         val builder = MetadataBuilder()
         val one = Note("one")

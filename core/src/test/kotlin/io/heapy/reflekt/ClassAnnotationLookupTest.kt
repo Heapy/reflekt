@@ -9,7 +9,8 @@ import kotlin.reflect.KVisibility
 import kotlin.test.*
 
 // Give every observation its own uninitialized enums and JVM annotation cache.
-internal class HeaderClasses : ScopeClasses(HeaderClasses::class.java.classLoader, HeaderCases::class.java.name) {
+internal open class HeaderClasses(vararg local: String) :
+    ScopeClasses(HeaderClasses::class.java.classLoader, HeaderCases::class.java.name, *local) {
     val reads = mutableListOf<String>()
     val child = loadClass(HeaderCases.Child::class.java.name).kotlin
 }
