@@ -21,6 +21,8 @@ Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived obs
 
 ## What survived at 33c60d07
 
+The separate public report review validated all 708 control transcripts from 118 profiles. It reproduced 3,077 survivors, 632 diagnostic changes and 913 application changes without reclassification. The remaining 5,417 trials were outside that review.
+
 The 48-shard replay reproduced 10,039 trials. Of 2,359 uncredited sites, 114 had no hits, 28 hit only on 2.4.21, 85 only on 2.5.0, 339 exhausted all paired inputs, one was blocked and 1,792 had unused pairs. The 94,862 remaining pairs leave a conditional ceiling of 3,434. Reopening 29 ambiguous exhaustions gives 3,463. Reopening every failure leaves 113 clean exhaustions and a ceiling of 3,660.
 
 **The 121 inputs have a conditional ceiling of 3,357**, 43 short of the gate. Two disjoint replays exhausted the last pair on 46 sites and both remaining pairs on 60 more. Of two others, `portable-factories` exposed an empty factory list after four compiler errors at `Portable.visitCall`, and `parent-shapes` disagreed across versions. Reopening all ambiguous cases leaves 3,773 − 310 − 46 − 60. This assumes stable outcomes, including failures. Reopening even ordinary compiler and application failures gives 3,621. Neither calculation proves equivalence.
@@ -159,6 +161,10 @@ case "${campaign:=1777b518}" in
 esac
 git archive "$campaign" | tar -xf - -C "$frozen"
 (cd "$frozen" && python3 -I -B "$tool" "${pins[@]}" --out "$frozen/gaps.json")
+if [[ "$campaign" == 33c60d07 ]]; then
+  review="$PWD/integration/recheck_compiler_profiles.py"
+  (cd "$frozen" && python3 -I -B "$review" "${pins[@]}" --out "$frozen/review.json")
+fi
 # Set compiler to the original control bundle's compiler directory. Use local mutationInputs for ASM.
 python3 integration/compiler_branch_paths.py --compiler "$compiler/compiler.jar" --plan "$compiler/plan.json" \
   --plan-id "${pins[5]}" \

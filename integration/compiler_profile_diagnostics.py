@@ -1084,7 +1084,15 @@ HEADER_SITES = {
 
 def history_report(logs, profile):
     """Keep warnings separate across initial compilation, edit, query refresh and clean rebuild."""
-    sites = {history.NAME: HISTORY_SITES, history.RETENTION: RETENTION_SITES, history.HEADER: HEADER_SITES}[profile]
+    # Older launchers export only the histories present in their own campaign.
+    if profile == history.NAME:
+        sites = HISTORY_SITES
+    elif profile == history.RETENTION:
+        sites = RETENTION_SITES
+    elif profile == history.HEADER:
+        sites = HEADER_SITES
+    else:
+        raise ValueError(f"Unknown history {profile}")
     rounds = ("History", "HistoryEdit", "HistoryRefresh", "HistoryClean")
     if logs is None:
         return {"REPORT.fallback": sorted(

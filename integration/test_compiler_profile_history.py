@@ -9,6 +9,7 @@ from compiler_mutation.runner import SampleError
 from compiler_profile_inputs import PROFILES, source_hashes, units
 from compiler_profile_history import validate
 from compiler_profile_routes import passes
+from recheck_compiler_profiles import updated
 
 
 NAME = "java-history"
@@ -84,6 +85,29 @@ class HeaderHistoryTests(unittest.TestCase):
             (path / "classes" / "HistoryClean" / "Query.class").unlink()
             with self.assertRaisesRegex(ValueError, "Incomplete history"):
                 read()
+
+    def test_archive_review_checks_the_original_incremental_inputs_and_clean_reference(self):
+        empty = ("info: reflekt compilation report: calls=0 constants=0 direct=0 standard=0 "
+                 "indexed=0 fallback=0 unsupported=0 supportedCoverage=n/a\n")
+        for value, files in ((self.current, ("Nodes.kt", "Query.kt")), (self.stale, ())):
+            with self.subTest(value=value), TemporaryDirectory() as work:
+                root = Path(work)
+                raw = self.timeline(*files)
+                for phase in units(self.profile):
+                    raw[phase] = empty + raw[phase]
+                raw["HistoryEdit"] += empty
+                for name, text in (raw | dict(application=value)).items():
+                    (root / f"{name}.log").write_text(text)
+                receipt = dict(status="ok", values={"application": value, "REPORT.fallback": []},
+                               logs={p.name: audit.file_hash(p) for p in root.glob("*.log")})
+                audit.save(root / "receipt.json", receipt)
+                self.assertEqual(updated(root, self.profile, "2.5.0")["values"], receipt["values"])
+                clean = root / "clean.log"
+                clean.write_text(self.stale)
+                receipt["logs"][clean.name] = audit.file_hash(clean)
+                audit.save(root / "receipt.json", receipt)
+                with self.assertRaisesRegex(SampleError, "Invalid history controls"):
+                    updated(root, self.profile, "2.5.0")
 
     def test_both_lookups_and_the_unchanged_sources_are_checked(self):
         complete = self.timeline("Nodes.kt", "Query.kt")
