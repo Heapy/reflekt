@@ -14,7 +14,7 @@ At `c01ffd46` the [K2 matrix](https://github.com/Heapy/reflekt/actions/runs/5277
 
 One confirmed semantic mismatch remains at `ea345321`. In an inherited generic method, [value-class arguments](https://github.com/Heapy/reflekt/blob/c705d4a5665f4ada4ca443f0b69edda630f4aa68/integration/compiler_oracles/regressions/NestedValue.kt) reach the erased JVM parameter as wrappers where Full passes the underlying integer. Both K2 versions reproduce this with optimizations enabled and disabled.
 
-The [remaining gates](#candidate-acceptance) include [runtime mutation](quality-and-reliability.md#3-mutation-testing), a complete compiler score and [paired costs](quality-and-reliability.md#13-performance-regressions). The compiler plan at `ea345321` needs **1,904 of 4,760** sites. The [previous compiler run](https://github.com/Heapy/reflekt/actions/runs/52775165481) cannot establish that result.
+At `36589f6f` all four [runtime mutation thresholds](quality-and-reliability.md#3-mutation-testing) passed. The [remaining gates](#candidate-acceptance) include a complete compiler score, [paired costs](quality-and-reliability.md#13-performance-regressions) and end-to-end verification on the same revision. The compiler plan needs **1,904 of 4,760** sites. The [previous compiler run](https://github.com/Heapy/reflekt/actions/runs/52775165481) cannot establish that result.
 
 | Order | Milestone | What must be demonstrated |
 |---|---|---|
@@ -202,7 +202,7 @@ P2 · [Evidence and controls for §16](quality-and-reliability.md#16-published-a
 
 ### Candidate acceptance
 
-- [ ] Meet the [runtime mutation thresholds](quality-and-reliability.md#3-mutation-testing) on the integrated candidate. Require 90% for core and resolution and 95% each for type relations and argument binding.
+- [x] Meet the [runtime mutation thresholds](quality-and-reliability.md#3-mutation-testing) on the integrated candidate. Linux JDK 17 passed at `36589f6f`. Require 90% for core and resolution and 95% each for type relations and argument binding. Recheck on the closing revision.
 - [ ] Require **40%** of all compiler sites in a complete, reproducible campaign across both K2 versions. Count only reproducible changes to public observations. Report surviving, uncovered and unresolved sites. Prior runs and pilots cannot close this gate. The **85%** compiler target does not block either milestone or feature development.
 - [ ] Reconfirm the [operation replay](quality-and-reliability.md#15-operation-coverage) for every required cell on Kotlin 2.4.21 and 2.5.0. Explain each inapplicable case. Confirm the same semantics, diagnostics, provider inventory and bytecode after clean and incremental histories.
 - [ ] Verify the [K2 matrix](../.github/workflows/gradle-build.yml), [quality campaign](../.github/workflows/quality.yml), paired costs and [release rehearsal](../.github/workflows/release-verification.yml) for one revision. Include Apple targets, shrunk Android applications and independent local publications. Attach raw results and independent review findings.
