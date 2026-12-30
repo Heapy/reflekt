@@ -59,6 +59,21 @@ class OracleModesTest(unittest.TestCase):
                     for site in sites:
                         self.assertRegex(site, r"^\d+:\d+ \w+$")
 
+    def test_adapter_modes_cover_only_checked_sources_and_keep_the_bridge_in_both_policies(self):
+        names = mode_profiles(adapters=True)
+        self.assertEqual(names, sorted([*mode_profiles(), "facades", "lite"]))
+        self.assertEqual(observations("lite")["REPORT.fallback"], [])
+        self.assertEqual(len(observations("facades")["REPORT.fallback"]), 4)
+        root = Path("mode")
+        paths = os.pathsep.join(["runtime", "dsl", "lite", "bridge"])
+        for profile in ADAPTER_PROFILES.intersection(names):
+            report = ["K2", "-d", root / "classes", "-P", "plugin:io.heapy.reflekt:mode=REPORT",
+                      "-classpath", paths, *units(profile)]
+            for disabled in (True, False):
+                strict = strict_command(report, root, disabled, reader=False, profile=profile)
+                self.assertEqual(strict[strict.index("-classpath") + 1:], [paths, *units(profile)])
+                self.assertIn("plugin:io.heapy.reflekt:mode=STRICT", strict)
+
     def test_strict_reader_uses_only_its_own_producer_and_preserves_unrelated_paths(self):
         root = Path("mode")
         command = ["K2", "-d", root / "classes", "-P", "plugin:io.heapy.reflekt:mode=REPORT", "-classpath"]

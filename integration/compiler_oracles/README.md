@@ -23,8 +23,12 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | numeric-slots | Reject a Byte for boxed Java and Kotlin integer parameters by position and name, including enhanced, nullable, generic and definitely non-null parameters. |
 | erased-gauges | Check that an inherited Int parameter still accepts boxed Byte and Short values through its erased JVM signature. Inspect positional and named arguments, a mutable setter and the input read by an omitted default through two interfaces and a class. |
 | kotlin-relays | Read Kotlin declarations through Java parents. Preserve written question marks, erase methods only on raw paths and invoke with a named null argument. |
+| text-relays | Compare parameter and result nullability for a concrete String through Kotlin, Java and a further Kotlin subclass. Pass null by name and check nested list identity by position. |
 | raw-types | Compare raw Java collections, a raw superclass and an explicit `Object` argument. Check wildcards, nested arrays, erased method variables and invocation after a Kotlin relay. |
 | projection-views | Compare declared and inherited projection variance with the matching Full version. Include a second substitution in method bounds and distinguish Kotlin, mutable and explicit Java lists behind one JVM descriptor. |
+| stock-levels | Read and write through inherited generic property accessors. Check the stored value and accessor entries on a sibling receiver, with both a class and its subclass as lookup owners. |
+| depot-routes | Compare a generic interface default through a compatibility bridge, its subclass and a class using JVM defaults directly. Check receiver types and every method entry on positional and named calls. |
+| courier-calls | Join an abstract superclass and a generic interface in both orders. Exercise positional and named arguments, check the selected receiver type and verify which method bodies run when the receiver implements only the interface. |
 | method-owners | A frozen caller checks overloads, accessors, parameters and overrides in both parent orders. Cover an abstract superclass through two generations and a generic interface `val` with a bridge to a superclass `var`. Normalize only the exact Full result for the selected Kotlin line. |
 | facade-keys | Compile two parts of one public JVM facade. Match binary references to generated provider entries in both directions, including hash lookup, then invoke a renamed overload, its sibling and an extension. |
 | source-keys | Compare a returned property, mutable property and extension with independently compiled references to the public facade. Read, write and invoke them, including renamed accessors. |
@@ -52,6 +56,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | manifests | Reject omitted required arguments, then retry with nested maps and lists. Check when type arguments with enum defaults initialize and when the optional count is computed. |
 | admissions | Contrast a typed constructor call, inspection of a binary-only marker and repeated reflective calls. Check the first initialization of annotated parameter classifiers and an erased generic bound. |
 | batch-fields | Compare bound getters with SOURCE and BINARY markers. Check initialization of private and public backing field annotations in declaration order. Check that field annotations stay off the property and a second getter read has no side effects. |
+| gate-settings | Read a getter with a binary marker on each of five owners. Pin runtime enum initialization from another getter, setter, setter parameter and property. The companion property annotation stays on its own owner. |
 | mail-annotations | Call two methods before reading bound getter and setter parameter annotations. Check when each owner's method, constructor and input enums initialize, then verify the values and the write. |
 | enum-layers | Override enum-bearing defaults through both an annotation and a nonempty array of annotations. Verify initialization of both hidden enum types before reading the explicitly empty values. |
 | release-parents | Add a superinterface and annotate previously plain binary parents. Compare class flags, transitive parents, member dispatch and the order in which annotations initialize. |
@@ -87,6 +92,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | delivery-draft | Exercise four omission patterns for a constructor and four for its method. Distinguish an explicit null, a string and other payloads. Compare dependent results and class initialization order separately. |
 | static-receiver | Invoke an object's JVM static method with an explicit argument and an omitted default. A null or unrelated receiver must be rejected before the default or the body runs. |
 | unindexed-members | Compare ordinary and extension properties, overloaded methods and the single and multiple constructor paths on excluded classes. Only the delegated and restricted properties need fallback. |
+| job-index | Store the single constructor, constructor list, declared members and direct parents of an excluded class in a heterogeneous registry. Compare sorted names, kinds and collection nesting with Full. Keep JVM fallback available and check for unexpected warnings. |
 | delivery-labels | Require `value=` beside an explicitly empty enum array in either JVM member order. Check default initialization, symmetric equality, hash agreement and lookup with a Kotlin-created key. |
 | annotation-keys | Use reflected annotations as map keys. Check equality in both directions, hash agreement with Kotlin constructors, array order, defensive copies and JVM-specific spelling of nested names and class arrays. |
 | transit-labels | Check scalar and array rendering of enums with an overridden string form, nested class literals and a nested marker. Compare to the executing JDK's spelling on either side of JDK 19. |
@@ -148,7 +154,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | compatibility | Resolve singletons, an internal named companion, all four Kotlin visibilities and ordered generic parents with a plain dependency and Full fallback. Verify warnings at each call and compare type tokens. |
 | message-formats | Compare public array class literals on freshly compiled and binary owners. Verify each component name and dimension through nested annotations, including a primitive array beside a reference array. |
 | columns | Read nested defaults and explicit arrays of private class literals from a second compilation in another package. Check dimensions, classifiers and each fallback warning. |
-| facades | Read two Kotlin file facades through Lite. A top-level property and non-public functions must remain visible when a partial index would omit them. |
+| facades | Read two Kotlin file facades through Lite, including a property and non-public functions. Compare public function discovery across both files against direct references. |
 | suspend-results | Compare direct Kotlin calls with `callSuspend` and `callSuspendBy` for immediate and delayed completions, nulls, primitive and reference value classes, a generic bridge, inherited defaults and Unit. The direct oracle avoids [F16 and F17](../../docs/library-bugs.md). |
 | handles | Read unique and ambiguous typed properties, widen a bound numeric argument, grant and revoke access to a private suspend method, and exercise both suspend entry points. An unmodified caller enumerates overloads and invokes the two explicitly named handlers next to the generated bridge and its accessor. |
 | catalog | Fused and stored portable catalogs agree on duplicate roots, strict subtypes, annotations, nested names, singleton identity and eligible factories. |
@@ -206,10 +212,13 @@ Read `audit.json` for the inventory digest and source identities, the per-target
 
 ## Compare optimization and diagnostic modes
 
-For a JVM profile with checked source positions and signatures, run the same consumer with all optional passes enabled and disabled. This replaces any profile-specific pass exclusions. Each REPORT execution must match Full and the source contract. STRICT must reject exactly the reported locations, operations and reasons. A warning-free stage must emit identical classes in both modes. A binary reader uses its own mode's producer. A rejection never earns mutation credit.
+For a JVM profile with checked source positions and signatures, run the same consumer with all optional passes enabled and disabled. This replaces any profile-specific pass exclusions. Each REPORT execution must match the reference and the source contract. STRICT must reject exactly the reported locations, operations and reasons. A warning-free stage must emit identical classes in both modes. A binary reader uses its own mode's producer. A rejection never earns mutation credit.
+
+For `lite` and `facades`, prepare `mutationAdapters` as above. Only the transformed programs load the Reflekt bridge. Use `--adapters` to select a different adapter manifest.
 
 ```sh
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-modes intersections
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-facades facades
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-tags portable-tags
 ```
 
@@ -217,7 +226,7 @@ Portable profiles skip the JVM pass matrix. Both policies must compile complete 
 
 ## Reachability map
 
-Run the controls alone to plan which profile can exercise each instruction. `suite` adds the paired campaign’s application. Any subset of profile names is valid. Omit `js`, `lite`, `lite-shadow` and `serialization` to avoid their optional inputs.
+Run the controls alone to plan which profile can exercise each instruction. `suite` adds the paired campaign’s application. Any subset of profile names is valid. Omit `js`, `lite`, `lite-shadow`, `facades` and `serialization` to avoid their optional inputs.
 
 ```sh
 python3 integration/compiler_audit.py --jar "$jar" --out build/check-map --map-only \

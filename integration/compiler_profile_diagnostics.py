@@ -193,6 +193,46 @@ MARKET_READER = source_contract([], [
 
 
 SOURCE_CONTRACTS = {
+    "stock-levels": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (23, 52)),
+    ], [
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (23, 26)),
+        ("KProperty", "GET|getter|0||kotlin.reflect.KProperty.Getter", (24, 25)),
+        ("KMutableProperty", "GET|setter|0||kotlin.reflect.KMutableProperty.Setter", (25, 26)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (26, 34), (38, 32)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (29, 11), (38, 14)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (30, 24), (32, 15)),
+    ]),
+    "depot-routes": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (29, 49)),
+        ("KParameter", "GET|type|0||kotlin.reflect.KType", (31, 43)),
+        ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (31, 48)),
+    ], [
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (29, 23)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (30, 28)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (32, 24)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (33, 23)),
+    ]),
+    "courier-calls": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (31, 53)),
+        ("KParameter", "GET|type|0||kotlin.reflect.KType", (33, 40), (34, 39)),
+        ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (33, 45), (34, 44)),
+    ], [
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (31, 27)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (32, 32)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (36, 31)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (37, 24)),
+    ]),
+    "job-index": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (16, 38), (17, 38)),
+        ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (18, 39)),
+        ("KClass", "GET|simpleName|0||kotlin.String", (19, 26)),
+        ("KClass", "GET|constructors|0||kotlin.collections.Collection", (25, 34), (26, 31)),
+        (FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (27, 36)),
+        (FULL_CLASS, "GET|declaredMemberProperties|1||kotlin.collections.Collection", (28, 34)),
+        ("KClass", "GET|supertypes|0||kotlin.collections.List", (29, 35)),
+        (FULL_CLASS, "GET|superclasses|0||kotlin.collections.List", (30, 34)),
+    ], []),
     "market-local": MARKET_READER,
     "market-refresh": MARKET_READER,
     "offer-page": source_contract([], [
@@ -376,6 +416,10 @@ SOURCE_CONTRACTS = {
         ("KCallable", "GET|parameters|0||kotlin.collections.List", (19, 24)),
         ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (21, 24)),
         ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (27, 28)),
+    ]),
+    "gate-settings": source_contract([], [
+        ("KProperty0", "GET|getter|0||kotlin.reflect.KProperty0.Getter", (50, 27)),
+        ("KCallable", "GET|annotations|0||kotlin.collections.List", (50, 34)),
     ]),
     "batch-fields": source_contract([
         ("KProperty0", "FUNCTION|get|0||*", (23, 28), (28, 66)),
@@ -619,7 +663,10 @@ SOURCE_CONTRACTS = {
         ],
     ),
     "facades": source_contract(
-        [],
+        [
+            (DSL, "FUNCTION|topLevelFunctions|0||kotlin.collections.List", (11, 39)),
+            ("KCallable", "GET|name|0||kotlin.String", (12, 39)),
+        ],
         [
             (LITE_JVM, "GET|kotlinPackage|1||kotlinx.reflect.lite.KPackage", (7, 63)),
             (("LITE", LITE + ".KPackage", LITE + ".KPackage"), "GET|members|0||kotlin.collections.Collection", (7, 77)),
@@ -754,6 +801,20 @@ SOURCE_CONTRACTS = {
         ("KMutableProperty", "GET|setter|0||kotlin.reflect.KMutableProperty.Setter", (35, 24)),
         ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (38, 24), (41, 29)),
         ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (39, 24), (40, 12), (42, 26)),
+    ]),
+    "text-relays": source_contract([
+        ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (12, 27)),
+        ("KType", "GET|arguments|0||kotlin.collections.List", (17, 21)),
+        ("KTypeProjection", "GET|type|0||kotlin.reflect.KType", (17, 47)),
+        ("KType", "GET|isMarkedNullable|0||kotlin.Boolean", (18, 29)),
+        ("KCallable", "GET|name|0||kotlin.String", (22, 60)),
+        ("KParameter", "GET|type|0||kotlin.reflect.KType", (25, 40)),
+    ], [
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (22, 35)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (25, 22), (28, 35)),
+        ("KCallable", "GET|returnType|0||kotlin.reflect.KType", (25, 67)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (29, 27)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (31, 49)),
     ]),
     "kotlin-relays": source_contract(
         [

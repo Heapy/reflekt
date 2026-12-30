@@ -2,10 +2,14 @@
 
 ## Current acceptance
 
-**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `ee73e17c`, 4,711 sites require **1,885** and **4,005** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
+**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `b3864986`, 4,741 sites require **1,897** and **4,030** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
+
+The [four-input campaign at `c01ffd46`](https://github.com/Heapy/reflekt/actions/runs/52775165481) uses the same production sources as `b3864986`. The previous run at `33fdcbb8` was cancelled during setup. Neither provides a verified score yet.
 
 | Revision against preceding compiler | Bodies | Shared IDs | Unchanged positions | New | Modified |
 | --- | ---: | ---: | ---: | ---: | ---: |
+| `b3864986` companion fields and copied methods | 4,741 | 4,414 | 4,670 | 40 | 31 |
+| `5bb30838` inherited default runtime | 4,711 | 4,711 | 4,711 | 0 | 0 |
 | `ee73e17c` abstract class receiver precedence | 4,711 | 4,556 | 4,651 | 4 | 56 |
 | `d710e0de` abstract override invocation | 4,711 | 4,639 | 4,707 | 0 | 4 |
 | `8ce3d55d` format 51 optional signatures | 4,709 | 4,427 | 4,483 | 54 | 172 |
@@ -135,19 +139,31 @@ These are triage hints. External calls or reflection can reach a helper. An inli
 
 ## Generic owner regressions
 
+**Inherited Any annotations.** On `5bb30838` and `b3864986`, [InheritedAny](../integration/compiler_oracles/regressions/InheritedAny.kt) checks an interface and two abstract descendants. Full 2.5.0 drops the interface annotations on the descendants’ `equals`, its parameter, `hashCode` and `toString`. Both index classpaths retain them, even with all optional passes off on `b3864986`. Full 2.4.21 retains them too. The interface itself and the ordinary `match` control agree everywhere. Two fresh JVMs per case agreed. Check physical lookup on `java.lang.Object` for inherited Any signatures on 2.5.0. No mutation credit.
+
+**Inherited default method receiver.** On `5bb30838` and `b3864986`, [BridgeDefault](../integration/compiler_oracles/regressions/BridgeDefault.kt) queries `Warehouse : Depot<Int>` and supplies a different implementor as receiver. Full prints `rejected|rejected|vendor-3|1`. Both index classpaths print `direct-1|named-2|vendor-3|3` on both K2s, including with all six optional passes disabled on `b3864986`. Each result repeated in two fresh JVMs. Check the class receiver on the generated forwarding method for `call` and fully supplied `callBy`. Preserve the interface receiver when `callBy` omits the optional value. No mutation credit.
+
 **Omitted varargs.** On `e808b536` and `ef396648`, `Labels : Rack<String>` inherits `put(vararg items: T)` with `T : CharSequence`. On 2.5.0, omitting the array in `callBy` allocates `CharSequence[]` with Full and `String[]` on both index classpaths. Explicit `String[]` agrees. On 2.4.21 all cases use `String[]`. Each result repeated twice in fresh JVMs. Check whether `KParameter.emptyVararg` should use the JVM declaration component on 2.5.0. No mutation credit.
 
 ### Resolved standalone index discrepancy
 
 At `d5010b88` and `2a70705f`, reading the nested `T?` classifier of `Catalog<T : Product>.items(): List<Map<Int, T?>>` skipped initialization of the annotation default on `Product` with the standalone 2.4.21 index. After the format 49 fix at `e808b536`, Full, standalone and index with Full all printed `false|false|true|T` on 2.4.21 and `false|false|false|T` on 2.5.0. Two fresh JVMs per case agreed. A second check including a nullable method variable and nested argument bound also agreed. No mutation credit.
 
-After the [JDK 17 build](../integration/compiler_mutation/README.md#run) with `jar` set, run the [classifier](../integration/compiler_oracles/regressions/OwnerBound.kt) and [vararg](../integration/compiler_oracles/regressions/OmittedVararg.kt) checks. A mismatch after successful runs returns exit 1.
+After the [JDK 17 build](../integration/compiler_mutation/README.md#run) with `jar` set, run each check separately. A mismatch after successful runs returns exit 1.
 
 ```bash
 PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
   "$jar" integration/compiler_mutation/build/inputs.json
 PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
   "$jar" integration/compiler_mutation/build/inputs.json OmittedVararg
+PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
+  "$jar" integration/compiler_mutation/build/inputs.json BridgeDefault
+PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
+  "$jar" integration/compiler_mutation/build/inputs.json BridgeDefault --disable-passes
+PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
+  "$jar" integration/compiler_mutation/build/inputs.json InheritedAny
+PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
+  "$jar" integration/compiler_mutation/build/inputs.json InheritedAny --disable-passes
 ```
 
 ## Targeted evidence
@@ -156,6 +172,15 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| b3864986 | JVM method and accessor forwarding. Retained all 11 prior detections. All 44 selected witnesses reproduced from 5bb30838. | 5 / 24 |
+| b3864986 | Getter and setter annotation placement. Retained 14, with one further change outside the previous paired set. | 1 / 36 |
+| 5bb30838 | Abstract superclass receiver precedence in both parent orders. Retained all three erased argument detections. | 6 / 21 |
+| 5bb30838 | Single and collection results with fallback. Four additional values and one new warning pair. All 19 earlier detections retained. | 5 / 32 |
+| 5bb30838 | Public function discovery alongside Lite facade enumeration. Recovered the omitted file-selection witness. Four retained. Separate adapter classpath. | 4 / 17 |
+| 5bb30838 | Erased positional, named and defaulted arguments. A third detection lacked an earlier pair. One compiler error. | 2 / 7 |
+| ee73e17c | All 16 method annotation observations reproduced on nine unchanged sites. | Repeat only |
+| d710e0de | Earlier invocation target implementation. Two survivors widened arguments. A third detection lacked an earlier pair. | 2 / 9 |
+| 8ce3d55d | Generic signature registration. Three retained. All nine reproduced unchanged on 5bb30838. | 6 / 15 |
 | 8ce3d55d | Binary constructor selection. Retained 18 warnings and covered the missed literal analysis case in the first scheduled profile. Both detections were known from other inputs on 33c60d07. | 2 / 21 |
 | 34230828 | All 4,671 positions unchanged. The new runtime reproduced 37 selected field, default and provider observations. | Repeat only |
 | dc21b21e | Field scans, enum order and typed provider selection. Separate method owners added nine. Retained 34. This expands the earlier 138-site comparison. | 38 / 146 |
@@ -200,6 +225,8 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 | a0735fb1 | Rejection of numeric widening for boxed parameters | 10 / 25 |
 
 From `33c60d07` to format 50, 1,471 prior witnesses map to unchanged positions. Of 63 retested, 59 reproduced exactly. The other four survived their original inputs and [changed under separate method owners](../integration/compiler_oracles/pilot-results.md#method-annotation-defaults). Of 1,408 pending, 155 have paired controls. Prioritize missing generic arguments, inherited dispatch and reruns as the compiler changes. A surviving output hash or a throwing successor alone proves neither equivalence nor unreachability.
+
+At `5bb30838`, 78 original detectors from `33c60d07` reached both versions again in the retested profiles. Of these, 74 gave the same public observations and three changed only the mutant value. One `kotlin-relays` case lost its witness at `InheritedTypes.bindings` with an application error on both K2s. The other 1,346 unchanged prior detections need controls. See [the repeat comparison](../integration/compiler_oracles/pilot-results.md#checking-earlier-evidence-on-unchanged-methods).
 
 ## Reproduce
 

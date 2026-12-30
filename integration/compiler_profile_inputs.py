@@ -61,6 +61,18 @@ def _array_bounds(component, dimensions):
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "stock-levels": ("Loads", None, "boundary.LoadsKt",
+                     "stock|[2:rejected:rejected:3, 2:rejected:rejected:3]|[write2, read2, write2, read2]"),
+    "depot-routes": ("Depots", None, "boundary.DepotsKt",
+                     "depot|[true:warehouse-1:warehouse-2, true:warehouse-1:warehouse-2, "
+                     "true:counter-1:counter-2, rejected, rejected, true:vendor-1:vendor-2]|"
+                     "[warehouse-1, warehouse-2, warehouse-1, warehouse-2, counter-1, counter-2, vendor-1, vendor-2]"),
+    "courier-calls": ("Couriers", None, "boundary.CouriersKt",
+                      "couriers|[true:true:[both7, both8]:[rejected, rejected], "
+                      "true:true:[back7, back8]:[rejected, rejected]]|[both7, both8, back7, back8]"),
+    "job-index": ("JobIndex", None, "boundary.JobIndexKt",
+                  "jobs|{create=fun <init>, all=[fun <init>], commands=[fun run], fields=[val code], "
+                  "parents=[type Any, type Work], owners=[Any, Work]}"),
     "market-refresh": ("Shipping", None, "boundary.ShippingKt",
                        "market|replacement|[]|[EAST, WEST]|[[]]|[[EAST]]|true:[EAST, WEST]"),
     "offer-page": ("OfferPage", None, "boundary.OfferPageKt", "offer|[]|true|SMALL:LOW:PAPER:0|true|true"),
@@ -117,6 +129,9 @@ PROFILES = {
                           "service|Mail:true:[]|true:[module, base]|[send]:[module, base, capability]|Companion:[module, base, capability, factory]|Inbox:[module, base, capability, factory, channel, instance]"),
     "post-arguments": ("PostArguments", None, "boundary.PostArgumentsKt",
                        "post|[]|one/4/true:[post]|0:[post, gate, seal]|[OPEN]:[GOLD]|two/1/false:[post, gate, seal, post]"),
+    "gate-settings": ("Gates", None, "boundary.GatesKt",
+                      "gates|[0:[limit], 0:[limit, permit], 0:[limit, permit, mode], "
+                      "0:[limit, permit, mode, check], 0:[limit, permit, mode, check]]"),
     "batch-fields": ("Batch", None, "boundary.BatchKt",
                      "batch|5:0:[]|0:[arrival, shelf]|0:0:6:[arrival, shelf]"),
     "mail-annotations": ("MailAnnotations", None, "boundary.MailAnnotationsKt",
@@ -218,6 +233,8 @@ PROFILES = {
                          "projection.views|parent|child|relay|replacement|method"),
     "erased-gauges": ("Gauges", None, "boundary.GaugesKt",
                       "gauge|[" + ", ".join(["true:true:byte:3:short:4:byte:5:byte:5"] * 3) + "]"),
+    "text-relays": ("RelayKeys", None, "frozen.RelayKeysKt",
+                    "relay|[" + ", ".join(["[s/s, s?/s?, l?s?/l?s?, l?s?/l?s?]:null:true"] * 3) + "]"),
     "kotlin-relays": ("KotlinRelays", None, "frozen.KotlinRelaysKt",
                       "kotlin.relays|String,String?,List<String?>?,List<String?>?,N=null/42|"
                       "String,String?,List<String?>?,List<String?>?,N=null/42|"
@@ -415,7 +432,7 @@ PROFILES = {
                 "[[Lboundary.Item;, [[Lboundary.Internal$Entry;]|[[Lboundary.Item;, [[Lboundary.Internal$Entry;]|"
                 "[[I, [Lboundary.Internal$Entry;]"),
     "facades": ("Facades", None, "boundary.FacadesKt",
-                "lite.facades|[main, names, revision]|[moduleRoute, privateRoute, publicRoute]"),
+                "lite.facades|[main, names, revision]|[moduleRoute, privateRoute, publicRoute]|[main, names, publicRoute]"),
     "serialization": ("Serializable", None, "boundary.SerializableKt",
                       "serialization.parameters|[[INSTANCE, VALUE, VALUE, VALUE]]"),
     "literals": ("Literals", None, "boundary.LiteralsKt", "literal.metadata|[Named, Nested]|Named|[written]|[mutable]"),
@@ -472,6 +489,7 @@ INCLUDES["settings"] = "|".join("boundary." + name for name in (
 ))
 INCLUDES["factory-keys"] = "boundary.Sentinel"
 INCLUDES["unindexed-members"] = "boundary.Sentinel"
+INCLUDES["job-index"] = "boundary.Sentinel"
 INCLUDES["marker-edges"] = "|".join("boundary." + name for name in (
     "Service", "Basic", "Internal", "Combined", "Methods", "Properties", "Layered",
 ))
@@ -486,7 +504,7 @@ INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
     "Methods", "Properties", "Included", "Complete", "MethodRelay", "PropertyRelay", "MethodLeaf", "PropertyLeaf",
 ))
 PARTIAL = {*UNINDEXED, *DEPENDENCY_READERS, "factory-keys", "stored", "parent-rows", "local-rows", "foreign-defaults",
-           "jvm-factories", "derivations", "packet-edges",
+           "jvm-factories", "derivations", "packet-edges", "job-index",
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
            "revoked-defaults", "product", "dispatch-views", "mixer",
            "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries", "detached-rows",
@@ -501,7 +519,7 @@ LIBRARIES["raw-types"] = BINARY_MEMBERS / "RawParent.java"
 LIBRARIES["supplier-types"] = FIXTURES / "Suppliers.java"
 JAVA_LIBRARIES = {"internal-paths": BINARY_MEMBERS / "InternalPaths.java",
                   "java-arrays": BINARY_MEMBERS / "ArrayParent.java"}
-for profile in ("platform-types", "kotlin-relays", "java-bounds"):
+for profile in ("platform-types", "kotlin-relays", "text-relays", "java-bounds"):
     LIBRARIES[profile] = LIBRARIES["java-arrays"]
     JAVA_LIBRARIES[profile] = JAVA_LIBRARIES["java-arrays"]
 LIBRARIES["handles"] = FIXTURES / "NamedRoutes.kt"
@@ -529,7 +547,7 @@ LIBRARIES["nested-defaults"] = FIXTURES / "NestedDefaults.kt"
 LIBRARIES["binary-layout"] = FIXTURES / "BinaryLayout.kt"
 LIBRARIES["indexed-layout"] = LIBRARIES["binary-layout"]
 INDEXED_LIBRARIES = {"invoice-defaults", "hub-upgrade", "indexed-layout", "internal-paths", "java-arrays", "platform-types",
-                     "projection-views", "kotlin-relays", "java-bounds", "schema-update", "release-marks",
+                     "projection-views", "kotlin-relays", "text-relays", "java-bounds", "schema-update", "release-marks",
                      "release-parents", "published-types"}
 OWNER_PROFILES = ("method-owners", "method-parameters")
 for profile in OWNER_PROFILES:

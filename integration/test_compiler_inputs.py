@@ -410,6 +410,74 @@ class CompilerInputTest(unittest.TestCase):
             "23:27 returnType", "23:59 typeParameters",
         ]))
 
+    def test_inherited_accessors_reject_an_unrelated_implementor_without_touching_its_state(self):
+        from compiler_profile_grade import witness
+
+        name = "stock-levels"
+        self.assertNotIn(name, profiles.PARTIAL)
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 10)
+        self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]], [
+            "23:26 members", "24:25 getter", "25:26 setter", "26:34 parameters", "29:11 callBy",
+            "30:24 call", "32:15 call", "38:14 callBy", "38:32 parameters",
+        ])
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "stock|[2:rejected:rejected:3, 2:rejected:rejected:3]|[write2, read2, write2, read2]")
+        for outcome, events in (("written:4:4", "write4, read4"), ("written:rejected:4", "write4"),
+                                ("rejected:3:3", "read3")):
+            output = expected.replace("rejected:rejected:3", outcome).replace("read2", "read2, " + events)
+            response = audit.observations(name, output, {}, False)["values"]["application"]
+            self.assertEqual(response, output)
+            trial = dict(status="value_change", witnesses={"application": [expected, response]})
+            self.assertEqual(witness(name, trial), "application")
+
+    def test_generic_default_method_only_checks_a_class_receiver_on_compatibility_bridges(self):
+        from compiler_profile_grade import witness
+
+        name = "depot-routes"
+        self.assertNotIn(name, profiles.PARTIAL)
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 7)
+        self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]],
+                         ["29:23 members", "30:28 parameters", "32:24 call", "33:23 callBy"])
+
+        def result(accepted):
+            owners = ["warehouse", "warehouse", "counter", *accepted, "vendor"]
+            values = [f"true:{owner}-1:{owner}-2" if owner else "rejected" for owner in owners]
+            events = [f"{owner}-{arg}" for owner in owners if owner for arg in (1, 2)]
+            return f"depot|[{', '.join(values)}]|[{', '.join(events)}]"
+
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, result((None, None)))
+        for owners in ((None, "vendor"), ("vendor", None), ("vendor", "vendor")):
+            output = result(owners)
+            response = audit.observations(name, output, {}, False)["values"]["application"]
+            self.assertEqual(response, output)
+            trial = dict(status="value_change", witnesses={"application": [expected, response]})
+            self.assertEqual(witness(name, trial), "application")
+        self.assertIsNone(witness(name, dict(status="application_error")))
+
+    def test_both_abstract_parent_orders_require_a_class_receiver_before_dispatch(self):
+        from compiler_profile_grade import witness
+
+        name = "courier-calls"
+        self.assertNotIn(name, profiles.PARTIAL)
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "couriers|[true:true:[both7, both8]:[rejected, rejected], "
+                                   "true:true:[back7, back8]:[rejected, rejected]]|[both7, both8, back7, back8]")
+        for marker in ("both8", "back8"):
+            result = expected.replace(f"{marker}]:[rejected, rejected]", f"{marker}]:[interface9, interface9]")
+            calls, _, events = result.rpartition("|")
+            output = calls + "|" + events.replace(marker, marker + ", interface9, interface9")
+            response = audit.observations(name, output, {}, False)["values"]["application"]
+            self.assertEqual(response, output)
+            trial = dict(status="value_change", witnesses={"application": [expected, response]})
+            self.assertEqual(witness(name, trial), "application")
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 9)
+        self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]],
+                         ["31:27 members", "32:32 parameters", "36:31 callBy", "37:24 call"])
+
     def test_erased_calls_preserve_the_supplied_boxes_and_the_default_reads_the_setter_value(self):
         from compiler_profile_grade import witness
 
@@ -430,6 +498,30 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]], [
             "31:24 members", "34:23 parameters", "35:24 setter", "36:24 parameters",
             "38:24 call", "39:24 callBy", "40:12 callBy", "41:29 call", "42:26 callBy",
+        ])
+
+    def test_text_relays_keep_nonnullable_arguments_through_concrete_java_parents(self):
+        from compiler_profile_grade import witness
+
+        name = "text-relays"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(profiles.dependencies(Path("bundle"), name), [Path("bundle/KotlinArrays-indexed")])
+        self.assertEqual(profiles.JAVA_LIBRARIES[name], profiles.JAVA_LIBRARIES["kotlin-relays"])
+        row = "[s/s, s?/s?, l?s?/l?s?, l?s?/l?s?]:null:true"
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, f"relay|[{row}, {row}, {row}]")
+        for change in (row.replace("s/s", "s?/s?"), row.replace("l?s?/l?s?", "l?s/l?s"),
+                       row.replace("null:true", "null:false")):
+            output = f"relay|[{row}, {change}, {change}]"
+            response = audit.observations(name, output, {}, False)["values"]["application"]
+            self.assertEqual(response, output)
+            trial = dict(status="value_change", witnesses={"application": [expected, response]})
+            self.assertEqual(witness(name, trial), "application")
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 12)
+        self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]], [
+            "22:35 members", "25:22 parameters", "25:67 returnType",
+            "28:35 parameters", "29:27 callBy", "31:49 call",
         ])
 
     def test_kotlin_relays_keep_declared_nulls_and_erase_raw_method_variables(self):
@@ -662,6 +754,14 @@ class CompilerInputTest(unittest.TestCase):
         for command in self.commands("facades"):
             self.assertEqual(command[-2:], [profiles.FIXTURES / file for file in ("Exports.kt", "Facades.kt")])
         self.assertEqual(passes("facades"), 1)
+        expected = profiles.PROFILES["facades"][-1]
+        self.assertEqual(expected.split("|"), [
+            "lite.facades", "[main, names, revision]", "[moduleRoute, privateRoute, publicRoute]",
+            "[main, names, publicRoute]",
+        ])
+        for exports in ("[]", "[main, names]", "[main, names, privateRoute, publicRoute]"):
+            changed = expected.rsplit("|", 1)[0] + "|" + exports
+            self.assertEqual(audit.sample(changed, expected), changed)
 
     def test_portable_controls_compile_the_same_runtime_sources_without_the_jvm_backend(self):
         for name in ("portable", "catalog", "portable-views", "portable-factories", "portable-choice"):
@@ -1431,6 +1531,22 @@ class CompilerInputTest(unittest.TestCase):
                         expected.replace("true", "false")):
             self.assertEqual(audit.sample(changed, expected), changed)
 
+    def test_gate_settings_load_each_accessor_owner_once_and_skip_companion_property_annotations(self):
+        name = "gate-settings"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 2,
+            "REPORT.fallback": [f"{site} (indexed operation may require JVM fallback)"
+                                for site in ("50:27 getter", "50:34 annotations")],
+        })
+        expected = profiles.PROFILES[name][-1]
+        events = ["limit", "permit", "mode", "check"]
+        phases = [f"0:[{', '.join(events[:i])}]" for i in (1, 2, 3, 4, 4)]
+        self.assertEqual(expected, f"gates|[{', '.join(phases)}]")
+        for event in events:
+            self.assertNotEqual(audit.sample(expected.replace(event, ""), expected), expected)
+        self.assertNotEqual(audit.sample(expected[:-2] + ", ticket]]", expected), expected)
+
     def test_explicit_and_omitted_market_regions_match_with_source_and_binary_defaults(self):
         source, binary = "market-local", "market-refresh"
         self.assertEqual(profiles.PROFILES[source], profiles.PROFILES[binary])
@@ -1784,6 +1900,30 @@ class CompilerInputTest(unittest.TestCase):
             "REPORT.fallback": [f"{site} (indexed operation may require JVM fallback)" for site in
                                 ("16:28 parameters", "17:26 call", "18:28 callBy", "22:36 callBy")],
         })
+
+    def test_job_index_distinguishes_single_members_collections_and_parent_shapes(self):
+        from compiler_profile_grade import witness
+
+        name = "job-index"
+        self.assertIn(name, profiles.PARTIAL)
+        self.assertIn("plugin:io.heapy.reflekt:indexIncludes=boundary.Sentinel", self.commands(name)[1])
+        self.assertEqual(reports.observations(name), {"REPORT.calls": 10, "REPORT.fallback": []})
+        expected = profiles.PROFILES[name][-1]
+        for field, changed in (
+            ("create=fun <init>", "create=[fun <init>]"),
+            ("all=[fun <init>]", "all=fun <init>"),
+            ("commands=[fun run]", "commands=fun run"),
+            ("fields=[val code]", "fields=val code"),
+            ("parents=[type Any, type Work]", "parents=[[type Any, type Work], [type Any]]"),
+            ("owners=[Any, Work]", "owners=[Work]"),
+        ):
+            with self.subTest(field=field):
+                self.assertIn(field, expected)
+                output = expected.replace(field, changed)
+                response = audit.observations(name, output, {}, False)["values"]["application"]
+                self.assertEqual(response, output)
+                trial = dict(status="value_change", witnesses={"application": [expected, response]})
+                self.assertEqual(witness(name, trial), "application")
 
     def test_unindexed_members_only_need_full_for_delegates_and_private_setters(self):
         profile = "unindexed-members"

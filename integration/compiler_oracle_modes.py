@@ -5,7 +5,7 @@ from pathlib import Path
 import re
 
 import compiler_profile_history as history
-from compiler_audit import attempt, register_providers, sample, support
+from compiler_audit import attempt, load_adapters, register_providers, sample, support
 from compiler_campaign import inputs
 from compiler_mutation.evidence import save
 from compiler_mutation.plan import TOOLS, VERSIONS, file_hash
@@ -228,18 +228,23 @@ def check(cp, root, profile, jar):
     return {mode: run(mode) for mode in modes}
 
 
-def mode_profiles():
-    return sorted((SOURCE_CONTRACTS.keys() | CHECKED_PROFILES | CLEAN_HISTORIES) - ADAPTER_PROFILES)
+def mode_profiles(*, adapters=False):
+    checked = SOURCE_CONTRACTS.keys() | CHECKED_PROFILES | CLEAN_HISTORIES
+    return sorted(checked if adapters else checked - ADAPTER_PROFILES)
 
 
 def main():
     parser = ArgumentParser(description=__doc__)
     parser.add_argument("--jar", required=True, type=Path)
     parser.add_argument("--inputs", type=Path, default=TOOLS / "build/inputs.json")
+    parser.add_argument("--adapters", type=Path, default=TOOLS / "build/adapters.json",
+                        help="Classpath manifest from mutationAdapters, required only for Lite profiles")
     parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("profile", choices=sorted([*mode_profiles(), *PORTABLE_PROFILES]))
+    parser.add_argument("profile", choices=sorted([*mode_profiles(adapters=True), *PORTABLE_PROFILES]))
     args = parser.parse_args()
     paths, _ = inputs(args.inputs)
+    if args.profile in ADAPTER_PROFILES:
+        load_adapters(paths, args.adapters)
     out, jar = args.out.resolve(), args.jar.resolve()
     out.mkdir(parents=True)
     counts = {v: check(paths[v], out / v, args.profile, jar) for v in VERSIONS}

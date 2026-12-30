@@ -245,12 +245,34 @@ def recovery_inputs(checks, hits, trials):
     return [dict(profile=name, **jobs[name]) for name in sorted(jobs)]
 
 
+def first_witnesses(matches, before_pairs, originals, prior, trials, kills):
+    """Describe newly observed evidence on unchanged bodies, separate from the incremental score."""
+    for key, old in sorted(matches.items()):
+        if old not in before_pairs or old in prior or key not in kills:
+            continue
+        previous = originals.get(old, {})
+        current = kills[key]
+        if any(len(samples) > 1 for samples in (*previous.values(), *trials[key].values())):
+            state = "mixed"
+        elif not previous:
+            state = "paired_pending" if before_pairs[old] else "not_paired"
+        else:
+            survived = {name for name, samples in previous.items() if Observation("survived") in samples}
+            if survived.intersection(current):
+                state = "same_profile_survived"
+            else:
+                state = "other_profile_survived" if survived else "unconfirmed"
+        yield dict(base=old, head=key, state=state, current=sorted(current),
+                   previous={name: sorted({item.status for item in samples}) for name, samples in previous.items()})
+
+
 def report(base, head, before=(), after=(), *, full_campaign=False):
     groups, matches, removed = classify(base, head)
-    _, originals, prior, _ = evidence(base[0], before)
+    before_pairs, originals, prior, _ = evidence(base[0], before)
     watch = {key: prior[old] for key, old in matches.items() if old in prior}
     ids = sorted(key for key, group in groups.items() if group != "unchanged")
     paired, trials, kills, hits = evidence(head[0], after, watch, set(ids))
+    additions = list(first_witnesses(matches, before_pairs, originals, prior, trials, kills))
     sites = {s["id"]: s for s in head[0]["sites"]}
     rows = []
     for key in ids:
@@ -288,6 +310,7 @@ def report(base, head, before=(), after=(), *, full_campaign=False):
     status = "empty" if not total else "measured" if complete else "incomplete"
     return dict(purpose="incremental-method-report-advisory", base=digest(base[0]), head=digest(head[0]),
                 status=status, previous_counts=Counter(item["state"] for item in checks),
+                first_witness_counts=Counter(item["state"] for item in additions), first_witnesses=additions,
                 observation_counts=Counter(o["state"] for row in checks for o in row["observations"].values()),
                 coverage_counts=Counter(c["state"] for row in checks for c in row["coverage"].values()),
                 inventory=len(groups), categories=Counter(groups.values()), removed_method_sites=removed,

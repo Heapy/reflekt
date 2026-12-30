@@ -554,3 +554,56 @@ Use the [8ce3d55d selections](experiments.md#additional-selections-on-macos-arm6
 - Against `new-print` and `orders-together`, splitting declarations into separate files added one witness on 19 shared positions, retained nine and lost two. One other detection had no earlier pair. Keep the original file. The two extra runs used 94 launches in 372 s.
 - Compare both earlier `jvm-factories-` selections with `jvm-factories-after`. On 21 paired positions, `af6e217f` retained 18 warning changes and exposed two survivors that constructed `Fork` despite its competing private default constructor. An application error in both arms stayed uncredited. The earlier and new tests used 88 and 94 launches in 391 and 357 s. Both optimization settings passed REPORT and STRICT on both K2s in 61 s.
 - Both constructor detections were known via `creation-full` on `33c60d07`. Slot 2762 here maps to the `LiteralAnalyzer.analyze` omission in that historical four-input schedule. The revised first choice catches it without changing historical credit.
+
+### Inherited arguments and method order
+
+Use the [format 51 selections](experiments.md#additional-selections-on-macos-arm64). Compare each `kotlin-relays` run with the following `erased-gauges` run. The same method signature advertises Int, but Full passes Byte and Short unchanged through an erased parameter. A default must read the box last written by a named setter.
+
+- At `8ce3d55d` both K2s incorrectly widened values through both interfaces. The class path agreed with Full. At `d710e0de`, `terminal-input` exposed two prior survivors and one previously unpaired case. Seven shared sites survived. Of four baseline-only trials three survived and one failed compilation. These runs took 70 K2 launches in 369 s.
+- At `ee73e17c` compare both `order-` pilots with `separate-local` and `separate-refresh`. All 16 paired observations at nine unchanged sites reproduced, with one compiler error and one survivor elsewhere in those trials. The repeats took 128 launches in 794 s.
+- At `5bb30838` all 4,711 positions match `ee73e17c` but the runtime classpath changed. The new `InheritedDeclaration.invocationTarget` body yielded three paired value changes, two previously surviving and one previously unpaired. Its fourth mutation failed compilation in both arms. Four erasure checks survived. The runs used 54 launches in 183 s. REPORT and STRICT passed with optimizations on and off at both invocation revisions in 29 s and 21 s respectively. Keep the two inventories separate.
+
+### Generic signature routing and Lite exports
+
+Use the [8ce3d55d selections](experiments.md#additional-selections-on-macos-arm64). Compare the four `token-` pilots with the same set replacing `token-definite` by `new-generic`. On 19 shared positions there were six gains, three retained and ten uncredited. The 15 positions shared without the suite gave the same nine witnesses.
+
+- The four earlier runs used 122 K2 launches in 627 s. The suite yielded seven application failures, two compiler failures and one survivor. Reviewing all five profiles before and after `ca661664` reduced omissions among 19 known witnesses from five to zero. At each omission `GenericTokens.signatureToken` needed the frozen provider. All nine tested generic witnesses reproduced the same public observations on `5bb30838` (58 launches in 217 s). Five other trials survived and one failed compilation.
+- At `5bb30838` compare `lite-earlier` with `lite-functions` on the adapter plan. The public function list exposed four survivors despite unchanged facade results. Slot 1471 returned no public functions and 1845 exposed internal and private ones. Four earlier detections remained, five survived and four failed compilation. The runs used 50 and 58 launches in 145 and 185 s. REPORT and STRICT passed with optimization on and off on both K2s for both original Lite inputs and the revised facade (63 s).
+- Two discarded variants illustrate limits. Adding subtype discovery to argument reads gained one and lost one on 12 positions (92 launches in 561 s). Replacing a binary library while omitting a type nested in a secondary constructor parameter added nothing on 13 shared positions (116 launches in 491 s). Seven applications failed loading the missing class.
+
+### Single and collection results
+
+Use the [5bb30838 selections](experiments.md#additional-selections-on-macos-arm64). Put the first four `jobs-` runs on both sides, then add `jobs-full` on the second side. On 32 common positions the replay gained five, retained 19 and left eight uncredited. The four-input planner retained a witness at all 24. Replacing the earlier inputs would have lost three on 30 shared positions.
+
+- The original controls took 136 K2 launches in 480 s with reuse for `jobs-react`. The new test recorded 12 value changes, nine public warning changes and nine survivors (112 launches in 359 s). REPORT and STRICT passed with optimization on and off on both K2s (34 s).
+- Returning a list instead of the selected constructor, returning single functions or properties instead of collections and nesting lists of supertypes exposed four changes. Unexpected fallback warnings for both parent queries exposed the fifth. Keeping the ordinary fallback available let ten more programs finish than in a standalone variant (90 launches in 301 s).
+
+### Abstract superclass receiver precedence
+
+On `5bb30838` put `terminal-now` and `joined-existing` on both sides. Add `joined-orders` on the second side. On 21 shared positions the replay gained **six** and retained three. The four-input planner preserved all nine. Twelve positions remain uncredited.
+
+- The original method-owner test yielded eight survivors, three compiler errors and six disagreements (46 K2 launches in 144 s). All six disagreements became observable on both K2s through positional and named calls. A receiver implementing only the interface entered the body twice in interface-first order. With the abstract class first the receiver was correctly rejected.
+- The other trials in `joined-orders` yielded three survivors, one compiler failure and two disagreements with compilation failing only on 2.5.0 (44 launches in 198 s). REPORT and STRICT passed with optimization on and off on both K2s in 19 s. The same interface-first regression appeared on the unmodified compiler before `ee73e17c`. Neither this regression nor the disagreements earn credit.
+- An independent check of inherited Any methods against callable references and a separate data-class receiver yielded 25 survivors and one compiler failure on 26 paired sites (60 launches in 189 s). No new input retained for this shape.
+
+### Checking earlier evidence on unchanged methods
+
+Use [method comparison](incremental-score.md) with the original `33c60d07` campaign and all five `jobs-` runs, both `terminal-` runs at `5bb30838`, `token-recent` and both `joined-` runs. Of 1,424 previous witnesses, 14 retained a detector and 1,410 need replay. Thirteen original observation pairs repeated exactly.
+
+- Of 16 first detections relative to the campaign, six had no paired input, seven had survived under another profile and three had only unconfirmed outcomes. The earlier 26 follow-ups had already covered five of the 16 via `packet-edges`. The remaining eleven are the five registry and six dispatch changes above. No historical credit changes.
+- Adding the three `recheck-` runs at `5bb30838` used 258 launches in 1,567 s with frozen controls. All 31 `unindexed-members` and 23 `hierarchy` witnesses repeated exactly. `kotlin-relays` reproduced seven, returned different mutant values for three and had one application error at `InheritedTypes.bindings`. Across 78 checked positions, 74 repeated exactly, three retained changed observations and one lost its previous detector. The other 1,346 prior positions need controls.
+- Compare `terminal-now`, `token-recent`, `jobs-full` and `joined-orders` at `5bb30838` with `revisit-gauge`, `revisit-token`, `revisit-job` and `revisit-couriers` at `b3864986`. All 39 public observation pairs reproduced (192 launches in 788 s). Eight additional erasure trials survived (16 launches in 60 s with reused controls). Substituting the four earlier `jobs-` runs for `jobs-full` and omitting both courier runs identified the same five first detections.
+
+### Generic interface forwarding and receiver checks
+
+Use the [b3864986 selections](experiments.md#additional-selections-on-macos-arm64). Compare `depot-existing` with that run plus `depot-checks`, then add `loads-handles`. The two new inputs detected **five distinct survivors on 24 shared sites**. All 11 earlier detections remained, seven sites only failed compilation, and one survived elsewhere after an application error. The four-input planner retained a detector for all 16.
+
+- `binary-arguments` detected 11, missed six and failed compilation on seven (80 K2 launches in 417 s). `depot-routes` changed 13 values including **three new** entries into the sibling method. The method is available through the interface without compatibility bridges. Three applications failed when a valid receiver stopped working. Five compilations failed (76 launches in 332 s).
+- `stock-levels` caught the same three and **two more** with ordinary getters and setters. The sibling's value changed from 3 to 4, with both a write and a read. The earlier failed calls remain failures. Of 11 paired trials, five failed compilation and one survived (40 launches in 180 s). Two binary-only positions lacked a paired input. REPORT and STRICT agreed with optimizations on and off on both K2s (27 s for calls and 32 s for properties).
+- Recheck all five additions on `5bb30838` with `depot-precomp` and `loads-precomp` (36 launches in 175 s). Adding these and the two corresponding head runs to the 39 earlier checks reproduced **44** public observation pairs. All five forwarding sites had survived in the original `33c60d07` campaign.
+
+### Getter, setter and property annotations
+
+On [b3864986](experiments.md#additional-selections-on-macos-arm64) compare the five `store-` runs with the same runs plus `gates-phases`. The original inputs detected 14 positions (204 K2 launches in 913 s with reused controls). `gate-settings` changed four values. Two also changed with `mail-annotations`. The missing getter enum was **one addition on 36 shared positions**. Missing setter and setter parameter enums exposed one more position outside those 36. Thirteen survived (50 launches in 256 s). The four-input planner retained a detector for all 16. REPORT and STRICT agreed with optimizations on and off on both K2s (20 s).
+
+On `5bb30838` the same two missing initialization patterns repeated. Three other trials survived and two failed compilation (26 launches in 144 s). The changed methods and positions belong to different inventories.

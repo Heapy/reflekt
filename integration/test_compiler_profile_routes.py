@@ -144,6 +144,11 @@ class ProfileRoutesTest(unittest.TestCase):
             "IncrementalFacts.publish": "creator-rows binary-slots parent-rows scope",
             "GenericTokens.classToken": "java-arrays generic definite receiver-types",
             "GenericTokens.declare": "generic generic-registry generic-key definite",
+            "GenericTokens.signatureToken": "generic generic-registry generic-key definite",
+            "ParentGenerator.lower": "packet-edges job-index hierarchy compatibility",
+            "CallableAnalyzer.getSingle": "job-index unindexed-members exact-lookup related",
+            "CallableAnalyzer.analyzeCallables": "unindexed-members job-index related-indexed hidden",
+            "ClassEmission.getEmittedByMembers": "unindexed-members job-index exact-lookup accessors",
             "CallableMetadataGenerator.registrationFlags": "member-contract intersections route-registry slots",
             "CallableMetadataGenerator.emitAnyMethod": "member-contract intersections route-registry slots",
             "CallableMetadataGenerator.emitFull": "catalog-keys facts platform-types route-registry",
@@ -151,7 +156,9 @@ class ProfileRoutesTest(unittest.TestCase):
             "MetadataGenerator.generate$lambda$0": "generic-registry local-rows array-roles slots",
             "MemberGenerator.annotations": "release-marks post-arguments archived-annotations member-contract",
             "MemberGenerator.memberAnnotations": "mail-annotations batch-fields release-marks static-orders",
-            "AnnotationAccess.needsAnnotationScan": "mail-annotations batch-fields release-marks static-orders",
+            "AnnotationAccess.needsAnnotationScan": "mail-annotations gate-settings batch-fields release-marks",
+            "AnnotationAccess.needsAnnotationScan$lambda$0$loadsEnum": "mail-annotations gate-settings batch-fields release-marks",
+            "AnnotationAccess.loadsEnum": "mail-annotations gate-settings batch-fields release-marks",
             "MetadataGenerator.emitFieldAnnotations": "mail-annotations batch-fields release-marks static-orders",
             "MetadataGenerator.emitFieldAnnotations$lambda$1": "mail-annotations batch-fields release-marks static-orders",
             "MemberGenerator.callables": "unindexed-members exact-lookup bindings accessors",
@@ -161,6 +168,11 @@ class ProfileRoutesTest(unittest.TestCase):
             "TypeAnalyzer.containsFlexibleArray": "java-arrays generic platform-types receiver-types",
             "AnnotationGenerator.instance": "live-policy hub-upgrade schema-update array-roles",
             "InheritedDeclaration.invocationTarget": "erased-gauges method-owners numeric-slots kotlin-relays",
+            "InheritedTypes.bindings": "platform-types text-relays kotlin-relays java-arrays",
+            "InterfaceBridge.dispatchBridge": "binary-arguments depot-routes stock-levels actions",
+            "InterfaceBridge.dispatchBridge$lambda$1$0": "binary-arguments depot-routes stock-levels actions",
+            "InheritedDeclaration.classDeclaration": "method-owners courier-calls binary-arguments erased-gauges",
+            "InheritedDeclaration.physicalDeclaration": "method-owners courier-calls binary-arguments erased-gauges",
             "ParameterLayout.invocationTarget": "erased-gauges method-owners numeric-slots kotlin-relays",
             "InheritedDeclaration.descriptor": "archived-annotations binary-arguments flag-board extension-annotations",
             "InheritedDeclaration.argumentDescriptor": "archived-annotations binary-arguments transfers extension-annotations",
@@ -1542,6 +1554,18 @@ class ProfileRoutesTest(unittest.TestCase):
                          [["unindexed-members", "suite", "exact-lookup"]] * 2 +
                          [["exact-lookup", "suite", "accessors"]] +
                          [["unindexed-members", "suite", "exact-lookup"]] * 2)
+
+    def test_member_emission_pairs_supertype_warnings_only_with_a_shared_observer(self):
+        names = ["suite", "accessors", "job-index", "exact-lookup", "unindexed-members"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["job-index"][VERSIONS[-1]].remove(1)
+        for site in self.plan["sites"]:
+            site["method"] = "getEmittedByMembers"
+            for target in site["targets"].values():
+                target["path"] = "ClassEmission.kt"
+        rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual(rows[0]["planned"], ["unindexed-members", "suite", "job-index", "exact-lookup"])
+        self.assertEqual(rows[1]["planned"], ["unindexed-members", "suite", "exact-lookup", "accessors"])
 
     def test_literal_collections_pair_unindexed_selection_with_indexed_controls(self):
         names = ["related", "suite", "related-indexed", "unindexed-members"]
