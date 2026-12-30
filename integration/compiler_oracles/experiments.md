@@ -1531,6 +1531,13 @@ at_slots gates-unread22 gate-settings 211 648 2599 2828 2835
 at_slots gates-turn22 gate-settings 117 187 211 648 1347 1908 2599 2828 2835 3262
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-checkin22 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" gate-settings
+# Start again at b3864986.
+at_slots ticket-sales-old22 ticket-sales 859 1829 1978 3876 4466 4641
+at_slots ticket-sign-old23 ticket-sales 365 1482 1705 2622 2776 2805 4192 4611
+# Retain the compiler and replace integration/ with the snapshot from be5b1865.
+at_slots turnstile23 ticket-sales 365 859 948 1482 1515 1671 1705 1829 1892 1978 2083 2622 2776 2805 3592 3599 3791 3872 3876 4192 4260 4276 4466 4611 4641
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-turnstile23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" ticket-sales
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -1744,4 +1751,8 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-tick
 at_slots gates-turn-now22 gate-settings 115 189 211 649 1350 1906 2830 2835 3264 4347
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-checkin-now22 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" gate-settings
+# Retain the compiler and replace integration/ with the snapshot from be5b1865.
+at_slots turnstile-now23 ticket-sales 367 864 950 1481 1513 1668 1704 1824 1891 1978 2078 2626 2780 2806 3609 3617 3803 3887 3891 4205 4273 4291 4479 4631 4664
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-turnstile-now23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" ticket-sales
 ```
