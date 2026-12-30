@@ -8,11 +8,11 @@ This file owns the work order, checklists and acceptance criteria. [Architecture
 
 **Current work** — [Architecture 2.0](#architecture-20) and [Quality and reliability](#quality-and-reliability) are open. Fix observable differences first. Finish the [compiler mutation campaign](#mutation-testing) and [performance checks](#performance-regressions), then verify the integrated candidate. Defer new features and speculative optimizations until those results are in.
 
-[Format 45](architecture.md#changes-across-modules) preserves inherited value-class arguments when generic parents change. Rebuild all indexed modules together. Verify the 44 → 45 migration, the [hosted Apple targets](quality-and-reliability.md#16-published-artifacts) and the [21-job PR workflow](quality-and-reliability.md#ci-targets) on the integrated revision.
+[Format 45](architecture.md#changes-across-modules) preserves inherited value-class arguments when generic parents change. Rebuild all indexed modules together. Both versions passed the 44 → 45 migration on Linux and macOS. Close the [core coverage gap](quality-and-reliability.md#3-mutation-testing) for mixed parameter maps. Verify [hosted Apple targets](quality-and-reliability.md#16-published-artifacts) and the [21-job PR workflow](quality-and-reliability.md#ci-targets) on the integrated revision.
 
-Linux reproduced the [compiler controls](quality-and-reliability.md#compiler-calibration) for `33c60d07`. Replay the [48-shard merge](https://github.com/Heapy/reflekt/actions/runs/52622413753) against those controls. The format 45 compiler at `15a03ea6` requires 3,529 observed changes across 4,151 sites.
+Linux reproduced the [compiler controls](quality-and-reliability.md#compiler-calibration) for `33c60d07`. Replay the [48-shard merge](https://github.com/Heapy/reflekt/actions/runs/52622413753) against those controls. The format 45 compiler at `027e69ab` requires 3,536 observed changes across 4,159 sites.
 
-The [paired costs](quality-and-reliability.md#13-performance-regressions) at `39282863` met the index and compilation targets. Of 287 repeated checks, 18 missed twice, 16 were uncertain and 36 disagreed. Replay the [standard run](https://github.com/Heapy/reflekt/actions/runs/52652029056) and confirm the diagnostics for Lite dispatch, private property reads and metadata on one candidate.
+The [paired costs](quality-and-reliability.md#13-performance-regressions) at `257244d7` met the index and compilation targets. Of 319 checks, 10 missed and 25 were uncertain. Replay the repeats and the [next standard run](https://github.com/Heapy/reflekt/actions/runs/52652029056) before acting on the Lite timing regressions.
 
 | Order | Milestone | What must be demonstrated |
 |---|---|---|

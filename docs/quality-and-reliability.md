@@ -65,6 +65,8 @@ The [conversion suite](../integration/scenarios/static/ConversionFailures.kt) co
 
 [Inherited value classes](../integration/scenarios/InheritedValues.kt) cover 72 positional, named and typed calls, three calls omitting four defaults and four nullable property writes. Check [F27–F30](library-bugs.md) separately in every process. A matching return value can hide corruption of the generic field. The [frozen consumer](../integration/dependency-update.sh) also checks a newly installed method accepting an initially unused type parameter, then downgrades the parent.
 
+[Mixed callers](../integration/scenarios/ForeignKeys.kt) exchange argument maps with [untransformed Java](../integration/scenarios/java/cases/NativeKeys.java). The previous runtime rejected the constructor keys on both Kotlin versions with Full installed. Also check the [frozen clients](../integration/binary-members.sh) with Full alone. An adapter can change which implementation supplies an incomplete member group.
+
 Record [reference-library discrepancies](library-bugs.md) by exact version, fixture and expected result. Fail if an exception stops matching. Never suppress a whole operation for one discrepancy.
 
 ### 2. Metamorphic testing
@@ -100,7 +102,9 @@ At `66a345de` Linux JDK 17 PIT killed 2,280/2,534 core mutations. The displayed 
 
 At `257244d7` [hosted PIT](https://github.com/Heapy/reflekt/actions/runs/52636271864/job/162886689348) killed 2,291/2,540 core mutations. The 205 survivors, 29 uncovered sites and 15 timeouts remain in the denominator. Types reached 371/385, binding 151/154 and resolution 282/296.
 
-At `59820d5b` Linux JDK 17 killed 2,337/2,595 core mutations against a minimum of 2,336. PIT reported 209 survivors, 33 uncovered sites and 16 timeouts. Binding reached 172/177. Types and resolution were unchanged. All 16 seeds failed their named checks on both compilers.
+At `e416abfb` Linux JDK 17 killed 2,364/2,626 core mutations, exactly the required minimum. PIT reported 213 survivors, 33 uncovered sites and 16 timeouts. Binding reached 172/177. Types and resolution were unchanged. All 16 seeds failed their named checks on both compilers.
+
+The first core run after [mixed parameter keys](architecture.md#invocation-boundaries) killed 2,403/2,694 on macOS, 22 short. Recheck the Full and stdlib-only paths before promoting this change.
 
 #### Compiler calibration
 
@@ -303,7 +307,7 @@ At `1777b518`, 32 jobs passed in the [first quality run](https://github.com/Heap
 
 For runner shortages, dispatch `gh workflow run compatibility.yml --ref master -f appleImage=xcode-27` while the candidate is still at the branch head. The [quality workflow](../.github/workflows/quality.yml) accepts the same option. Check the two ARM64 rows in `compatibility-plan`. All row indices and JDK checksums must match the default plan. At `9cf0ff11`, all [quality jobs](https://github.com/Heapy/reflekt/actions/runs/52531461470) passed with Xcode 27 after retrying the unassigned ARM64 OpenJ9 job.
 
-Both pinned rows passed locally against the `59820d5b` publications. OpenJ9 21 and GraalVM 17 each produced matching edited, cached and clean JARs. At `257244d7` the [hosted campaign](https://github.com/Heapy/reflekt/actions/runs/52636271864) passed 38 jobs including OpenJ9 on retry. The first two GraalVM attempts never acquired an Apple runner.
+Both pinned rows passed locally against the `e416abfb` publications. OpenJ9 21 and GraalVM 17 each produced matching edited, cached and clean JARs. At `257244d7` the [hosted campaign](https://github.com/Heapy/reflekt/actions/runs/52636271864) passed 38 jobs including OpenJ9 on retry. The first two GraalVM attempts never acquired an Apple runner.
 
 ## P1 · Performance and architecture
 
@@ -311,7 +315,9 @@ Both pinned rows passed locally against the `59820d5b` publications. OpenJ9 21 a
 
 [Checklist](roadmap.md#performance-regressions)
 
-At `257244d7` the [HotSpot reader](https://github.com/Heapy/reflekt/actions/runs/52636330848) failed to identify `TripleInvoker.invokeTriple`. Replaying all 16 archived processes with `60f25d1e` recovered the caller measurements. With 32, 256 and 1,024 receivers, Reflekt Lite fell from 64 to 32 B/op. The failed run still blocks a complete assessment.
+At `257244d7` the [reader](https://github.com/Heapy/reflekt/actions/runs/52636330848) missed `TripleInvoker.invokeTriple`. Replaying all 16 processes with `60f25d1e` recovered the measurements. The [next hosted run](https://github.com/Heapy/reflekt/actions/runs/52652024217) at `59820d5b` passed and reproduced the caller counts offline. HotSpot 17 inlined the body at one receiver (16 B/op). At 32, 256 and 1,024 receivers, dispatch stayed virtual and Lite fell from 64 to 32 B/op in every case.
+
+The [standard run](https://github.com/Heapy/reflekt/actions/runs/52636302846) at `257244d7` met 284 of 319 budgets. Six allocation and four Lite time checks missed. Another 25 were uncertain. The 500-class index fell 53.0% to 1,071.20 KiB. Clean Kotlin overhead fell from 2,098 to 1,191 ms and from 1,806 to 1,041 ms. The runtime measured 237.29 KiB. Authenticated and offline reports matched for all eight available suites. Keep this assessment partial because the JIT report was missing.
 
 On Linux x64, eight alternating HotSpot 17 fork pairs compared `6b0614a5` and `5b9c8415`. For Lite `Receivers.invokePair`, median time fell from 18.55 to 13.81 ns/op with 32 receivers and one worker, and from 69.23 to 60.21 ns/op with 256 receivers and 16 workers. All 16 pairs fell from 64 to 32 B/op. These diagnostics isolate the scalar body. The release gate uses the original baseline and the full standard profile.
 
@@ -437,7 +443,7 @@ The build checks both DevKit outputs and the published runtime graph. Local alia
 
 [Reproduce and replay](contributing.md#checking-coverage-by-operation) · [CI matrices and optimization controls](https://github.com/Heapy/reflekt/actions/runs/52492165039)
 
-The Linux `matrix.json` files at [`257244d7`](https://github.com/Heapy/reflekt/actions/runs/52636246361) match the macOS replay and the Linux replay at `59820d5b` byte for byte on both K2 versions. All nine columns include the executed test IDs or an exemption reason. Replacing `isOpen` with `isSealed` must fail even when both return false.
+The Linux `matrix.json` files at [`257244d7`](https://github.com/Heapy/reflekt/actions/runs/52636246361) match the macOS replay and Linux at `59820d5b` and `e416abfb` byte for byte on both K2 versions. All nine columns include the executed test IDs or an exemption reason. Replacing `isOpen` with `isSealed` must fail even when both return false.
 
 | Compiler | Signatures | Platform only | Passed cells | Inapplicable cells | Missing or failed |
 |---|---:|---:|---:|---:|---:|
@@ -462,7 +468,7 @@ Both [JVM release jobs](https://github.com/Heapy/reflekt/actions/runs/5253146704
 
 At `ac2bd371`, both compiler versions reproduced all 79 files, verified 10,988 links per checkout and passed 18 JVM samples, seven portable builds and the format 41 → 42 migration. Both published consumers passed on macOS and the iOS simulator and linked the iOS device test.
 
-At `59820d5b` independent checkouts reproduced 43 JVM files on Linux and 79 files including portable variants on macOS ARM64. Each checkout verified 11,196 links. Both Kotlin versions passed 18 JVM samples and the format 43 → 44 migration. The published consumers compiled for seven portable targets, passed on macOS and the iOS simulator and linked for iOS devices. Both catalog ABI checks passed locally. All 16 checked [Pages](https://github.com/Heapy/reflekt/actions/runs/52651958904) files matched the independent build. Verify hosted [release](../.github/workflows/release-verification.yml) and [catalog](../.github/workflows/portable.yml) jobs on the integrated revision.
+At `e416abfb` independent checkouts reproduced 43 JVM files on Linux and 79 files including portable variants on macOS ARM64. Each checkout verified 11,218 links. Both Kotlin versions passed 18 JVM samples and the format 44 → 45 migration. The published consumers compiled for seven portable targets, passed on macOS and the iOS simulator and linked for iOS devices. Both catalog ABI checks passed locally. All 16 checked [Pages](https://github.com/Heapy/reflekt/actions/runs/52658197143) files matched the independent build. Verify hosted [release](../.github/workflows/release-verification.yml) and [catalog](../.github/workflows/portable.yml) jobs on the integrated revision.
 
 The first local 2.4.21 provider removal check detected Metaspace exhaustion despite a successful build. A fresh run passed. The [provider history](../integration/release/spi.py) now uses one isolated Gradle daemon per run for the initial, incremental and clean builds. Both versions reproduced byte-identical JARs after the last provider disappeared. [Release checks](../integration/release/test_process.py) fail on heap or Metaspace pressure even if Gradle exits successfully.
 
