@@ -1356,6 +1356,18 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
         self.assertEqual(table[0]["planned"], ["migration", "suite"])
 
+    def test_surface_checks_distinguish_same_named_properties_with_full_available(self):
+        names = ["dispatch", "owned", "product", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["product"][VERSIONS[-1]].remove(1)
+        for site, method in zip(self.plan["sites"], ["surface", "surface", "recognize"]):
+            for target in site["targets"].values():
+                target["path"] = "ReflectionRecognizer.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:3]],
+                         [["product", "suite", "owned"], ["owned", "suite", "dispatch"], ["owned", "suite", "dispatch"]])
+
     def test_recognition_can_observe_false_positives_on_application_symbols(self):
         names = ["dispatch", "owned", "suite"]
         hits = {name: {v: [0] for v in VERSIONS} for name in names}
