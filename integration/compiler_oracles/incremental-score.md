@@ -49,10 +49,12 @@ history_args+=(--history "$archive" "$compiler/compiler.jar" "$report" "$(sha256
 In the current checkout use the [dispatch pins](../../docs/compiler-mutation-progress.md#reproduce) for a fresh full hybrid run. Add the second command after the primary agent has merged and pinned the evidence.
 
 ```bash
-review=(python3 integration/compiler_witness_review.py "${history_args[@]}"
+review=(python3 integration/compiler_witness_review.py --compare-routing "${history_args[@]}"
         --controls "$dispatch" "$bundle" "$control_id" "$head_id")
 "${review[@]}" --out "$dispatch/history-schedule.json"
 "${review[@]}" --results "$merged" "$results_sha" "$summary_sha" --out "$dispatch/history-results.json"
 ```
 
 Each previous plan maps directly to unchanged head methods on both K2s. Each head position counts once across all prior witnesses, including targeted leads. The schedule shows which positions lack a planned detector. Only the full raw head replay supplies outcomes. `same_profile` and `different_profile` identify which input detected the position. Use the two-plan comparison above to compare actual public values. For positions without a witness, retry `untried` inputs in `not_retried` and `partial_repeat` first. `survived` requires every prior input to survive cleanly. `unconfirmed` retains failed or inconclusive outcomes. Neither report grades a campaign.
+
+Use `--compare-routing` before revising priorities. The current planner sees the frozen ordered profiles, paired coverage and budget. `routing.changed` separates reordered inputs from replacements. `restored` and `displaced` list transitions between no planned historical detector and at least one. With results, `head_displaced` also checks every credited head input, including changed methods. Inspect these positions before adopting a change. Fixture edits or newly introduced inputs require fresh controls.

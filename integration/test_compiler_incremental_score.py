@@ -76,6 +76,44 @@ class WitnessHistoryTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "inventory"):
             review(self.head, self.sources, (self.dispatch[0], self.routes[:-1]))
 
+    def test_candidate_uses_the_frozen_budget_without_changing_merged_outcomes(self):
+        head = inventory(("read", "abcde", "AB"))
+        base = inventory(("read", "rstuv", "AB"))
+        names = ["scope", "abstract"]
+        history = [(base, [dict(id="r", witnesses={"scope"}), dict(id="s", witnesses={"abstract"}),
+                           dict(id="t", witnesses=set(names))], "earlier")]
+        coverage = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        coverage["scope"][VERSIONS[-1]].remove(2)
+        coverage["abstract"][VERSIONS[0]].remove(4)
+        routes = [dict(row, slot=i, planned=["scope" if i == 4 else "abstract"])
+                  for i, row in enumerate(map_sites(head[0], coverage))]
+        dispatch = set(names), routes
+        ledger = []
+        for row in routes:
+            sample = trial(row["id"], "value_change", True, row["planned"][0])
+            ledger.append(dict(row, observations=sample["observations"], credit=sample["credit"]))
+        frozen = review(head, history, dispatch, ledger)
+        compared = review(head, history, dispatch, ledger, planner=(names, 1))
+        routing = compared.pop("routing")
+        self.assertEqual(frozen, compared)
+        self.assertEqual(routing["changed"], {"different_inputs": 3})
+        self.assertEqual([r["id"] for r in routing["restored"]], ["a"])
+        self.assertEqual([r["id"] for r in routing["displaced"]], ["b"])
+        self.assertEqual([r["id"] for r in routing["head_displaced"]], ["a", "b", "d"])
+        self.assertEqual([r["planned"] for r in routes], [["abstract"]] * 4 + [["scope"]])
+        controls = review(head, history, dispatch, planner=(names, 1))
+        self.assertNotIn("head_displaced", controls["routing"])
+        self.assertNotIn("comparisons", controls)
+        with self.assertRaisesRegex(ValueError, "budget"):
+            review(head, history, dispatch, planner=(names, 2))
+        with self.assertRaisesRegex(ValueError, "profiles"):
+            review(head, history, dispatch, planner=(names[:1], 1))
+        with self.assertRaisesRegex(ValueError, "input order"):
+            review(head, history, dispatch, planner=([*names, names[0]], 1))
+        both = [dict(row, planned=[n for n in reversed(names) if n in row["paired"]]) for row in routes]
+        ordered = review(head, history, (set(names), both), planner=(names, 2))["routing"]
+        self.assertEqual(ordered, dict(hybrid=2, changed={"reordered": 3}, restored=[], displaced=[]))
+
     def test_full_replay_separates_alternatives_errors_and_untested_previous_inputs(self):
         ledger = []
         for route, status in zip(self.routes, ["value_change", "compiler_error", "value_change",

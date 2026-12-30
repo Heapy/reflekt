@@ -10,6 +10,8 @@ from compiler_cross_plan import read_campaign
 from compiler_incremental_score import classify, evidence, load_inventory
 from compiler_mutation.plan import digest
 from compiler_pilot_deltas import replay
+from compiler_profile_hybrid import plan_inputs
+from compiler_profile_inputs import PROFILE_NAMES
 
 
 def history(spec, asm):
@@ -41,7 +43,37 @@ def previous(head, histories):
     ]
 
 
-def review(head, histories, dispatch, ledger=None):
+def compare_routing(routes, checks, order, budget):
+    """Run the current planner on the frozen paired inputs before consulting any detectors."""
+    if type(budget) is not int or budget < 1 or len(order) != len(set(order)) or set(order) - PROFILE_NAMES:
+        raise ValueError("Expected the dispatcher's input order and hybrid limit")
+    candidate = [dict(row, planned=[]) for row in routes]
+    plan_inputs(candidate, order, budget)
+    planned, changes = {}, Counter()
+    for old, new in zip(routes, candidate, strict=True):
+        names = new["planned"]
+        if (len(names) != len(old["planned"]) or len(names) != min(budget, len(old["paired"]))
+                or len(names) != len(set(names))
+                or not set(names) <= set(old["paired"])):
+            raise ValueError("Current planner did not preserve the paired budget")
+        if set(old["planned"]) != set(names):
+            changes["different_inputs"] += 1
+        elif old["planned"] != names:
+            changes["reordered"] += 1
+        planned[old["id"]] = old["planned"], names
+
+    history = {"restored": [], "displaced": []}
+    for row in checks:
+        key, known = row["head"], set(row["previous"])
+        before, after = planned[key]
+        old, new = known.intersection(before), known.intersection(after)
+        if bool(old) != bool(new):
+            history["restored" if new else "displaced"].append(
+                dict(id=key, previous=sorted(known), frozen=before, proposed=after))
+    return dict(hybrid=budget, changed=changes, **history), planned
+
+
+def review(head, histories, dispatch, ledger=None, *, planner=None):
     profiles, routes = dispatch
     sources, checks = previous(head, histories)
     if [r["id"] for r in routes] != head[0]["selected"]:
@@ -49,6 +81,11 @@ def review(head, histories, dispatch, ledger=None):
     schedule = scheduled_witnesses(checks, routes)
     result = dict(purpose="historical-witness-review-no-score", head=digest(head[0]),
                   denominator=len(routes), sources=sources, tracked=len(checks), schedule=schedule)
+    if planner is not None:
+        order, limit = planner
+        if set(order) != profiles:
+            raise ValueError("Dispatcher profiles differ from the verified controls")
+        result["routing"], proposed = compare_routing(routes, checks, order, limit)
     if ledger is None:
         return result
 
@@ -57,6 +94,11 @@ def review(head, histories, dispatch, ledger=None):
     for route, row in zip(routes, ledger, strict=True):
         if any(row.get(k) != v for k, v in route.items()) or not row["observations"].keys() <= set(route["planned"]):
             raise ValueError("Merged trials differ from the verified schedule")
+    if planner is not None:
+        result["routing"]["head_displaced"] = [
+            dict(id=key, previous=sorted(names), frozen=proposed[key][0], proposed=proposed[key][1])
+            for key, names in sorted(credited.items()) if names and names.isdisjoint(proposed[key][1])
+        ]
     counts, outstanding = Counter(), []
     for check in checks:
         key = check["head"]
@@ -88,6 +130,8 @@ def main():
     parser.add_argument("--controls", nargs=4, required=True, metavar=("CHECKOUT", "BUNDLE", "BUNDLE_ID", "PLAN_ID"))
     parser.add_argument("--results", nargs=3, metavar=("ARCHIVE", "RESULTS_SHA256", "SUMMARY_SHA256"),
                         help="Additionally replay the merged results from this same full dispatch")
+    parser.add_argument("--compare-routing", action="store_true",
+                        help="Check the current planner at the same budget using only the verified frozen controls")
     parser.add_argument("--asm", type=Path)
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
@@ -99,13 +143,19 @@ def main():
         parser.error("Choose output outside the archives")
     asm = args.asm or default_asm()
     dispatch = load_dispatch(plan_id, checkout, folder, bundle)
+    planner = None
+    if args.compare_routing:
+        request = json.loads((Path(folder) / "manifest.json").read_bytes())
+        if digest(request) != bundle:
+            raise ValueError("Dispatch inputs changed after replay")
+        planner = request["profiles"], request["options"]["hybrid"]
     compiler = Path(folder) / "compiler"
     head = load_inventory((compiler / "plan.json", compiler / "compiler.jar", plan_id), asm)
     ledger = None
     if args.results:
         archive, results, summary = args.results
         ledger = replay(plan_id, checkout, archive, bundle, results, summary, campaign=True)
-    result = review(head, (history(spec, asm) for spec in args.history), dispatch, ledger)
+    result = review(head, (history(spec, asm) for spec in args.history), dispatch, ledger, planner=planner)
     result["controls"] = bundle
     if args.results:
         result["results"] = dict(ledger=results, summary=summary)
