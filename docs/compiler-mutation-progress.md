@@ -150,7 +150,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
-| ef396648 | Java parent selection, array variance and missed observations. Union of three disjoint comparisons, two retained. | 28 / 43 |
+| ef396648 | Java parent selection, array variance and missed observations. The same projection change occurred in two comparisons. Count it once. Fifteen retained. | 28 / 56 |
 | e808b536 | Excluded overloads after query specialization. Retained 24. Of 13 older observations, 12 reproduced and one lost its 2.4.21 hit. | 1 / 62 |
 | d5010b88 | Repeated constructor calls after moving the shared type walk. Thirteen retained, four further changes newly paired. | 1 / 25 |
 | 914d1d20 | Excluded binary overloads and member counts. Thirteen retained and eight further changes on newly paired sites. | 2 / 39 |
