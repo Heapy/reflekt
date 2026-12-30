@@ -5,6 +5,29 @@ import io.heapy.reflekt.invocation.*
 import kotlin.jvm.internal.*
 import kotlin.reflect.*
 
+// Reflection's vararg overload stores an Arrays.asList for multiple bounds. Java callers
+// can replace its elements. Install a frozen list on the same variable used by typeOf.
+internal object VariableBounds {
+    fun install(parameter: KTypeParameter, bounds: Array<out KType>) {
+        if (bounds.size == 1) return Reflection.setUpperBounds(parameter, bounds[0])
+        if (bounds.isEmpty()) return Reflection.setUpperBounds(parameter)
+        val snapshot = bounds.asList().immutableCopy()
+        if (parameter is TypeParameterReference) {
+            parameter.setUpperBounds(snapshot)
+        } else {
+            // Full's classifier participates in native type equality. Keep it even when
+            // JPMS hides the list setter or a shrinker renames it.
+            try {
+                parameter.javaClass.getMethod("setUpperBounds", List::class.java).invoke(parameter, snapshot)
+            } catch (_: IllegalAccessException) {
+                Reflection.setUpperBounds(parameter, *bounds)
+            } catch (_: NoSuchMethodException) {
+                Reflection.setUpperBounds(parameter, *bounds)
+            }
+        }
+    }
+}
+
 /** The generated provider owns this builder only while registering one metadata table. */
 public class MetadataBuilder internal constructor(private val jvmDispatch: Boolean) {
     internal constructor() : this(false)
@@ -168,7 +191,7 @@ public class MetadataBuilder internal constructor(private val jvmDispatch: Boole
     public fun bounds(index: Int, vararg bounds: KType) {
         check(!finished)
         checkNotCommitting()
-        Reflection.setUpperBounds(typeParameter(index), *bounds)
+        VariableBounds.install(typeParameter(index), bounds)
     }
 
     public fun definiteParameterType(index: Int): KType = DefinitelyNotNull(parameterType(index, false))

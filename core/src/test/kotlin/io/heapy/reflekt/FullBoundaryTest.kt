@@ -15,6 +15,44 @@ class FullBoundaryTest {
     @Test fun shareKeysForBoundMethodsAndBothAccessors() = withFull(Keys::class.java)
     @Test fun preserveNativeClassNamesAndTypeFactories() = withFull(Types::class.java)
     @Test fun exposeTheSameMarkedTypesAsTheNativeDeclaration() = withFull(Marked::class.java)
+    @Test fun declaredBoundsResistElementReplacementWithFull() = withFull(Bounds::class.java)
+    @Test fun declaredBoundsResistElementReplacementWithStdlib() = Bounds().run()
+
+    class Constrained<T> where T : CharSequence, T : java.io.Serializable {
+        fun <R> keep(value: R): R where R : CharSequence, R : java.io.Serializable = value
+    }
+
+    class Bounds : Runnable {
+        override fun run() {
+            val key: KFunction2<Constrained<String>, String, String> = Constrained<String>::keep
+            val first = typeOf<CharSequence>()
+            val second = typeOf<java.io.Serializable>()
+            val table = buildMetadata {
+                declare(Constrained::class, "T", KVariance.INVARIANT)
+                declare(key, "R", KVariance.INVARIANT)
+                bounds(0, first, second)
+                bounds(1, first, second)
+                val value = parameterType(1, false)
+                addPlain(key, FUNCTION_PUBLIC, value, typeOf<Constrained<*>>(), value) { it[1] }
+                plainParameter(null, PARAMETER_INSTANCE)
+                plainParameter("value", PARAMETER_VALUE)
+            }
+            val method = table.functions.getValue(key)
+            val owner = checkNotNull(table.typeParameters).single()
+            val parameter = method.typeParameters.single()
+            for (variable in listOf(owner, parameter)) {
+                val bounds = variable.upperBounds
+                try {
+                    (bounds as MutableList<KType>)[0] = typeOf<Int>()
+                    error("Changed ${variable.name} bounds. Full installed = $fullReferences")
+                } catch (_: UnsupportedOperationException) {
+                    check(variable.upperBounds == listOf(first, second))
+                }
+            }
+            check(method.typeParameters.single().upperBounds.first() == first)
+            check(table.typeParameters.single().upperBounds.first() == first)
+        }
+    }
 
     private fun withFull(probe: Class<out Runnable>) {
         assertFalse(fullReferences)

@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.metadata.*
 import io.heapy.reflekt.model.*
 import kotlin.jvm.internal.FunctionReferenceImpl
@@ -11,7 +12,7 @@ class BoundProjectionTest {
     private class Child : Parent<Int>()
 
     // Keep the method table independent of the compiler. T references U before U has bounds.
-    private fun parent(recursive: Boolean): ClassMetadata = buildMetadata {
+    private fun parent(recursive: Boolean, multiple: Boolean = false): ClassMetadata = buildMetadata {
         val key = FunctionReferenceImpl(2, Parent::class.java, "run",
             "run(Ljava/lang/Comparable;)Ljava/lang/Comparable;", 0)
         declare(Parent::class, "C", KVariance.INVARIANT)
@@ -20,7 +21,8 @@ class BoundProjectionTest {
         val component = parameterType(if (recursive) 1 else 2, true)
         val array = classType(Array<Any?>::class, false, false, KTypeProjection.covariant(component))
         bounds(1, classType(Comparable::class, false, false, KTypeProjection.invariant(array)))
-        if (!recursive) bounds(2, parameterType(0, false))
+        if (multiple) bounds(2, parameterType(0, false), typeOf<java.io.Serializable>())
+        else if (!recursive) bounds(2, parameterType(0, false))
         val first = parameterType(1, false)
         addPlain(key, FUNCTION_DECLARED or FUNCTION_OPEN, first, typeOf<Parent<*>>(), first) { it[1] }
         plainParameter(null, PARAMETER_INSTANCE)
@@ -28,14 +30,26 @@ class BoundProjectionTest {
         complete(COMPLETE_FUNCTIONS)
     }
 
-    private fun verify(recursive: Boolean, component: Class<*>) {
-        val parent = parent(recursive)
+    @Test fun projectedBoundsCannotBeReplacedThroughAnInheritedParameter() {
+        val parent = parent(recursive = false, multiple = true)
+        val method = inherited(parent)
+        val bounds = method.typeParameters.last().upperBounds
+        assertFailsWith<UnsupportedOperationException> { (bounds as MutableList<KType>)[0] = typeOf<String>() }
+        assertEquals(listOf(typeOf<Int>(), typeOf<java.io.Serializable>()), method.typeParameters.last().upperBounds)
+    }
+
+    private fun inherited(parent: ClassMetadata): GeneratedFunction {
         val child = MetadataBuilder().apply {
             supertypes(listOf(typeOf<Parent<Int>>()))
             complete(COMPLETE_DECLARED_FUNCTIONS)
         }
         val table = child.buildFor(Child::class, linkingClass(CLASS_LINK_MEMBERS), mapOf(Parent::class to parent)::get)
-        val fn = table.functions.values.single()
+        return table.functions.values.single()
+    }
+
+    private fun verify(recursive: Boolean, component: Class<*>) {
+        val parent = parent(recursive)
+        val fn = inherited(parent)
         val params = fn.typeParameters
         val first = params.first()
         assertSame(first, fn.returnType.classifier)

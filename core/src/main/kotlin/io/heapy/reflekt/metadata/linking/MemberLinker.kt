@@ -352,7 +352,7 @@ private fun GeneratedFunction.bindMethodParameters(
     for (i in method.indices) {
         val old = variables[i].upperBounds
         val bounds = Array(old.size) { old[it].projectMember(bindings, arguments, substituteVariance, true) ?: return null }
-        Reflection.setUpperBounds(method[i], *bounds)
+        VariableBounds.install(method[i], bounds)
     }
     return method.immutableCopy()
 }
