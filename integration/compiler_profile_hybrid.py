@@ -77,6 +77,9 @@ RULES = (
     (r"^AnnotationFactory\.annotationFactory$|^AnnotationGenerator\.construct$", "schema-update indexed-layout defaults"),
     (r"ClassAnalyzer\.hasClassAnnotationTable$|AnnotationAccess\.constructor$", "class-queries array-roles defaults spelling"),
     (r"AnnotationAccess\.canRead$", "nested-defaults feature-flags foreign-defaults columns array-roles"),
+    (r"^AnnotationAccess\.(mayInitializeEnum|needsAnnotationScan(\$.*)?)$"
+     r"|^MemberGenerator\.memberAnnotations$|^MetadataGenerator\.constructors$",
+     "mail-annotations member-contract enum-layers"),
     (r"AnnotationAccess\.(mayOmitEnum|containsEnumArray|needsInitialization)$", "enum-layers array-roles defaults"),
     (r"\.(isRuntimeAnnotation|annotationConstructor)|AnnotationAccess\.", "array-roles defaults spelling"),
     (r"CallableOperations\.callables$", "method-parameters method-owners origin-queries"),
