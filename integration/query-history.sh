@@ -129,6 +129,8 @@ enum class BoundTag { YES; init { events += "bound" } }
 enum class ArgumentTag { YES; init { events += "argument" } }
 enum class ConstructorTag { YES; init { events += "constructor" } }
 enum class CallerTag { YES; init { events += "caller" } }
+enum class IncludedTag { YES; init { events += "included" } }
+enum class ExcludedTag { YES; init { events += "excluded" } }
 annotation class First(val value: Early = Early.YES)
 annotation class Last(val value: Late = Late.YES)
 KOTLIN
@@ -150,8 +152,14 @@ package api
 @ArgumentHeader class Argument
 @ConstructorHeader class CtorInput
 @CallerHeader class CallInput
+@IncludedHeader class FirstInput
+@ExcludedHeader class LastInput
 KOTLIN
-        change 'val values: List<Payload> = emptyList(); fun call(value: CallInput?) = value'
+        change 'val values: List<Payload> = emptyList()
+    fun call(value: CallInput?) = value
+    fun select(value: FirstInput) = value
+    fun select(value: Int) = value'
+        echo 'package api; class Choice { fun pick(value: LastInput) = value; fun pick(value: Int) = value }' > "$src/Choice.kt"
         echo 'package api; class Echo { fun echo(value: Argument) = value }' > "$src/Echo.kt"
         # This owner has no index. The JVM enumerates Apple before Zebra.
         cat > "$src/Order.kt" <<'KOTLIN'
@@ -168,6 +176,7 @@ package query
 import api.Base
 import api.Catalog
 import api.Changing
+import api.Choice
 import api.Echo
 import api.Order
 import api.events
@@ -199,9 +208,13 @@ fun main() {
     check(::Catalog.parameters.single().annotations.isEmpty())
     check(Changing("method")::call.call(null) == null)
     println("state callers $events")
+    events.clear()
+    check(Changing::class.members.count { it.name == "select" } == 2)
+    check(Choice::class.members.count { it.name == "pick" } == 2)
+    println("state overloads $events")
 }
 KOTLIN
-        local_headers='package api; annotation class BoundHeader; annotation class ArgumentHeader; annotation class ConstructorHeader; annotation class CallerHeader'
+        local_headers='package api; annotation class BoundHeader; annotation class ArgumentHeader; annotation class ConstructorHeader; annotation class CallerHeader; annotation class IncludedHeader; annotation class ExcludedHeader'
         echo "$local_headers" > "$src/Types.kt"
         echo 'package api; annotation class Header' > "$src/Header.kt"
         compile cold :history:clean
@@ -211,6 +224,7 @@ KOTLIN
         grep -Fxq 'state bound []' "$folder/cold.txt"
         grep -Fxq 'state argument []' "$folder/cold.txt"
         grep -Fxq 'state callers []' "$folder/cold.txt"
+        grep -Fxq 'state overloads []' "$folder/cold.txt"
         echo 'package api; annotation class Header(val value: Active = Active.YES)' > "$src/Header.kt"
         cat > "$src/Types.kt" <<'KOTLIN'
 package api
@@ -218,6 +232,8 @@ annotation class BoundHeader(val value: BoundTag = BoundTag.YES)
 annotation class ArgumentHeader(val value: ArgumentTag = ArgumentTag.YES)
 annotation class ConstructorHeader(val value: ConstructorTag = ConstructorTag.YES)
 annotation class CallerHeader(val value: CallerTag = CallerTag.YES)
+annotation class IncludedHeader(val value: IncludedTag = IncludedTag.YES)
+annotation class ExcludedHeader(val value: ExcludedTag = ExcludedTag.YES)
 KOTLIN
         compile introduced
         compile fresh :history:clean
@@ -226,6 +242,7 @@ KOTLIN
         grep -Fxq 'state leading []' "$folder/fresh.txt"
         grep -Fxq 'state bound [bound]' "$folder/fresh.txt"
         grep -Fxq 'state callers [constructor, caller]' "$folder/fresh.txt"
+        grep -Fxq 'state overloads [included, excluded]' "$folder/fresh.txt"
         if [[ "$version" == 2.4.* ]]; then
             grep -Fxq 'state argument [argument]' "$folder/fresh.txt"
         else
