@@ -36,3 +36,23 @@ While shards run, use `--head-controls` with the extracted `compiler-control` ar
 - For a different confirmed observation (`changed`), `changed_parts` lists `control`, `mutant` or both. If the suite probe or public field changed, the list contains only `key`. Check fixture and dependency revisions even if the control stayed fixed. For example, extending [the factory input](pilot-results.md#format-51-providers-and-binary-factories) changed 17 mutant warning lists while keeping the clean control unchanged.
 
 The incremental `minimum` and `target` are counts for this subset only. This report is advisory. Only a verified full campaign can establish [minimum acceptance or target attainment](../compiler_mutation/README.md#acceptance).
+
+## Check all earlier detectors
+
+Start with `history_args=()` in Bash. After each [historical replay](experiments.md#historical-controls) with the full TSV, save the archive, compiler JAR and independently verified report. For a campaign without follow-ups substitute its replayed `gaps.json`. Use one report per distinct plan.
+
+```bash
+report=$work/deltas.json
+history_args+=(--history "$archive" "$compiler/compiler.jar" "$report" "$(sha256sum "$report" | cut -d' ' -f1)")
+```
+
+In the current checkout use the [dispatch pins](../../docs/compiler-mutation-progress.md#reproduce) for a fresh full hybrid run. Add the second command after the primary agent has merged and pinned the evidence.
+
+```bash
+review=(python3 integration/compiler_witness_review.py "${history_args[@]}"
+        --controls "$dispatch" "$bundle" "$control_id" "$head_id")
+"${review[@]}" --out "$dispatch/history-schedule.json"
+"${review[@]}" --results "$merged" "$results_sha" "$summary_sha" --out "$dispatch/history-results.json"
+```
+
+Each previous plan maps directly to unchanged head methods on both K2s. Each head position counts once across all prior witnesses, including targeted leads. The schedule shows which positions lack a planned detector. Only the full raw head replay supplies outcomes. `same_profile` and `different_profile` identify which input detected the position. Use the two-plan comparison above to compare actual public values. For positions without a witness, retry `untried` inputs in `not_retried` and `partial_repeat` first. `survived` requires every prior input to survive cleanly. `unconfirmed` retains failed or inconclusive outcomes. Neither report grades a campaign.

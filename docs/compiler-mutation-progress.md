@@ -8,6 +8,8 @@ The [four-input campaign at `c01ffd46`](https://github.com/Heapy/reflekt/actions
 
 All 11 omitted detectors [reproduced locally](../integration/compiler_oracles/pilot-results.md#bounded-selection-on-changed-methods) against the same compiler JAR, including the earlier control and mutant values. Check the merged campaign for alternate witnesses before reprioritizing them. No pilot credit.
 
+Including [all three histories and their follow-ups](../integration/compiler_oracles/incremental-score.md#check-all-earlier-detectors) gives 1,535 distinct unchanged positions. The schedule retains a prior input at 1,525. Alternatives cover two of the original 11 omissions and one additional factory case is absent. Local trials reproduced at least one detector for each of the ten.
+
 The 448 unpaired sites include all 244 version-guarded positions and 32 without direct callers. Seven also occur among 237 branches with throwing successors. If all 678 distinct positions stayed uncredited, at most **4,063** detections would remain, 33 above the target. This conditional estimate establishes neither equivalence nor a permanent limit.
 
 | Revision against preceding compiler | Bodies | Shared IDs | Unchanged positions | New | Modified |
@@ -37,6 +39,8 @@ All 11 tested constructor witnesses reproduced the same public control and mutan
 ## Verified baselines
 
 These historical campaigns used an 85% gate. All three failed it. The 41.0% run also contained a blocking harness error. Keep its verdict and the original requirements below.
+
+Replaying `33c60d07` against both earlier histories matched 1,613 positions. The campaign detected 1,378 with a prior input and 114 with another. All 115 missing repeats were detected in later pilots. Six repeats failed (four report errors and two compiler errors). None of the follow-ups change the campaign result.
 
 | Revision | Inputs × budget | Bodies | Paired | Original 85% | Result |
 | --- | --- | ---: | ---: | ---: | --- |

@@ -7,6 +7,7 @@ from compiler_control_review import load_dispatch, verify
 from compiler_incremental_score import VERSIONS, bounded_followups, measured_profiles, report
 from compiler_mutation.plan import digest
 from compiler_observability import map_sites, source_locations
+from compiler_witness_review import review
 
 
 def inventory(*methods):
@@ -45,6 +46,61 @@ def inspect(base, head, before=(), after=(), **options):
             yield {r["control"] for r in rows}, data
 
     return report(base, head, ledgers(base, before), ledgers(head, after), **options)
+
+
+class WitnessHistoryTest(unittest.TestCase):
+    def setUp(self):
+        self.head = inventory(("read", "a", "AB"), ("move", "bcde", "CD"), ("target", "f", "EF"))
+        first = inventory(("read", "r", "AB"), ("move", "stuv", "CD"), ("target", "w", "EZ"))
+        second = inventory(("read", "a", "AB"), ("move", "lmno", "CD"), ("target", "p", "XF"))
+        self.sources = [
+            (first, [dict(id=key, witnesses={"reader"}) for key in "rstuvw"], "first"),
+            (second, [dict(id=key, witnesses={"other"}) for key in "alop"], "second"),
+        ]
+        reach = {"reader": {v: [0, 1, 2, 4, 5] for v in VERSIONS}, "other": {v: [0, 1, 2, 3, 5] for v in VERSIONS}}
+        reach["reader"][VERSIONS[-1]].append(3)
+        self.routes = [dict(row, planned=["reader" if row["id"] == "e" else "other"])
+                       for row in map_sites(self.head[0], reach)]
+        self.dispatch = set(reach), self.routes
+
+    def test_schedule_unions_detectors_by_method_on_both_versions_without_credit(self):
+        result = review(self.head, self.sources, self.dispatch)
+        self.assertEqual(result, review(self.head, reversed(self.sources), self.dispatch))
+        self.assertEqual((result["denominator"], result["tracked"]), (6, 5))
+        self.assertEqual(result["schedule"]["counts"], {"scheduled": 3, "omitted": 1, "unavailable": 1})
+        self.assertEqual([row["head"] for row in result["schedule"]["missing"]], ["c", "d"])
+        self.assertNotIn("comparisons", result)
+        self.assertNotIn("score", result)
+        with self.assertRaisesRegex(ValueError, "one combined replay"):
+            review(self.head, self.sources * 2, self.dispatch)
+        with self.assertRaisesRegex(ValueError, "inventory"):
+            review(self.head, self.sources, (self.dispatch[0], self.routes[:-1]))
+
+    def test_full_replay_separates_alternatives_errors_and_untested_previous_inputs(self):
+        ledger = []
+        for route, status in zip(self.routes, ["value_change", "compiler_error", "value_change",
+                                               "survived", "survived", "survived"]):
+            profile, = route["planned"]
+            sample = trial(route["id"], status, status == "value_change", profile)
+            ledger.append(dict(route, observations=sample["observations"], credit=sample["credit"]))
+        result = review(self.head, self.sources, self.dispatch, ledger)
+        self.assertEqual(result["comparisons"], {"same_profile": 1, "different_profile": 1,
+                                                "partial_repeat": 2, "not_retried": 1})
+        self.assertEqual([r["head"] for r in result["outstanding"]], ["b", "d", "e"])
+        first = result["outstanding"][0]
+        self.assertEqual(first["trials"], {"other": ["compiler_error"]})
+        self.assertEqual(first["untried"], ["reader"])
+        self.assertEqual(len(first["base"]), 2)
+        with self.assertRaisesRegex(ValueError, "inventory"):
+            review(self.head, self.sources, self.dispatch, ledger[:-1])
+        first_only = review(self.head, self.sources[:1], self.dispatch, ledger)
+        self.assertEqual(first_only["comparisons"]["survived"], 1)
+        ledger[4]["observations"]["reader"]["status"] = "report_error"
+        error = review(self.head, self.sources[:1], self.dispatch, ledger)
+        self.assertEqual(error["comparisons"]["unconfirmed"], 1)
+        self.assertNotIn("survived", error["comparisons"])
+        with self.assertRaisesRegex(ValueError, "schedule"):
+            review(self.head, self.sources, self.dispatch, [dict(ledger[0], planned=[]), *ledger[1:]])
 
 
 class IncrementalScoreTest(unittest.TestCase):
