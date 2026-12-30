@@ -61,6 +61,7 @@ def _array_bounds(component, dimensions):
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "delivery-labels": ("ParcelLabels", None, "boundary.ParcelLabelsKt", "delivery|[]|[OPEN]|0|true|true|false|1|[OPEN]"),
     "portable-choice": ("CurrentCatalog", None, "boundary.CurrentCatalogKt",
                         "choice|[Desk:true:false:true, Parcel:false:true:true]|"
                         "[Parcel:false:true:true, Locker:false:false:true]|2"),

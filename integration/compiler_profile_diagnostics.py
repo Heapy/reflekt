@@ -188,6 +188,9 @@ def callable_views(*derived):
 
 
 SOURCE_CONTRACTS = {
+    "delivery-labels": source_contract([], [
+        ("KClass", "GET|annotations|0||kotlin.collections.List", (13, 43)),
+    ]),
     "shelf": source_contract([], [
         ("KProperty0", "GET|getter|0||kotlin.reflect.KProperty0.Getter", (28, 31), (30, 30), (34, 29)),
         ("KCallable", "GET|parameters|0||kotlin.collections.List", (29, 25), (31, 28), (35, 25)),

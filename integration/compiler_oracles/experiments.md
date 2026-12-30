@@ -157,12 +157,13 @@ done
 
 ## 3,823 bodies
 
-For the refreshed pilots, start with a clean `dd535102` checkout and reuse the `pilot` function above. Rebuild the compiler and inputs there. Run the history baseline before overlaying the fixture changes from this branch. Verify the plan ID before combining results.
+For the refreshed pilots, start with a clean `dd535102` checkout and reuse the `pilot` function above. Rebuild the compiler and inputs there. Run the history baseline before overlaying the fixture changes from this branch. For plans before `fccd5223`, keep the original single-threshold grader alongside the original census launcher. Verify the plan ID before combining results.
 
 ```bash
 pilot history-before java-history 532ef5ee3f7d1ab155fcd4f1
 git -C "$branch" archive HEAD integration/compiler_oracles 'integration/compiler_profile*.py' \
   integration/compiler_oracle_modes.py | tar -xf -
+git -C "$branch" archive 00f06be4 integration/compiler_profile_{grade,routes,shards}.py | tar -xf -
 pilot history-after java-history 532ef5ee3f7d1ab155fcd4f1
 python3 integration/compiler_campaign.py plan --jar "$jar" --out build/inventory --population full
 family() {
@@ -516,6 +517,7 @@ On `860f6e3c` keep its `integration/mutation.py` for the pinned plan. On each ho
 ```bash
 git -C "$branch" archive HEAD integration/compiler_oracles integration/binary-members \
   'integration/compiler_profile*.py' integration/compiler_audit.py integration/compiler_oracle_modes.py | tar -xf -
+git -C "$branch" archive 00f06be4 integration/compiler_profile_{grade,routes,shards}.py | tar -xf -
 ```
 
 On `860f6e3c` run
@@ -890,4 +892,8 @@ at_slots choice-views portable-views 155 366 672 962 1008 1961 2048 2166 2204 32
 at_slots choice-factory portable-factories 155 366 672 962 1008 1961 2048 2166 2204 3218 3487 3627 3872 3992 4096 4243 4363
 at_slots choice-dynamic portable-choice 155 366 672 962 1008 1961 2048 2166 2204 3218 3487 3586 3627 3872 3992 4096 4243 4363
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zb-choice portable-choice
+at_slots parcel-tags delivery-labels 154 530 546 593 613 667 985 1634 1794 2023 2066 2398 2623 2901 2958 4115 4248
+at_slots delivery-columns annotation-keys 154 530 546 593 613 667 985 1634 1794 2023 2066 2398 2623 2901 2958 4115 4248
+at_slots delivery-flags array-roles 154 530 546 593 613 1794 2023 2398 2623 2901 2958 4115 4248
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zb-parcel delivery-labels
 ```

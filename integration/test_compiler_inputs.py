@@ -1130,6 +1130,16 @@ class CompilerInputTest(unittest.TestCase):
             outcome = dict(status="value_change", witnesses={"application": [expected, changed]})
             self.assertEqual(witness(profile, outcome), "application")
 
+    def test_delivery_labels_require_the_named_value_beside_an_explicit_empty_default(self):
+        profile = "delivery-labels"
+        self.assertNotIn(profile, profiles.PARTIAL)
+        self.assertEqual(profiles.PROFILES[profile][-1].split("|")[1:],
+                         ["[]", "[OPEN]", "0", "true", "true", "false", "1", "[OPEN]"])
+        self.assertEqual(reports.observations(profile), {
+            "REPORT.calls": 1,
+            "REPORT.fallback": ["13:43 annotations (indexed operation may require JVM fallback)"],
+        })
+
     def test_annotation_keys_compare_ordinary_construction_and_generated_metadata(self):
         profile = "annotation-keys"
         self.assertNotIn(profile, profiles.PARTIAL)
