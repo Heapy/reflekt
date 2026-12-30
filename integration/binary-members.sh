@@ -55,7 +55,7 @@ mkdir -p "$folder/frozen" "$folder/context-lite" "$folder/lib/src/main/java/exte
 cp "$folder/binary-members/LiteContext.kt" "$folder/context-lite/"
 cp "$folder"/binary-members/{Across,ArrayBounds,Boundaries,BoundChild,Bridges,Context,Coverage,Excluded,FieldSlots,Internal,Order,PlatformCalls,RawArrays,RelayArrays,WriterViews}.kt "$folder/frozen/"
 cp "$folder"/compiler_oracles/{ArrayViews,KotlinRelays,PlatformTypes,ProjectionViews,RawViews}.kt "$folder/frozen/"
-cp "$folder/binary-members/KotlinArrays.kt" "$folder/lib/src/main/kotlin/"
+cp "$folder"/binary-members/{DelayedLabels,KotlinArrays}.kt "$folder/lib/src/main/kotlin/"
 cp "$folder"/binary-members/{ArrayParent,JavaBounds,PlatformNumbers,RawParent}.java "$folder/lib/src/main/java/external/"
 cp "$folder"/binary-members/{LocalBounded,LocalRaw,LocalShadow}.java "$folder/frozen/"
 # Leave unindexed platform edges at 0 and 1. Truncating a contributor to five or
@@ -131,6 +131,9 @@ run() {
     grep -q '^array.views|' "$folder/$tag-$module-bridges.txt"
     test "$(grep -c '^bridge ' "$folder/$tag-$module-bridges.txt")" -eq 2
     test "$(grep -c '^hidden-bridge ' "$folder/$tag-$module-bridges.txt")" -eq 5
+    local loads='1, 2, 3, 4, 5, 6'
+    if [[ $version == 2.4.* ]]; then loads='5, 5, 5, 5, 5, 6'; fi
+    grep -Fxq "delayed-bridge [$loads]" "$folder/$tag-$module-bridges.txt"
     test "$(grep -c '^default-method ' "$folder/$tag-$module-bridges.txt")" -eq 2
     test "$(grep -c '^evolving ' "$folder/$tag-$module-bridges.txt")" -eq 3
     java -cp "$dir/lib/*:$folder/$module/build/optional/*" frozen.FrozenKt callbacks > "$folder/$tag-$module-callbacks.txt"

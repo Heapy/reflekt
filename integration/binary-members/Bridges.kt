@@ -11,6 +11,7 @@ class HiddenRelay : HiddenFirst()
 class HiddenReverse : HiddenService(), HiddenPort<String>
 open class HiddenJoined : HiddenPort<String>, HiddenAlias, HiddenService()
 class HiddenJoinedRelay : HiddenJoined()
+class DelayedChild : DelayedPort<String>, LabelService()
 
 interface AbstractMapper : Mapper<String>
 interface DefaultMapper : Mapper<String> {
@@ -25,7 +26,37 @@ abstract class EvolvingChild : EvolvingBase(), EvolvingPort
 abstract class ReverseChild : EvolvingPort, EvolvingBase()
 abstract class EvolvingLeaf : EvolvingChild()
 
+private fun checkDelayedBridge() {
+    val owner = DelayedChild()
+    val members = DelayedChild::class.members
+    val method = members.single { it.name == "echo" }
+    val property = members.single { it.name == "text" } as KMutableProperty<*>
+    check(method.call(owner, "ok") == "ok" && annotationLoads.isEmpty())
+    check(method.annotations.size == 1)
+    if (annotationLoads.size > 1) {
+        val order = DelayedPort::class.java.declaredMethods.flatMap {
+            when (it.name) {
+                "echo" -> listOf("method", "input")
+                "getText" -> listOf("getter")
+                "setText" -> listOf("setter", "value")
+                else -> emptyList()
+            }
+        }
+        check(annotationLoads == order) { "$annotationLoads != $order" }
+    } else check(annotationLoads == listOf("method"))
+    fun observe(annotations: List<Annotation>): Int {
+        check(annotations.size == 1)
+        return annotationLoads.size
+    }
+    val counts = listOf(annotationLoads.size, observe(method.parameters.last().annotations),
+        observe(property.getter.annotations), observe(property.setter.parameters.last().annotations),
+        observe(property.setter.annotations), observe(property.annotations))
+    check(annotationLoads.sorted() == listOf("getter", "input", "method", "property", "setter", "value"))
+    println("delayed-bridge $counts")
+}
+
 fun main() {
+    checkDelayedBridge()
     println("array.views|" + arrayViews())
     for (instance in listOf(HiddenFirst(), HiddenRelay(), HiddenReverse(), HiddenJoined(), HiddenJoinedRelay())) {
         val members = instance::class.members
