@@ -114,9 +114,15 @@ internal fun IrFunction.differentErasure(visible: IrFunction, index: Int): IrTyp
     return actual.takeIf { it.classOrNull != null }
 }
 
-// A nullable reference-backed value can still occupy its underlying JVM slot.
-internal fun IrType.unboxesValue(): Boolean =
-    classOrNull?.owner?.isValue == true && InlineClassAbi.unboxType(this) != null
+internal fun IrType.unboxesValue(): Boolean {
+    val wrapper = classOrNull?.owner ?: return false
+    if (!wrapper.isValue) return false
+    if (InlineClassAbi.unboxType(this) != null) return true
+    // Full checks the immediate underlying type. A non-null nested value class
+    // still requires a wrapper check when the JVM keeps the outer value boxed.
+    val field = wrapper.valueClassRepresentation?.underlyingPropertyNamesToTypes?.singleOrNull()?.second
+    return field?.classOrNull?.owner?.isValue == true && !field.isMarkedNullable()
+}
 
 internal fun IrValueParameter.modifierBits(): Int {
     var bits = kind.indexRole.bits
