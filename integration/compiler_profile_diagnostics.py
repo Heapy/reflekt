@@ -188,6 +188,19 @@ def callable_views(*derived):
 
 
 SOURCE_CONTRACTS = {
+    "array-bounds": source_contract([
+        ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (14, 37), (24, 86)),
+        ("KCallable", "GET|name|0||kotlin.String", (17, 43)),
+        ("KTypeParameter", "GET|upperBounds|0||kotlin.collections.List", (19, 23)),
+        ("KParameter", "GET|type|0||kotlin.reflect.KType", (20, 46)),
+        ("KType", "GET|arguments|0||kotlin.collections.List", (22, 29), (23, 61)),
+        ("KTypeProjection", "GET|type|0||kotlin.reflect.KType", (22, 48), (23, 80)),
+    ], [
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (17, 23)),
+        ("KCallable", "GET|typeParameters|0||kotlin.collections.List", (18, 24)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (20, 28)),
+        ("KCallable", "GET|returnType|0||kotlin.reflect.KType", (21, 25)),
+    ]),
     "transit-labels": source_contract([
         ("KClass", "GET|annotations|0||kotlin.collections.List", (28, 34)),
     ], []),

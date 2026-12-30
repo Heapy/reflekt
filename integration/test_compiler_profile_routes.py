@@ -909,6 +909,19 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["actions", "suite", "receiver-types"]] * 2 + [["actions", "suite", "slots"]])
 
+    def test_inherited_array_bounds_require_both_versions_and_keep_the_java_array_route(self):
+        names = ["java-arrays", "generic", "suite", "array-bounds"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        hits["array-bounds"][VERSIONS[-1]].remove(1)
+        for site, method in zip(self.plan["sites"], ["arrayClassType", "arrayClassType", "classToken", "array"]):
+            for target in site["targets"].values():
+                target["path"] = "GenericTokens.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:4]],
+                         [["array-bounds", "suite", "generic"], ["generic", "suite", "java-arrays"],
+                          ["java-arrays", "suite", "generic"], ["array-bounds", "suite", "generic"]])
+
     def test_generic_declarations_pair_member_invocation_with_the_binary_inventory(self):
         names = ["generic", "suite", "generic-registry", "definite", "java-arrays", "receiver-types"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}

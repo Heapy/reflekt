@@ -48,8 +48,21 @@ _SUSPEND_ROWS = [
     for phase in ("now", "later") for kind, prefix in (("pos", "arg"), ("map", "default"))
 ]
 
+
+def _array_bounds(component, dimensions):
+    bound = "[" * dimensions + f"Ljava.lang.{component};"
+
+    def row(depth):
+        array = "[" * depth + bound
+        return f"{bound}:{array}:{array}:true"
+
+    return f"[{row(1)}, {row(2)}]"
+
+
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "array-bounds": ("Archive", None, "boundary.ArchiveKt",
+                     "archive|" + _array_bounds("String", 1) + "|" + _array_bounds("Integer", 2)),
     "transit-labels": ("TransitLabels", None, "boundary.TransitLabelsKt", "transit|[true, true, true, true, true]"),
     "portable-parents": ("PortablePublisher", None, "boundary.AdderReaderKt",
                          "adders|[Any, Number, Serializable, Striped64]|[Any, Number, Serializable, Striped64]"),
