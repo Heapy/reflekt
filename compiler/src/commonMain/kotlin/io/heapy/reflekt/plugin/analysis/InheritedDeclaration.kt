@@ -101,8 +101,16 @@ internal fun IrAnnotationContainer.annotationDeclaration(): IrAnnotationContaine
     val method = annotationMethod()?.takeIf { it.isFakeOverride } ?: return this
     val logical = method.inheritedDeclaration() ?: return this
     if (this is IrSimpleFunction && !logical.hasBinaryAnnotations()) return logical
-    val actual = method.physicalDeclaration(logical)
+    val actual = method.annotationTarget(logical)
     return if (this is IrValueParameter) actual.parameters.getOrNull(indexInParameters) ?: this else actual
+}
+
+// A class inherits Object's methods even when K2 only lists the redeclaring interface.
+// An interface still reads the annotations on its own inherited declaration.
+private fun IrSimpleFunction.annotationTarget(logical: IrSimpleFunction): IrSimpleFunction {
+    val target = physicalDeclaration(logical)
+    if (!target.isMethodOfAny() || !target.parentAsClass.isInterface || parentAsClass.isInterface) return target
+    return target.allOverridden().firstOrNull { it.parentAsClass.classId == StandardClassIds.Any } ?: target
 }
 
 private fun IrSimpleFunction.physicalDeclaration(logical: IrSimpleFunction): IrSimpleFunction {
