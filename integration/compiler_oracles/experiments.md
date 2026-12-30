@@ -1,10 +1,10 @@
 # Reproduce paired compiler pilots
 
-Use the [frozen evidence](../../docs/compiler-mutation-progress.md#reproduce) for `$frozen/gaps.json`. Set `branch` to the absolute path of this checkout. Run these Bash examples in clean checkouts of the revisions shown. Keep the independent bundle IDs and raw results for [comparison](alternatives.md#compare-targeted-pilots).
+Use the [frozen evidence](campaign-history.md#reproduce) for `$frozen/gaps.json`. Set `branch` to the absolute path of this checkout. Run these Bash examples in clean checkouts of the revisions shown. Keep the independent bundle IDs and raw results for [comparison](alternatives.md#compare-targeted-pilots).
 
 ## Historical controls
 
-Use Linux x64 Temurin 17.0.21.1+2 and the variables from [replay](../../docs/compiler-mutation-progress.md#reproduce). The lists for [1777b518](1777b518.tsv), [646b0741](646b0741.tsv) and [33c60d07](33c60d07.tsv) record the fixture revision, run, requested profile, K2 launches, elapsed seconds, raw credits, zero-based slots and an optional hybrid limit (default 1). Slots only select trials on the pinned inventory. Include `lite` to preserve the adapter classpath. Hybrid routing may select it on a shared hit. The final comparison verifies every raw archive, separates previously earned credit and counts each site once.
+Use Linux x64 Temurin 17.0.21.1+2 and the variables from [replay](campaign-history.md#reproduce). The lists for [1777b518](1777b518.tsv), [646b0741](646b0741.tsv) and [33c60d07](33c60d07.tsv) record the fixture revision, run, requested profile, K2 launches, elapsed seconds, raw credits, zero-based slots and an optional hybrid limit (default 1). Slots only select trials on the pinned inventory. Include `lite` to preserve the adapter classpath. Hybrid routing may select it on a shared hit. The final comparison verifies every raw archive, separates previously earned credit and counts each site once.
 
 ```bash
 set -eo pipefail
@@ -62,7 +62,7 @@ python3 -I -B "$branch/integration/compiler_pilot_deltas.py" --plan-id "${pins[5
 
 ### Check the four-input schedule
 
-For a full campaign alone, use the [archived checkout and pins](../../docs/compiler-mutation-progress.md#reproduce) from the repository root. This verifies every shard before applying the current input priorities. Use the same budget on both sides when comparing schedules. No new score is assigned.
+For a full campaign alone, use the [archived checkout and pins](campaign-history.md#reproduce) from the repository root. This verifies every shard before applying the current input priorities. Use the same budget on both sides when comparing schedules. No new score is assigned.
 
 ```bash
 python3 integration/compiler_route_review.py --hybrid 4 \

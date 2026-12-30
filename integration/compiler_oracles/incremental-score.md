@@ -46,7 +46,7 @@ report=$work/deltas.json
 history_args+=(--history "$archive" "$compiler/compiler.jar" "$report" "$(sha256sum "$report" | cut -d' ' -f1)")
 ```
 
-In the current checkout use the [dispatch pins](../../docs/compiler-mutation-progress.md#reproduce) for a fresh full hybrid run. Add the second command after the primary agent has merged and pinned the evidence.
+In the current checkout use the [dispatch pins](campaign-history.md#reproduce) for a fresh full hybrid run. Add the second command after the primary agent has merged and pinned the evidence.
 
 ```bash
 review=(python3 integration/compiler_witness_review.py --compare-routing "${history_args[@]}"
