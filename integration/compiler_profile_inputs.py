@@ -67,6 +67,9 @@ def stamp_methods():
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "route-order": ("ScreenLayout", "RouteOrder", "boundary.RouteOrderKt",
+                    "routing|7:true:true/4:true:true/5:true:true/2:true:true|"
+                    "17:true:true/11:true:true/10:true:true/7:true:true"),
     "menu-registry": ("Menus", "MenuReader", "boundary.MenuReaderKt", "menu|"
                       "[equals, hashCode, label, open, toString]/[equals, hashCode, open, toString]/[label]/[open]/[label]|"
                       "-/-/[id]/-/[id]|"
@@ -561,7 +564,7 @@ INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
     "Methods", "Properties", "Included", "Complete", "MethodRelay", "PropertyRelay", "MethodLeaf", "PropertyLeaf",
 ))
 PARTIAL = {*UNINDEXED, *DEPENDENCY_READERS, "factory-keys", "stored", "parent-rows", "local-rows", "foreign-defaults",
-           "jvm-factories", "derivations", "packet-edges", "job-index",
+           "jvm-factories", "derivations", "packet-edges", "job-index", "route-order",
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
            "revoked-defaults", "product", "dispatch-views", "mixer", "projected-keys",
            "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries", "detached-rows",

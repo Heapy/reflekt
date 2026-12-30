@@ -229,6 +229,8 @@ class ProfileRoutesTest(unittest.TestCase):
 
     def test_prefer_specific_binary_inputs_only_when_reached_on_both_versions(self):
         for source, method, preferred, other in [
+            ("ReflectionOrder.kt", "sortMembers", "route-order", "abstract"),
+            ("MemberOrder.kt", "getMembersByMetadataName", "route-order", "accessors"),
             ("IndexScope.kt", "hiddenMember", "menu-registry", "actions"),
             ("IndexGenerator.kt", "annotationNames", "print-registry", "annotation-keys"),
             ("MemberGenerator.kt", "optionalValue", "column-labels", "abstract"),

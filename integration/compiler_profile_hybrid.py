@@ -8,6 +8,7 @@ from compiler_profile_inputs import PROFILES, units
 # Order by what a program can observe, never by mutation ID or a previous score. More specific
 # rules come first. A preferred input is usable only if the instrumented controls on both K2s hit.
 RULES = (
+    (r"^ReflectionOrder\.sortMembers$|^MemberOrder\.getMembersByMetadataName$", "route-order"),
     (r"IndexScope\.(hiddenMember|inheritedBy|missingInternals|overridingDeclarations)$",
      "internal-paths menu-registry related-indexed inherited"),
     (r"CallableAnalyzer\.requiresParent$", "internal-paths unindexed-members related-indexed inherited"),

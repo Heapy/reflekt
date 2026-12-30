@@ -205,6 +205,7 @@ APPLICATION_EXTENSIONS = {
 }
 
 SOURCE_CONTRACTS = {
+    "route-order": source_contract([], []),
     "menu-registry": source_contract([], []),
     "abstract": source_contract([], [
         (FULL_CLASS, "FUNCTION|createInstance|1||*", (20, 38)),

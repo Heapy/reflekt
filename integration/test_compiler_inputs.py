@@ -1246,6 +1246,27 @@ class CompilerInputTest(unittest.TestCase):
             trial = dict(status="value_change", witnesses={"application": [expected, audit.sample(change, expected)]})
             self.assertEqual(witness(name, trial), "application")
 
+    def test_route_order_compares_exact_signatures_and_positions_in_a_frozen_reader(self):
+        name = "route-order"
+        self.assertIn(name, profiles.PARTIAL)
+        self.assertEqual(profiles.units(name), ["ScreenLayout"])
+        self.assertEqual(profiles.PROFILES[name][1], "RouteOrder")
+        for unit in ("ScreenLayout", "RouteOrder"):
+            self.assertIn(f"integration/compiler_oracles/{unit}.kt", profiles.source_hashes())
+        for command in self.commands(name):
+            self.assertEqual(command[-1], profiles.FIXTURES / "ScreenLayout.kt")
+            self.assertNotIn(profiles.FIXTURES / "RouteOrder.kt", command)
+        self.assertEqual(reports.observations(name), {"REPORT.calls": 0, "REPORT.fallback": []})
+        expected = profiles.PROFILES[name][-1]
+        prefix, base, screen = expected.split("|")
+        self.assertEqual(prefix, "routing")
+        for group, sizes in [(base, [7, 4, 5, 2]), (screen, [17, 11, 10, 7])]:
+            self.assertEqual(group.split("/"), [f"{size}:true:true" for size in sizes])
+        for replacement in ("-", "16:true:true", "17:true:false", "17:false:false"):
+            changed = expected.replace("17:true:true", replacement)
+            self.assertNotEqual(changed, expected)
+            self.assertEqual(audit.sample(changed, expected), changed)
+
     def test_route_registry_keeps_its_reader_out_of_the_mutated_module(self):
         name = "route-registry"
         self.assertEqual(profiles.units(name), ["RouteDefinitions"])
