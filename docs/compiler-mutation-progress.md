@@ -8,6 +8,8 @@ Against `06e338ce`, 4,149 IDs matched. Method comparison found 4,369 unchanged p
 
 The policy update preserved all 4,421 bodies from `e7a4395d`. Replaying `33c60d07` reproduced its original survivor analysis byte for byte. Across the visibility change, 4,246 IDs matched and [method comparison](../integration/compiler_oracles/incremental-score.md) identified 4,416 unchanged positions, seven new and one modified. Check previous witnesses even when lines move.
 
+All 11 tested constructor witnesses repeated across both the visibility and overload changes. The visibility comparison detected four of eight changed positions. One needed a replacement library to reach it on both K2s.
+
 ## Verified baselines
 
 These historical campaigns used an 85% gate. All three failed it. The 41.0% run also contained a blocking harness error. Keep its verdict and the original requirements below.
@@ -125,6 +127,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 | fccd5223 | Diagnostic choices within four inputs. Eight retained. All nine additional changes already known on 33c60d07. | 9 / 24 |
 | 1271226d | Direct and erased constructor parameters. One further change had no earlier pair. | 10 / 22 |
 | 8648b554 | Constructor annotation loading before invocation | 12 / 19 |
+| 67c60180 | Binary replacement in nested getter types. The union with earlier groups retained 22 and added 29 on 95 shared sites. | 2 / 30 |
 | 67c60180 | Named annotation value beside an empty enum array. Four earlier changes retained. | 1 / 17 |
 | 67c60180 | Dynamic annotation filters, selector evaluation and portable factory flags | 6 / 18 |
 | 67c60180 | First access to annotated types in bound getter signatures. Nine earlier changes retained. | 17 / 39 |

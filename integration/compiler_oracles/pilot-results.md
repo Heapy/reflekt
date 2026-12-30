@@ -422,3 +422,12 @@ The proposed schedule retained eight earlier detections and restored nine public
 - `packet-edges` distinguished two forms of dispatch after `dispatch` survived. `origin-queries` exposed both resolution decisions where `compound` failed compilation or execution.
 
 All nine were previously known on `33c60d07`. Replaying the four-input schedule over those earlier controls restored these nine profile choices with zero new omissions. Neither the schedule simulation nor this comparison adds to historical credit.
+
+### Bound getter types across dependency replacement
+
+`published-types` reads an overloaded property on a client compiled against plain types. The replacement adds a superinterface and annotates the former types. A second getter combines a local annotation and an inherited parent inside nested generics. Read the earlier getter again to catch duplicate work. Full, control, coverage and restored programs agreed. REPORT and STRICT checked all three positions in each optimization mode on both K2s.
+
+- At `67c60180`, the new input detected 15 changes in 28 trials with ten survivors and three disagreements (188 K2 launches in 550 s). A simpler client without the local annotated type missed one of those changes (184 in 565 s). Replay with `release-parents`, `service-discovery`, `class-queries` and `shelf` retained 17 and added **two on 30 shared sites**. Both had survived. One omitted `region`, the other both `kind` and `access`. The comparisons used 240 additional launches in 776 s, reusing three sets of controls plus the earlier `goods-items` pilot. The union with the prior groups on this inventory has 29 additions and 22 retained on 95 shared sites.
+- At `06e338ce`, `release-parents` changed none of five and `shelf` changed three of seven (36 launches in 95 s and 28 in 119 s). `published-types` retained those three, omitted both `kind` and `access` on a newly paired site, survived three and failed compilation once (64 in 190 s). [Incremental replay](incremental-score.md) confirmed four of all eight changed positions. The additional position has no earlier paired comparison.
+
+All 11 constructor witnesses from `tickets-repeat` remained on unchanged methods at `06e338ce` and again at `914d1d20` (52 launches in 199 s and 52 in 210 s). Both modes checked all five positions on each K2. These repeats add no new detections.
