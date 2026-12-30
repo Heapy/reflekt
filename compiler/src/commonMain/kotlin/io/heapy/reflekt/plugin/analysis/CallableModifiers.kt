@@ -61,7 +61,9 @@ private fun IrProperty.accessBits(function: IrFunction): Int {
 }
 
 private fun IrSimpleFunction.methodBits(declaration: IrSimpleFunction): Int {
-    var bits = when (declaration.modality) {
+    // Full 2.5 reports Any's open modality even when a subinterface retains its own receiver.
+    val any = if (lookupJvmMethodAnnotations && isFakeOverride) anyMethodDeclaration() else null
+    var bits = when (any?.modality ?: declaration.modality) {
         Modality.OPEN -> FUNCTION_OPEN
         Modality.ABSTRACT -> FUNCTION_ABSTRACT
         Modality.FINAL -> FUNCTION_FINAL
