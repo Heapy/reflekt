@@ -188,6 +188,9 @@ def callable_views(*derived):
 
 
 SOURCE_CONTRACTS = {
+    "offer-page": source_contract([], [
+        ("KCallable", "GET|annotations|0||kotlin.collections.List", (27, 22), (29, 32)),
+    ]),
     "invoice-defaults": source_contract([], [
         ("KCallable", "GET|annotations|0||kotlin.collections.List", (18, 22), (20, 31), (22, 31)),
     ]),

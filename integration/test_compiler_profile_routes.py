@@ -157,7 +157,7 @@ class ProfileRoutesTest(unittest.TestCase):
             "TypeAnalyzer.branches": "packet-edges compatibility links hierarchy",
             "TypeAnalyzer.hasFlexibleArrayElements": "java-arrays generic platform-types receiver-types",
             "TypeAnalyzer.containsFlexibleArray": "java-arrays generic platform-types receiver-types",
-            "AnnotationGenerator.instance": "live-policy schema-update hub-upgrade array-roles",
+            "AnnotationGenerator.instance": "live-policy hub-upgrade schema-update array-roles",
             "InheritedDeclaration.descriptor": "archived-annotations binary-arguments flag-board extension-annotations",
             "InheritedDeclaration.argumentDescriptor": "archived-annotations binary-arguments transfers extension-annotations",
             "AnnotationAccess.classLookup": "service-discovery stock class-queries shelf",
@@ -173,6 +173,8 @@ class ProfileRoutesTest(unittest.TestCase):
             "LiteralAnalyzer.analyze": "jvm-factories creation-full rejections feature-flags",
         }
         additional = [
+            ("AnnotationGenerator.argumentsOf", "live-policy parcel-order offer-page schema-update"),
+            ("AnnotationGenerator.instance", "live-policy hub-upgrade offer-page schema-update"),
             ("IndexGenerator.generatePart", "partitions scope print-registry settings"),
         ]
         for operation, choices in [*cases.items(), *additional]:
