@@ -8,16 +8,7 @@ version=${1:-2.5.0}
 folder=build/adapter-history-$version
 app=$folder/app/src/main/kotlin
 lib=$folder/library/src/main/kotlin
-mkdir -p "$app" "$lib"
-cp integration/gradle.properties "$folder/"
-sed '/^rootProject.name/,$d' integration/settings.gradle.kts > "$folder/settings.gradle.kts"
-echo 'include("app", "library")' >> "$folder/settings.gradle.kts"
-cat > "$folder/build.gradle.kts" <<'GRADLE'
-plugins {
-    kotlin("jvm") apply false
-    id("io.heapy.reflekt") apply false
-}
-GRADLE
+adapter_project "$folder"
 echo 'plugins { kotlin("jvm") }' > "$folder/library/build.gradle.kts"
 cat > "$folder/app/build.gradle.kts" <<'GRADLE'
 plugins {

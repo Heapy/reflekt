@@ -24,6 +24,7 @@ consumer=(-p "$folder" -Pcompiler="$version" -Pfallback=false)
 python3 integration/gradle_preflight.py . "${consumer[@]}"
 query_histories() {
     integration/adapter-history.sh "$version"
+    integration/lite-history.sh "$version"
     integration/query-history.sh "$version"
 }
 provider_histories() {

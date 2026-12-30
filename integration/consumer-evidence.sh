@@ -49,6 +49,20 @@ verify_runtime_compatibility() {
         'runtime mismatch[.] Incompatible method MetadataBuilder[.]plainParameter'
 }
 
+adapter_project() {
+    local folder=$1
+    mkdir -p "$folder/app/src/main/kotlin" "$folder/library/src/main/kotlin"
+    cp integration/gradle.properties "$folder/"
+    sed '/^rootProject.name/,$d' integration/settings.gradle.kts > "$folder/settings.gradle.kts"
+    echo 'include("app", "library")' >> "$folder/settings.gradle.kts"
+    cat > "$folder/build.gradle.kts" <<'GRADLE'
+plugins {
+    kotlin("jvm") apply false
+    id("io.heapy.reflekt") apply false
+}
+GRADLE
+}
+
 verify_recompiled() {
     local folder=$1
     shift
