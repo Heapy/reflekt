@@ -167,9 +167,14 @@ fun compareContracts(source: KClass<Contract>) {
     println("enum entries " + runCatching { entries.call() }.fold({ it.toString() }, { it::class.simpleName }))
     println("case enumMembers " + listOf(enum.members, enum.declaredMembers, enum.functions,
         enum.memberFunctions, enum.memberProperties).map { collection -> collection.map { it.name }.sorted() })
-    val cleanup = enum.members.single { it.name == "finalize" }
-    val restricted = runCatching { cleanup.isAccessible = true }
-    println("case enumProtected " + listOf(restricted.exceptionOrNull()?.let { it::class.simpleName }, cleanup.isAccessible))
+    val protectedNames = if (Runtime.version().feature() < 18) listOf("clone", "finalize") else listOf("clone")
+    val protected = enum.members.filter { it.name == "clone" || it.name == "finalize" }.sortedBy { it.name }
+    check(protected.map { it.name } == protectedNames)
+    for (fn in protected) {
+        val restricted = runCatching { fn.isAccessible = true }
+        println("case enumProtected ${fn.name} ${fn.visibility} " +
+            listOf(restricted.exceptionOrNull()?.let { it::class.simpleName }, fn.isAccessible))
+    }
     val first = source.memberProperties.single { it.name == "count" }
     val second = source.memberProperties.single { it.name == "count" }
     val hidden = source.declaredMemberFunctions.single { it.name == "hidden" }

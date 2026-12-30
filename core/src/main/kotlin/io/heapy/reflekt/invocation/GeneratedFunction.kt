@@ -70,7 +70,7 @@ internal class GeneratedFunction(
 
     val reflectedVisibility get() = when (bits and (FUNCTION_VISIBILITY_MASK or INVISIBLE_INHERITED_SETTER)) {
         FUNCTION_PUBLIC -> KVisibility.PUBLIC
-        FUNCTION_PROTECTED -> KVisibility.PROTECTED
+        FUNCTION_PROTECTED -> if (reference is ProtectedEnumMethod && reference.isFinalizer) null else KVisibility.PROTECTED
         FUNCTION_INTERNAL -> KVisibility.INTERNAL
         FUNCTION_PRIVATE -> KVisibility.PRIVATE
         else -> null

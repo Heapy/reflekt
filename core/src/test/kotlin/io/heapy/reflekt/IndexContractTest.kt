@@ -88,6 +88,29 @@ class IndexContractTest {
         }
     }
 
+    @Test fun enumMemberLookupUsesTheRunningJdkAndLeavesProtectedAccessIntact() {
+        val entry = TypeEntry(Item::class, emptyList(), emptyList(), null, CLASS_ENUM, null) { table ->
+            registerInherited(table, "clone", typeOf<(Item) -> Any>(), FUNCTION_PROTECTED)
+            table.plainParameter(null, PARAMETER_INSTANCE)
+            registerInherited(table, "finalize", typeOf<(Item) -> Unit>(), FUNCTION_PROTECTED)
+            table.plainParameter(null, PARAMETER_INSTANCE)
+        }
+        val functions = entry.details.functions.values
+        val clone = functions.single { it.name == "clone" }
+        assertEquals(kotlin.reflect.KVisibility.PROTECTED, clone.visibility)
+        assertTrue(clone.requiresAccess(false))
+        val finalize = functions.singleOrNull { it.name == "finalize" }
+        val method = Enum::class.java.declaredMethods.singleOrNull { it.name == "finalize" }
+        if (method == null || method.isAnnotationPresent(java.lang.Deprecated::class.java)) {
+            assertNull(finalize)
+            assertEquals(1, functions.size)
+        } else {
+            assertNotNull(finalize)
+            assertNull(finalize.visibility)
+            assertTrue(finalize.requiresAccess(false))
+        }
+    }
+
     @Test fun warmNamesAndCompleteDiscoveryDoNotRevisitTheDirectorySwitch() {
         var scans = 0
         var registrations = 0

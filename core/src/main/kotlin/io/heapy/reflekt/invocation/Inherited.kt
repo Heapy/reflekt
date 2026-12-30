@@ -6,6 +6,13 @@ import kotlin.jvm.internal.FunctionReferenceImpl
 /** These JVM methods are visible to reflection, but java.base normally forbids access. */
 internal class ProtectedEnumMethod(@JvmField val declaringClass: Class<*>, name: String) :
     FunctionReferenceImpl(1, declaringClass, name, if (name == "clone") "clone()Ljava/lang/Object;" else "finalize()V", 0) {
+    val isFinalizer get() = name == "finalize"
+
+    companion object {
+        // Full hides Enum.finalize once the JDK marks it for removal. K2 still emits the override.
+        val hideFinalizer = (System.getProperty("java.specification.version")?.toIntOrNull() ?: 0) >= 18
+    }
+
     fun checkAccess() {
         val base = Enum::class.java.module
         if (!base.isOpen("java.lang", javaClass.module)) {

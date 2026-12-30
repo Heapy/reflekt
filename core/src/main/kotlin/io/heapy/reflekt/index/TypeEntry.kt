@@ -3,6 +3,7 @@ package io.heapy.reflekt.index
 import io.heapy.reflekt.metadata.linking.bindParents
 import io.heapy.reflekt.types.graph.TypeLookup
 import io.heapy.reflekt.invocation.GeneratedFunction
+import io.heapy.reflekt.invocation.ProtectedEnumMethod
 import io.heapy.reflekt.metadata.*
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.selection.ConstructorResolver
@@ -114,6 +115,10 @@ internal fun MetadataBuilder.buildFor(
     type: KClass<*>, entry: TypeEntry, lookup: TypeLookup, types: TypeLookup,
 ): ClassMetadata {
     val modifiers = entry.flags
+    if (modifiers.has(CLASS_ENUM) && ProtectedEnumMethod.hideFinalizer) {
+        finishCallable()
+        functions.keys.removeAll { it is ProtectedEnumMethod && it.isFinalizer }
+    }
     val edges = parentEdges(modifiers) ?: return publishFor(type)
     val active = pending.get() ?: java.util.IdentityHashMap<TypeEntry, MetadataBuilder>().also(pending::set)
     val outer = active.put(entry, this)
