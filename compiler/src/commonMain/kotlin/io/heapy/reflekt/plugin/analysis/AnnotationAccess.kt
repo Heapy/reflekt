@@ -7,6 +7,11 @@ import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 
+internal const val ANNOTATION_FACTORY_KEY = "io.heapy.reflekt.annotation.factory.v1"
+
+internal fun IrPluginContext.hasAnnotationFactory(type: IrClass): Boolean =
+    metadataDeclarationRegistrar.getCustomMetadataExtension(type, ANNOTATION_FACTORY_KEY) != null
+
 /** A plain Kotlin JAR has no reader for a private class literal. Copying that default
  * would reference an inaccessible class even in the cold branch of an indexed read. */
 internal class AnnotationAccess(
@@ -18,14 +23,16 @@ internal class AnnotationAccess(
     private val memberGroups = mutableMapOf<IrClass, Boolean>()
     private val record: (IrClass) -> Unit = { if (it.fileOrNull !== file) plugin.recordLookup(it, file) }
 
-    // Enum values can be hidden behind a nested default or an empty array.
-    // Track the signature even if today's annotation has no such value.
-    fun initializesEnum(source: IrAnnotationContainer): Boolean = source.annotations.any { annotation ->
+    // A replacement library can add an enum default, even to a marker.
+    // An indexed factory supplies those new elements to already compiled callers.
+    private val replaceable: (IrClass) -> Boolean = { !scope.inCurrentModule(it) && plugin.hasAnnotationFactory(it) }
+
+    fun mayInitializeEnum(source: IrAnnotationContainer): Boolean = source.annotations.any { annotation ->
         val type = annotation.classSymbol.owner
         if (!type.isRuntimeAnnotation()) return@any false
         record(type)
-        type.primaryConstructor?.parameters?.any {
-            it.type.containsEnumArray(inArray = true, record = record)
+        replaceable(type) || type.primaryConstructor?.parameters?.any {
+            it.type.containsEnumArray(inArray = true, record = record, replaceable = replaceable)
         } == true
     }
 
@@ -34,12 +41,12 @@ internal class AnnotationAccess(
     fun needsAnnotationScan(owner: IrClass): Boolean = memberGroups.getOrPut(owner) {
         if (lookupJvmMethodAnnotations && owner.declarations.none { it is IrProperty && it.hasAnnotatedAccessor() })
             return@getOrPut false
-        fun IrFunction.loadsEnum() = initializesEnum(annotationDeclaration()) ||
-            parameters.any { initializesEnum(it.annotationDeclaration()) }
+        fun IrFunction.loadsEnum() = mayInitializeEnum(annotationDeclaration()) ||
+            parameters.any { mayInitializeEnum(it.annotationDeclaration()) }
         owner.declarations.any { declaration ->
             when (declaration) {
                 is IrFunction -> declaration.loadsEnum()
-                is IrProperty -> initializesEnum(declaration.annotationDeclaration()) ||
+                is IrProperty -> mayInitializeEnum(declaration.annotationDeclaration()) ||
                     declaration.getter?.loadsEnum() == true || declaration.setter?.loadsEnum() == true
                 else -> false
             }
@@ -99,6 +106,7 @@ private fun IrExpression.mayOmitEnum(): Boolean = when (this) {
 internal fun IrType.containsEnumArray(
     inArray: Boolean = false, visited: MutableSet<Pair<IrClass, Boolean>>? = null,
     record: (IrClass) -> Unit = {},
+    replaceable: (IrClass) -> Boolean = { false },
 ): Boolean {
     val array = isArray()
     val element = if (array) (this as IrSimpleType).arguments.single().typeOrNull else this
@@ -112,8 +120,8 @@ internal fun IrType.containsEnumArray(
             if (!seen.add(owner to nested)) return false
             // A nested signature can introduce an enum without changing the enclosing annotation.
             record(owner)
-            owner.annotationConstructor()?.parameters?.any {
-                it.type.containsEnumArray(nested, seen, record)
+            replaceable(owner) || owner.annotationConstructor()?.parameters?.any {
+                it.type.containsEnumArray(nested, seen, record, replaceable)
             } == true
         }
         else -> false
