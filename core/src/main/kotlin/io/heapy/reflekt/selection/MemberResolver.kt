@@ -1,5 +1,6 @@
 package io.heapy.reflekt.selection
 
+import io.heapy.reflekt.access.CheckedHandles
 import io.heapy.reflekt.access.expose
 import io.heapy.reflekt.access.isContextProperty
 import io.heapy.reflekt.access.requiresView
@@ -47,24 +48,24 @@ internal class Selection(metadata: ClassMetadata, operation: ClassOperation) {
     }
 }
 
-internal typealias NameTables = Pair<Map<String, GeneratedFunction?>, Map<String, KCallable<*>>?>
+internal typealias NameTables = Pair<Map<String, GeneratedFunction?>, Map<String, GeneratedFunction>?>
 
 internal class MemberResolver(@JvmField val metadata: ClassMetadata, private val fallback: Boolean) {
     // Only the owner policy is stable. A child loader can supply its own fallback for one query.
     @JvmField val checkContext = !fallback && metadata.completeness and UNINDEXED_PARENT != 0
     private val selections = ConcurrentHashMap<ClassOperation, Selection>(2)
     // TypeEntry publishes both tables with the same volatile write. Store declarations, never grants.
-    private var restricted: Map<String, KCallable<*>>? = null
+    private var restricted: Map<String, GeneratedFunction>? = null
 
     fun uniqueNames(): NameTables {
         if (!metadata.stableMembers) return emptyMap<String, GeneratedFunction?>() to null
         val names = uniqueNames(metadata.functions.values, { it.name }) { if (it.isConstructor) null else it }
-        var guarded: MutableMap<String, KCallable<*>>? = null
+        var guarded: MutableMap<String, GeneratedFunction>? = null
         for (entry in names.entries) {
             val fn = entry.value ?: continue
             if (metadata.requiresView(fn)) {
                 if (guarded == null) guarded = HashMap()
-                guarded[entry.key] = fn.reference
+                guarded[entry.key] = fn
                 entry.setValue(null)
             }
         }
@@ -77,8 +78,8 @@ internal class MemberResolver(@JvmField val metadata: ClassMetadata, private val
     }
 
     fun restricted(name: String): KCallable<*>? {
-        val reference = restricted?.get(name) ?: return null
-        return metadata.expose(reference)
+        val declaration = restricted?.get(name) ?: return null
+        return CheckedHandles.create(metadata, declaration)
     }
 
     fun select(operation: ClassOperation): List<KCallable<*>>? {

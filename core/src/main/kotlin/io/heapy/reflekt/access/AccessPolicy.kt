@@ -120,15 +120,22 @@ internal fun CallableReference.isAccessView(): Boolean = this is CheckedProperty
 internal fun ClassMetadata.expose(reference: KCallable<*>): KCallable<*> {
     val fn = functions[reference] ?: return reference
     if (!requiresView(fn)) return reference
-    val setter = setters[reference]
-    return when {
-        reference is KFunction<*> -> {
-            val reader = CheckedFunction(fn, AccessGrant(fn.reference as? ProtectedEnumMethod, modifiers = 0))
-            if (fullReferences && reference is FunctionReference) FunctionHandle(reader, reference) else reader
+    return CheckedHandles.create(this, fn)
+}
+
+internal object CheckedHandles {
+    fun create(metadata: ClassMetadata, fn: GeneratedFunction): KCallable<*> {
+        val reference = fn.reference
+        if (reference is KFunction<*>) {
+            val reader = CheckedFunction(fn, AccessGrant(reference as? ProtectedEnumMethod, modifiers = 0))
+            return if (fullReferences && reference is FunctionReference) FunctionHandle(reader, reference) else reader
         }
-        fn.isContextProperty() -> if (setter == null) CheckedProperty(fn, null) else CheckedContextVariable(fn, setter)
-        setter != null -> CheckedUnaryVariable(fn, setter)
-        else -> CheckedUnaryProperty(fn, null)
+        val setter = metadata.setters[reference]
+        return when {
+            fn.isContextProperty() -> if (setter == null) CheckedProperty(fn, null) else CheckedContextVariable(fn, setter)
+            setter != null -> CheckedUnaryVariable(fn, setter)
+            else -> CheckedUnaryProperty(fn, null)
+        }
     }
 }
 
