@@ -7,6 +7,7 @@ import unittest
 from unittest.mock import patch
 
 import compiler_audit as audit
+from compiler_oracle_modes import portable_strict
 from compiler_mutation.plan import VERSIONS
 import compiler_profile_evidence as evidence
 from compiler_profile_grade import witness
@@ -93,6 +94,31 @@ class PortableBinaries(unittest.TestCase):
                     self.assertEqual("plugin:io.heapy.reflekt:portable=true" in command, plugin is not None)
                     self.assertEqual("plugin:io.heapy.reflekt:mode=REPORT" in command, plugin is not None)
                     self.assertNotIn("plugin:io.heapy.reflekt:jvmIndex=true", command)
+
+    def test_strict_requires_the_same_reader_sites_and_independent_version_banner(self):
+        for v in VERSIONS:
+            for name, lines, errors in ((NAME, messages(v), 4), (FILTER, stock(v), 2)):
+                report = "\n".join(lines) + "\n"
+                strict = [lines[0]]
+                for line in lines[1:]:
+                    location, _, message = line.partition(": reflekt REPORT: ")
+                    if location.endswith("warning"):
+                        message = "catalogOf cannot resolve publish.CompileOnlyMarker on domain.CompanionEntry as an annotation"
+                    strict.append(f"{location.rsplit(' ', 1)[0]} error: reflekt STRICT: {message}")
+                transcript = "\n".join(strict) + "\n"
+                self.assertEqual(portable_strict(name, v, report, transcript, 1), errors)
+                for status in (0, 2, None):
+                    with self.assertRaises(ValueError):
+                        portable_strict(name, v, report, transcript, status)
+                for bad in (strict[:-1], strict[1:], strict + [strict[-1]], [*strict, "Reflekt mutation site 5"],
+                            [strict[0], *reversed(strict[1:])], [strict[0], *lines[1:]]):
+                    with self.assertRaises(ValueError):
+                        portable_strict(name, v, report, "\n".join(bad) + "\n", 1)
+                for token in ("17.0.", "CompanionEntry", "CompileOnlyMarker", "error:", "STRICT", "Reader.kt:"):
+                    with self.assertRaises(ValueError):
+                        portable_strict(name, v, report, transcript.replace(token, "?"), 1)
+                with self.assertRaises(ValueError):
+                    portable_strict(name, v, report.replace("REPORT", "STRICT"), transcript, 1)
 
     def test_dedicated_consumer_is_preferred_when_restoring_binary_metadata(self):
         rows = [dict(source=["PortableJvmTokens.kt:86"], slot=0, method="restore",

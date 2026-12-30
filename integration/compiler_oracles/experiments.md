@@ -796,4 +796,7 @@ at_slots stock-binary portable-binary 269 393 1673 1972 2559 3556 3561 3875 4064
 at_slots stock-query portable 269 393 1673 1972 2559 3556 3561 3875 4064 4210 4226
 at_slots stock-entry portable-factories 1972 3556 4064 4210 4226
 at_slots stock-filters portable-filter 269 393 1673 1972 2559 3556 3561 3875 4064 4210 4226
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xx-portable-filter portable-filter
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xx-portable-binary portable-binary
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xx-portable-tags portable-tags
 ```

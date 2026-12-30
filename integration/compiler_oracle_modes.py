@@ -10,8 +10,10 @@ from compiler_campaign import inputs
 from compiler_mutation.evidence import save
 from compiler_mutation.plan import TOOLS, VERSIONS, file_hash
 from compiler_mutation.runner import MARKER, artifact, execute, normalize
-from compiler_profile_diagnostics import CHECKED_PROFILES, SOURCE_CONTRACTS, check_report, emitted, observations, report_unit
-from compiler_profile_inputs import ADAPTER_PROFILES, PROFILES, REPLACEMENTS, module_paths, units
+from compiler_profile_diagnostics import (
+    CHECKED_PROFILES, SOURCE_CONTRACTS, check_report, emitted, observations, portable_lines, report_unit,
+)
+from compiler_profile_inputs import ADAPTER_PROFILES, PORTABLE_PROFILES, PORTABLE_READERS, PROFILES, REPLACEMENTS, module_paths, units
 from mode_diagnostics import compare_modes
 from optimization_matrix import PASSES
 
@@ -28,6 +30,24 @@ def catalog_report(command):
         raise ValueError("Expected a portable control without a policy override")
     i = command.index("-classpath")
     return [*command[:i], "-P", prefix + "mode=REPORT", *command[i:]]
+
+
+def portable_strict(profile, version, report, strict, status):
+    """STRICT rejects the missing source marker and every public name lookup at the same sites."""
+    if (profile not in PORTABLE_READERS or status != 1 or MARKER.search(report) or MARKER.search(strict)
+            or observations(profile, report, version=version) != observations(profile)):
+        raise ValueError("Invalid portable reader control")
+    expected = []
+    for line in portable_lines(report, version):
+        site, warning, _ = line.partition(": warning: reflekt REPORT: ")
+        if warning:
+            expected.append(f"{site}: error: reflekt STRICT: catalogOf cannot resolve "
+                            "publish.CompileOnlyMarker on domain.CompanionEntry as an annotation")
+        else:
+            expected.append(line.replace(": info: reflekt REPORT: ", ": error: reflekt STRICT: ", 1))
+    if portable_lines(strict, version) != expected:
+        raise ValueError("Inconsistent portable STRICT rejection")
+    return len(expected)
 
 
 def quiet_output(log):
@@ -155,8 +175,11 @@ def check(cp, root, profile, jar):
     expected.update(observations(profile))
     if profile in CLEAN_HISTORIES:
         return history_modes(cp, root, profile, jar, base, expected)
-    catalog = profile in CLEAN_CATALOGS
-    count = 0 if catalog else len(expected["REPORT.fallback"])
+    portable = profile in PORTABLE_PROFILES
+    if profile in PORTABLE_READERS:
+        count = 2 + len(expected["REPORT.portable"])
+    else:
+        count = 0 if portable else len(expected["REPORT.fallback"])
     caller = report_unit(profile)
     if count and caller != sources[-1] and profile not in REPLACEMENTS:
         raise ValueError("A rejected STRICT caller cannot supply a subsequent compilation")
@@ -172,20 +195,23 @@ def check(cp, root, profile, jar):
             if log.stem != sources[len(checked)]:
                 raise ValueError(f"Unexpected compilation order in {path}")
             disabled = mode == "disabled"
-            if catalog:
+            if profile in CLEAN_CATALOGS:
                 command = catalog_report(command)
             status = execute(options(command, disabled, "REPORT"), log, timeout)
             if status:
                 return status
             strict = strict_command(command, path, disabled, reader=bool(checked), profile=profile)
             report = log.read_text()
-            if catalog:
-                if not quiet_output(report):
+            if portable:
+                if (profile in CLEAN_CATALOGS or log.stem != caller) and not quiet_output(report):
                     raise ValueError(f"Unexpected portable diagnostic in {log}")
             elif log.stem != caller and any(check_report(normalize(report))):
                 raise ValueError(f"Calls outside the caller contract in {log}")
             logfile = "strict.log" if log.stem == caller else f"{log.stem}.strict.log"
             strict_status = execute(strict, path / logfile, timeout)
+            if profile in PORTABLE_READERS and log.stem == caller:
+                checked.append(portable_strict(profile, root.name, report, (path / logfile).read_text(), strict_status))
+                return status
             # A rejected caller emits no usable classes. Check its independent replacement in isolation.
             module = module_paths(profile, Path())[1] if any(checked) else Path()
             checked.append(check_strict(path, report, strict_status, warnings[len(checked)],
@@ -198,7 +224,7 @@ def check(cp, root, profile, jar):
             raise ValueError(f"Invalid unmodified control in {path}")
         return sum(checked)
 
-    modes = ("portable",) if catalog else ("enabled", "disabled")
+    modes = ("portable",) if portable else ("enabled", "disabled")
     return {mode: run(mode) for mode in modes}
 
 
@@ -211,7 +237,7 @@ def main():
     parser.add_argument("--jar", required=True, type=Path)
     parser.add_argument("--inputs", type=Path, default=TOOLS / "build/inputs.json")
     parser.add_argument("--out", required=True, type=Path)
-    parser.add_argument("profile", choices=sorted([*mode_profiles(), *CLEAN_CATALOGS]))
+    parser.add_argument("profile", choices=sorted([*mode_profiles(), *PORTABLE_PROFILES]))
     args = parser.parse_args()
     paths, _ = inputs(args.inputs)
     out, jar = args.out.resolve(), args.jar.resolve()

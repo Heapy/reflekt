@@ -189,7 +189,7 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-mode
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-tags portable-tags
 ```
 
-For `catalog`, `portable`, `portable-tags`, `portable-views` and `portable-factories`, both policies must compile silently and emit identical classes. These use only the portable extension, so the JVM pass matrix does not apply. Keep `portable-binary` and `portable-filter` separate for their required warnings and lookup diagnostics.
+Portable profiles skip the JVM pass matrix. Both policies must compile complete catalogs silently and emit identical classes. For `portable-binary` and `portable-filter`, the producers must match. STRICT must reject the reader with exactly the unresolved marker errors and name lookups at the REPORT sites. These rejections never earn credit.
 
 ## Reachability map
 
