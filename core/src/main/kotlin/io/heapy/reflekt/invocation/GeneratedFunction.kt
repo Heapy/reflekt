@@ -83,10 +83,15 @@ internal class GeneratedFunction(
     override val declaration get() = this
     @JvmField val slots = parameters
     internal val localKeys get() = if (variables !is DescriptorVariables) slots
-        else keys ?: variables.keys(slots).also { keys = it }
+        else keys ?: publishKeys(variables.keys(slots))
     @Volatile private var keys: List<KParameter>? = null
     override val parameters get() = if (!fullReferences) localKeys
-        else keys ?: ParameterKeys.of(reference, slots, bits).also { keys = it }
+        else keys ?: publishKeys(ParameterKeys.of(reference, slots, bits))
+
+    // Building keys can invoke application code. Only publish the finished list under
+    // the lock so racing readers can all use their keys in identity-based maps.
+    @Synchronized private fun publishKeys(candidate: List<KParameter>) = keys ?: candidate.also { keys = it }
+
     val isConstructor get() = has(FUNCTION_CONSTRUCTOR)
 
     fun prepareMethodAnnotations() {
