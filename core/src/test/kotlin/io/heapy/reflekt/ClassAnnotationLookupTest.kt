@@ -84,7 +84,7 @@ class ClassAnnotationLookupTest {
 
     @Test fun literalAndDynamicReadsFollowTheSameDispatchPolicy() {
         fun verify(bits: Int, expected: List<String>, operation: ClassOperation) {
-            val policy = bits or CLASS_ANNOTATION_MASK
+            val policy = bits or CLASS_ANNOTATION_LOOKUP or CLASS_INTERFACE_ANNOTATIONS or CLASS_NESTED_ANNOTATIONS
             val literal = HeaderClasses()
             prepareClassQuery(literal.child, operation, policy)
             assertEquals(expected, literal.reads)
@@ -107,11 +107,56 @@ class ClassAnnotationLookupTest {
     @Test fun descriptorsDoNotInspectNestedClassesForCallableReferences() {
         for (bound in listOf(false, true)) {
             val classes = HeaderClasses()
-            val entry = classes.entry(CLASS_ANNOTATION_MASK or CLASS_JVM_MEMBER_DISPATCH)
-            entry.prepareCallable(constructor = true, boundProperty = false)
+            val policy = CLASS_ANNOTATION_LOOKUP or CLASS_INTERFACE_ANNOTATIONS or CLASS_NESTED_ANNOTATIONS
+            val entry = classes.entry(policy or CLASS_JVM_MEMBER_DISPATCH)
+            entry.prepareCallable(::Any, boundProperty = false)
             assertEquals(declaration, classes.reads)
-            entry.prepareCallable(constructor = false, boundProperty = bound)
+            entry.prepareCallable(String::length, boundProperty = bound)
             assertEquals(if (bound) descriptors else jvm, classes.reads)
+        }
+    }
+
+    private fun HeaderClasses.signatures(extra: Int = 0): TypeEntry {
+        fun local(type: KClass<*>) = loadClass(type.java.name).kotlin
+        return TypeEntry(child, emptyList(), emptyList(), null, CLASS_SIGNATURE_ANNOTATIONS or extra, null) { table ->
+            val types = mutableListOf(local(HeaderCases.Left::class), local(HeaderCases.Right::class))
+            table.signatureHeaders("length", true, types)
+            types.clear()
+            table.signatureHeaders("length", false, listOf(local(HeaderCases.Root::class)))
+            table.signatureHeaders("isEmpty", false, listOf(local(HeaderCases.Remote::class)))
+        }
+    }
+
+    @Test fun descriptorEnumerationReadsSignatureGroupsBeforeNestedTypes() {
+        for (operation in listOf(ClassOperation.MEMBERS, ClassOperation.DECLARED_FUNCTIONS,
+            ClassOperation.MEMBER_PROPERTIES, ClassOperation.STATIC_FUNCTIONS)) {
+            val classes = HeaderClasses()
+            val entry = classes.signatures(CLASS_NESTED_ANNOTATIONS)
+            entry.prepareQuery(ClassOperation.CONSTRUCTORS)
+            entry.prepareQuery(ClassOperation.TYPE_PARAMETERS)
+            assertTrue(classes.reads.isEmpty())
+            entry.prepareQuery(operation)
+            assertEquals(listOf("left", "right", "root", "remote", "nested"), classes.reads)
+            val jvm = HeaderClasses()
+            jvm.signatures(CLASS_JVM_MEMBER_DISPATCH).prepareQuery(operation)
+            assertTrue(jvm.reads.isEmpty())
+        }
+    }
+
+    @Test fun descriptorReferencesSelectOnlyTheirNameAndKind() {
+        for (policy in listOf(0, CLASS_JVM_MEMBER_DISPATCH)) {
+            val properties = HeaderClasses()
+            val entry = properties.signatures(policy)
+            entry.prepareCallable(::Any, boundProperty = false)
+            assertTrue(properties.reads.isEmpty())
+            entry.prepareCallable(String::length, boundProperty = false)
+            val property = listOf("left", "right")
+            assertEquals(if (policy == 0) property else emptyList(), properties.reads)
+            entry.prepareCallable(String::length, boundProperty = true)
+            assertEquals(property, properties.reads)
+            val functions = HeaderClasses()
+            functions.signatures(policy).prepareCallable(String::isEmpty, boundProperty = false)
+            assertEquals(if (policy == 0) listOf("remote") else emptyList(), functions.reads)
         }
     }
 
@@ -177,7 +222,7 @@ class ClassAnnotationLookupTest {
         val entry = classes.entry(0)
         assertTrue(entry.readClassFlag(CLASS_FINAL))
         entry.prepareSubclass(Any::class)
-        entry.prepareCallable(constructor = false, boundProperty = true)
+        entry.prepareCallable(String::length, boundProperty = true)
         prepareClassQuery(classes.child, ClassOperation.MEMBERS, 0)
         assertTrue(classes.reads.isEmpty())
     }

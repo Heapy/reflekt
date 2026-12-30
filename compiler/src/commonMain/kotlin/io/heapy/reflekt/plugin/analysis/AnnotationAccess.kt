@@ -23,6 +23,7 @@ internal class AnnotationAccess(
     private val defaults = mutableMapOf<IrValueParameter, Boolean>()
     private val memberGroups = mutableMapOf<IrClass, Boolean>()
     private val classReads = mutableMapOf<IrClass, Int>()
+    private val signatures = mutableMapOf<IrClass, List<SignatureHeaders>>()
     private val record: (IrClass) -> Unit = { if (it.fileOrNull !== file) plugin.recordLookup(it, file) }
 
     // A replacement library can add an enum default, even to a marker.
@@ -41,14 +42,21 @@ internal class AnnotationAccess(
     // A superclass participates in Class.getAnnotation even without @Inherited.
     // Interfaces are inspected separately when Full walks the type hierarchy.
     fun classLookup(owner: IrClass): Int {
-        val parents = hierarchy(owner)
-        if (!scope.inCurrentModule(owner)) return parents
+        var bits = hierarchy(owner)
+        if (!scope.inCurrentModule(owner)) return bits
+        if (signatureHeaders(owner).isNotEmpty()) bits = bits or CLASS_SIGNATURE_ANNOTATIONS
         // A nested header reads its superclass chain, even for an unannotated companion.
         for (child in owner.declarations) {
             if (child !is IrClass || child.isLocal || child.kind == ClassKind.ENUM_ENTRY) continue
-            if (hierarchy(child) and CLASS_ANNOTATION_LOOKUP != 0) return parents or CLASS_NESTED_ANNOTATIONS
+            if (hierarchy(child) and CLASS_ANNOTATION_LOOKUP != 0) return bits or CLASS_NESTED_ANNOTATIONS
         }
-        return parents
+        return bits
+    }
+
+    // Both versions deserialize bound properties. Only descriptor-based member
+    // enumeration also resolves every declared function and its type arguments.
+    fun signatureHeaders(owner: IrClass): List<SignatureHeaders> = signatures.getOrPut(owner) {
+        owner.signatureHeaders { it != owner && hierarchy(it) and CLASS_ANNOTATION_LOOKUP != 0 }
     }
 
     private fun hierarchy(owner: IrClass): Int = classReads.getOrPut(owner) { inspectHierarchy(owner) }

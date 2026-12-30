@@ -172,6 +172,7 @@ internal class MetadataGenerator(
     private fun IrBlockBodyBuilder.emitClassFacts(
         initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass, generic: GenericTokens?,
     ) {
+        emitSignatureHeaders(sink, owner)
         if (compact && owner.hasPlainClassFacts(plugin)) {
             +irCall(symbols.metadataMethod(sink, "plainClass")).apply {
                 arguments[0] = irGet(sink)
@@ -204,6 +205,18 @@ internal class MetadataGenerator(
 
     private fun IrClass.needsAnnotationReader() =
         hasClassAnnotationTable() && index.annotationAccess(file).mayInitializeEnum(this)
+
+    private fun IrBlockBodyBuilder.emitSignatureHeaders(sink: IrValueParameter, owner: IrClass) {
+        for (group in index.annotationAccess(owner.file).signatureHeaders(owner)) {
+            val types = literalList(plugin, symbols, builtins.kClassClass.starProjectedType, group.types.map { ownerToken(it) })
+            +irCall(symbols.metadataMethod(sink, "signatureHeaders")).apply {
+                arguments[0] = irGet(sink)
+                arguments[1] = irString(group.name)
+                arguments[2] = irBoolean(group.property)
+                arguments[3] = types
+            }
+        }
+    }
 
     // The provider is emitted in the declaring file. Keep private tokens here,
     // never in a consuming file where they can be inaccessible or absent from IR.

@@ -91,6 +91,7 @@ internal class IndexMethods(
                 result = annotations)
             "annotations" -> method(name, annotations)
             "nestedClassHeaders" -> method(name, builtins.listClass.typeWith(token), token.makeNullable())
+            "signatureHeaders" -> method(name, text, bool, builtins.listClass.typeWith(token))
             "superclasses", "allSuperclasses", "nestedClasses", "sealedSubclasses" ->
                 method(name, builtins.listClass.typeWith(token))
             "supertypes" -> method(name, builtins.listClass.typeWith(type))

@@ -104,13 +104,13 @@ private fun Lookup.resolveDeclaration(
     if (accessor && ref is KProperty<*> && entry.deferAccessor(bound)) {
         val target = entry.details.resolveReference(ref, setter, receiver) ?: return null
         val pending = lazy(LazyThreadSafetyMode.PUBLICATION) {
-            entry.prepareCallable(constructor = false, boundProperty = bound)
+            entry.prepareCallable(ref, boundProperty = bound)
             target
         }
         return if (setter) writeMember(ref as KMutableProperty<*>, pending) else readMember(ref, pending)
     }
     val constructor = ref.name == "<init>"
-    entry.prepareCallable(constructor, bound && ref is KProperty<*>)
+    entry.prepareCallable(ref, bound && ref is KProperty<*>)
     val details = if (constructor) entry.constructorDetails else entry.details
     return details.resolveReference(ref, setter, receiver)
 }

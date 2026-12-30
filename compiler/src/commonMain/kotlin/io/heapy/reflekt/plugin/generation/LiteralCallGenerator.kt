@@ -2,6 +2,7 @@ package io.heapy.reflekt.plugin.generation
 
 import io.heapy.reflekt.model.CLASS_ANNOTATION_MASK
 import io.heapy.reflekt.model.CLASS_NESTED_ANNOTATIONS
+import io.heapy.reflekt.model.CLASS_SIGNATURE_ANNOTATIONS
 import io.heapy.reflekt.model.ClassOperation
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
 import io.heapy.reflekt.plugin.symbols.enumValue
@@ -33,7 +34,7 @@ internal class LiteralCallGenerator(
 ) {
     private val members = MemberGenerator(context, symbols, index)
     private val accessors = AnnotationAccessors(context, symbols, index, members, annotationAccessors.values)
-    private val headers = NestedAnnotationReaders(context, symbols, annotationAccessors.nested)
+    private val headers = NestedAnnotationReaders(context, symbols, index, annotationAccessors.nested)
 
     fun generate(
         call: IrCall, decision: ResolvedCall, target: LiteralTarget, plan: Specialization,
@@ -87,7 +88,8 @@ internal class LiteralCallGenerator(
         result: IrExpression, file: IrFile, target: LiteralTarget, plan: Specialization, decision: ResolvedCall,
     ): Replacement {
         val nested = headers.call(this, target)
-        val lookup = target.annotationLookup and if (nested == null) -1 else CLASS_NESTED_ANNOTATIONS.inv()
+        val lookup = target.annotationLookup and if (nested == null) -1 else
+            (CLASS_NESTED_ANNOTATIONS or CLASS_SIGNATURE_ANNOTATIONS).inv()
         val prepare = lookup and CLASS_ANNOTATION_MASK != 0
         val guarded = if (!prepare && nested == null) result else irBlock(resultType = result.type) {
             if (prepare) +irCall(symbols.links(file).prepareClassQuery).apply {

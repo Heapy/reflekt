@@ -2,7 +2,7 @@ package io.heapy.reflekt.index
 
 import io.heapy.reflekt.invocation.fullReferences
 import io.heapy.reflekt.model.*
-import kotlin.reflect.KClass
+import kotlin.reflect.*
 
 // Full reads kotlin.Metadata before resolving a class. The JVM parses the entire
 // annotation table at that point, including defaults and the superclass chain.
@@ -17,27 +17,41 @@ public fun prepareClassQuery(type: KClass<*>, operation: ClassOperation, policy:
 }
 
 internal fun TypeEntry.prepareQuery(operation: ClassOperation) {
-    if (flags.has(CLASS_ANNOTATION_MASK)) prepare(type, operation, flags)
+    if (flags.has(CLASS_ANNOTATION_MASK)) prepare(type, operation, flags, this)
 }
 
 internal fun TypeEntry.prepareDeclaration() {
     if (flags.has(CLASS_ANNOTATION_LOOKUP)) type.readHeader()
 }
 
-internal fun TypeEntry.prepareCallable(constructor: Boolean, boundProperty: Boolean) {
+internal fun TypeEntry.prepareCallable(reference: KCallable<*>, boundProperty: Boolean) {
     prepareDeclaration()
-    if (!constructor && flags.has(CLASS_INTERFACE_ANNOTATIONS)) {
-        if (boundProperty || !flags.has(CLASS_JVM_MEMBER_DISPATCH)) type.readDescriptors() else type.walkParents()
+    if (reference.name == "<init>") return
+    val descriptor = boundProperty || !flags.has(CLASS_JVM_MEMBER_DISPATCH)
+    if (flags.has(CLASS_INTERFACE_ANNOTATIONS)) {
+        if (descriptor) type.readDescriptors() else type.walkParents()
     }
+    if (descriptor && flags.has(CLASS_SIGNATURE_ANNOTATIONS)) readSignatures(reference)
 }
 
-private fun prepare(type: KClass<*>, operation: ClassOperation, flags: ClassModifiers) {
+private fun prepare(type: KClass<*>, operation: ClassOperation, flags: ClassModifiers, entry: TypeEntry? = null) {
     if (flags.has(CLASS_ANNOTATION_LOOKUP)) type.readHeader()
     if (!operation.readsRelatedClasses) return
     val jvm = flags.has(CLASS_JVM_MEMBER_DISPATCH)
     if (flags.has(CLASS_INTERFACE_ANNOTATIONS)) type.readInterfaces(operation, jvm)
+    if (!jvm && (operation.functions || operation.properties) && flags.has(CLASS_SIGNATURE_ANNOTATIONS))
+        (entry ?: indexedEntry(type))?.readSignatures(null)
     if (flags.has(CLASS_NESTED_ANNOTATIONS) && operation.readsNestedClasses(jvm))
         type.readNested(operation.companionQuery)
+}
+
+// Descriptors resolve overloads together. Enumeration loads all property groups,
+// then all function groups, before nested declarations. Bounds remain lazy.
+private fun TypeEntry.readSignatures(reference: KCallable<*>?) {
+    for (group in details.signatureHeaders ?: return) {
+        if (reference != null && (group.property != (reference is KProperty<*>) || group.name != reference.name)) continue
+        for (type in group.types) type.readHeader()
+    }
 }
 
 private fun KClass<*>.readInterfaces(operation: ClassOperation, jvm: Boolean) {

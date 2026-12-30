@@ -24,7 +24,9 @@ internal class LiteralTarget(
         get() {
             val operation = query ?: return 0
             if (lite) return 0
-            val bits = annotationAccess.classLookup(type)
+            var bits = annotationAccess.classLookup(type)
+            if (lookupJvmMethodAnnotations || !operation.functions && !operation.properties)
+                bits = bits and CLASS_SIGNATURE_ANNOTATIONS.inv()
             if (bits == 0) return 0
             if (!operation.readsRelatedClasses) return bits and CLASS_ANNOTATION_LOOKUP
             return if (lookupJvmMethodAnnotations) bits or CLASS_JVM_MEMBER_DISPATCH else bits

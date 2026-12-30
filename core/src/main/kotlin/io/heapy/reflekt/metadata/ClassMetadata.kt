@@ -69,6 +69,8 @@ internal fun String.qualifiedNames(): List<String> {
 internal const val MEMBER_GROUPS = COMPLETE_FUNCTIONS or COMPLETE_PROPERTIES
 internal const val NESTED_HEADERS_ONLY = 1 shl 11
 
+internal class SignatureHeaders(val name: String, val property: Boolean, val types: List<KClass<*>>)
+
 /** No references to the mutable registration state escape publication. */
 public class ClassMetadata internal constructor(
     annotations: List<Annotation>?,
@@ -87,6 +89,7 @@ public class ClassMetadata internal constructor(
     @JvmSynthetic @JvmField internal val annotationTypes: Map<KCallable<*>, Map<KClass<out Annotation>, List<String>>>?,
     @JvmSynthetic @JvmField internal val functions: Map<KCallable<*>, GeneratedFunction>,
     @JvmSynthetic @JvmField internal val setters: Map<KCallable<*>, GeneratedFunction>,
+    @JvmSynthetic @JvmField internal val signatureHeaders: List<SignatureHeaders>? = null,
 ) {
     private val classAnnotations = annotations
     public val annotations: List<Annotation>? get() = DeferredAnnotations.materialize(classAnnotations)

@@ -16,7 +16,8 @@ import org.jetbrains.kotlin.ir.util.*
 /** An excluded owner has no provider. Keep the ordered reads with the declarations
  * so an edit of only the caller never needs private class literals. */
 internal class NestedAnnotationReaders(
-    private val context: IrPluginContext, private val symbols: CompilerSymbols, owners: List<IrClass>,
+    private val context: IrPluginContext, private val symbols: CompilerSymbols,
+    private val index: IndexScope, owners: List<IrClass>,
 ) {
     private val readers = owners.associateWithTo(mutableMapOf(), ::build)
 
@@ -36,12 +37,19 @@ internal class NestedAnnotationReaders(
         val file = owner.fileOrNull ?: return method
         val prepare = symbols.links(file).prepareClassQuery
         method.body = DeclarationIrBuilder(context, method.symbol).irBlockBody {
+            fun read(type: IrClass) = irCall(prepare).apply {
+                arguments[0] = ownerToken(type)
+                arguments[1] = enumValue(symbol.owner.parameters[1].type, ClassOperation.ANNOTATIONS)
+                arguments[2] = irInt(CLASS_ANNOTATION_LOOKUP)
+            }
+            if (!lookupJvmMethodAnnotations) {
+                val signatures = index.annotationAccess(file).signatureHeaders(owner)
+                if (signatures.isNotEmpty()) +irIfThen(context.irBuiltIns.unitType, irEquals(irGet(stop), irBoolean(false)), irBlock {
+                    for (group in signatures) for (type in group.types) +read(type)
+                })
+            }
             for (child in owner.nestedTypes()) {
-                +irCall(prepare).apply {
-                    arguments[0] = ownerToken(child)
-                    arguments[1] = enumValue(symbol.owner.parameters[1].type, ClassOperation.ANNOTATIONS)
-                    arguments[2] = irInt(CLASS_ANNOTATION_LOOKUP)
-                }
+                +read(child)
                 if (child.isCompanion) +irIfThen(context.irBuiltIns.unitType, irGet(stop), irReturnUnit())
             }
         }

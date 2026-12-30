@@ -1,6 +1,7 @@
 package io.heapy.reflekt.plugin.analysis
 
 import io.heapy.reflekt.model.CLASS_NESTED_ANNOTATIONS
+import io.heapy.reflekt.model.CLASS_SIGNATURE_ANNOTATIONS
 import org.jetbrains.kotlin.descriptors.ClassKind
 import org.jetbrains.kotlin.descriptors.DescriptorVisibilities
 import org.jetbrains.kotlin.ir.declarations.*
@@ -43,8 +44,7 @@ internal class FileAnalyzer(private val scope: IndexScope, private val facts: In
             if (type.kind == ClassKind.ENUM_ENTRY) continue
             val visible = accessible && scope.visible(type)
             val indexed = visible && scope.included(type)
-            val nested = !indexed && type.declarations.any { it is IrClass } &&
-                scope.annotationAccess(type.file).classLookup(type) and CLASS_NESTED_ANNOTATIONS != 0
+            val nested = !indexed && needsHeaderReader(type)
             if (nested) annotationAccessors.nested += type
             if (type.visibility == DescriptorVisibilities.PRIVATE) continue
             val accessor = type.hasPrivateDefault() || !indexed && type.needsAnnotationAccessor(scope.annotationAccess(type.file))
@@ -53,6 +53,12 @@ internal class FileAnalyzer(private val scope: IndexScope, private val facts: In
             if (accessor) annotationAccessors.values += type
             collect(type, classes, visible)
         }
+    }
+
+    private fun needsHeaderReader(type: IrClass): Boolean {
+        val flags = scope.annotationAccess(type.file).classLookup(type)
+        return flags and CLASS_NESTED_ANNOTATIONS != 0 ||
+            !lookupJvmMethodAnnotations && flags and CLASS_SIGNATURE_ANNOTATIONS != 0
     }
 
     private fun indexFunction(fn: IrSimpleFunction): Boolean =

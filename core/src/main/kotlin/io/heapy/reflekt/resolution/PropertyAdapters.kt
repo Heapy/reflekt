@@ -10,13 +10,14 @@ import io.heapy.reflekt.index.prepareDeclaration
 import io.heapy.reflekt.model.CLASS_ANNOTATION_LOOKUP
 import io.heapy.reflekt.model.CLASS_INTERFACE_ANNOTATIONS
 import io.heapy.reflekt.model.CLASS_JVM_MEMBER_DISPATCH
+import io.heapy.reflekt.model.CLASS_SIGNATURE_ANNOTATIONS
 import kotlin.jvm.internal.CallableReference
 import kotlin.reflect.*
 
 // Descriptor accessors expose their name and property without resolving the
 // declaration. Binding a receiver already reads its class, but no interfaces.
 internal fun TypeEntry.deferAccessor(bound: Boolean): Boolean {
-    if (!flags.has(CLASS_ANNOTATION_LOOKUP or CLASS_INTERFACE_ANNOTATIONS)) return false
+    if (!flags.has(CLASS_ANNOTATION_LOOKUP or CLASS_INTERFACE_ANNOTATIONS or CLASS_SIGNATURE_ANNOTATIONS)) return false
     if (!bound) return !flags.has(CLASS_JVM_MEMBER_DISPATCH)
     prepareDeclaration()
     return true

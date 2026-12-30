@@ -54,3 +54,4 @@
 46	compatible	84c101cf0e5c0fd69fa64b374fd4e15442b483ce9f9a6e640b53ae6c039d0355	PARAMETER_INLINE_DEFAULT skips early static caller lookup for value-class defaults. Older indexes retain their prior callBy timing.
 47	breaking	27c7d52ed71225e0933bddfb22cb2e5d34bb505a9bccfa235307a97fb5aabfb2	Class queries call prepareClassQuery. Providers register deferredClassAnnotations and nestedClassHeaders. Older runtimes cannot link these calls.
 47	compatible	65c23e6f2f14b2f5a705b6b03fa35c15c42bcaa1332edd73523db40b7b70fcff	Core adds a prepareSubclass overload for unindexed owners. Generated code still uses the same class query and provider signatures.
+48	breaking	4c59b18e966872f7118238b76a1a2b50ab64fee9f78988cb3b7886a212d125bb	Providers call MetadataBuilder.signatureHeaders to retain descriptor groups before sorting members. Rebuild all indexed modules.

@@ -44,6 +44,7 @@ public class MetadataBuilder internal constructor() {
     private var starProjectedType: KType? = null
     @JvmSynthetic @JvmField internal var typeParameters: List<KTypeParameter>? = null
     private var nestedClasses: List<KClass<*>>? = null
+    private var signatureHeaders: MutableList<SignatureHeaders>? = null
     private var sealedSubclasses: List<KClass<*>>? = null
     private var companionObject: KClass<*>? = null
     private var primaryConstructor: KFunction<*>? = null
@@ -113,6 +114,13 @@ public class MetadataBuilder internal constructor() {
     public fun starProjectedType(value: KType) { starProjectedType = value.freezeProjection() }
     public fun typeParameters(value: List<KTypeParameter>) { typeParameters = value.immutableCopy() }
     public fun nestedClasses(value: List<KClass<*>>) { nestedClasses = value }
+
+    /** A descriptor lookup resolves all overloads of a name in declaration order. */
+    public fun signatureHeaders(name: String, property: Boolean, types: List<KClass<*>>) {
+        check(!finished)
+        val groups = signatureHeaders ?: mutableListOf<SignatureHeaders>().also { signatureHeaders = it }
+        groups.add(SignatureHeaders(name, property, types.immutableCopy()))
+    }
 
     // Preserve the compiler's declaration order without claiming an accessible
     // nested class list. Only companionObject() can publish a companion.
@@ -313,6 +321,7 @@ public class MetadataBuilder internal constructor() {
                 function
             },
             setters = setters.snapshot(),
+            signatureHeaders = signatureHeaders?.immutableCopy(),
         )
     }
 
