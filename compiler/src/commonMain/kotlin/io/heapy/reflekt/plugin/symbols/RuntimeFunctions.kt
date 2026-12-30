@@ -108,6 +108,10 @@ internal class RuntimeFunctions(
     val annotationDefaults by lazy {
         helper("annotationDefaults", builtins.functionN(1).typeWith(builtins.stringType, builtins.anyNType).makeNullable(), token)
     }
+    val orderedAnnotationDefaults by lazy {
+        val reader = builtins.functionN(1).typeWith(builtins.stringType, builtins.anyNType)
+        helper("orderedAnnotationDefaults", reader, token, reader)
+    }
 
     private val operation by lazy { requiredClass("io.heapy.reflekt.model.ClassOperation").defaultType }
     private val callable by lazy { builtins.kCallableClass.starProjectedType }

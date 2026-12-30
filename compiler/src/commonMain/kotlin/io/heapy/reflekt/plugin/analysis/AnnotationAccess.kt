@@ -8,7 +8,7 @@ import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
 
-internal const val ANNOTATION_FACTORY_KEY = "io.heapy.reflekt.annotation.factory.v1"
+internal const val ANNOTATION_FACTORY_KEY = "io.heapy.reflekt.annotation.factory.v2"
 
 internal fun IrPluginContext.hasAnnotationFactory(type: IrClass): Boolean =
     metadataDeclarationRegistrar.getCustomMetadataExtension(type, ANNOTATION_FACTORY_KEY) != null
@@ -153,6 +153,7 @@ internal class AnnotationAccess(
             when (declaration) {
                 is IrFunction -> declaration.loadsEnum()
                 is IrProperty -> mayInitializeEnum(declaration.annotationDeclaration()) ||
+                    declaration.backingField?.let(::mayInitializeEnum) == true ||
                     declaration.getter?.loadsEnum() == true || declaration.setter?.loadsEnum() == true
                 else -> false
             }

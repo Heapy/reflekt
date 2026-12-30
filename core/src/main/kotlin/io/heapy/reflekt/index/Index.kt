@@ -109,6 +109,17 @@ public fun annotationDefaults(type: KClass<*>): ((String) -> Any?)? {
     return entry.details.annotationDefaults ?: if (type.java.isAnnotation) ({ null }) else null
 }
 
+// AnnotationType visits the JVM methods before parsing explicit values. Only
+// the order comes from reflection. The generated reader owns every value.
+public fun orderedAnnotationDefaults(type: KClass<*>, read: (String) -> Any?): (String) -> Any? {
+    val values = mutableMapOf<String, Any>()
+    for (method in type.java.declaredMethods) {
+        val name = method.name
+        values[name] = read(name) ?: continue
+    }
+    return values::get
+}
+
 /** Only platform mirrors can select a provider by the declaring JVM class. */
 @JvmSynthetic
 public fun availableFallback(type: KClassifier): PlatformFallback? {

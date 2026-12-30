@@ -36,6 +36,7 @@ public final class io/heapy/reflekt/index/IndexKt {
 	public static final fun indexedEntry (Lkotlin/reflect/KClass;)Lio/heapy/reflekt/index/TypeEntry;
 	public static final fun indexedLookup (Ljava/lang/Class;)Lio/heapy/reflekt/index/Lookup;
 	public static final fun installReflektIndex ([Lio/heapy/reflekt/index/ReflektIndex;)V
+	public static final fun orderedAnnotationDefaults (Lkotlin/reflect/KClass;Lkotlin/jvm/functions/Function1;)Lkotlin/jvm/functions/Function1;
 	public static final fun registerInherited (Lio/heapy/reflekt/metadata/MetadataBuilder;Ljava/lang/String;Lkotlin/reflect/KType;I)V
 	public static final fun unavailableDeclaration (Ljava/lang/NoClassDefFoundError;Ljava/lang/String;)V
 	public static final fun unindexedMembers (Lkotlin/reflect/KClass;Lio/heapy/reflekt/model/ClassOperation;)Ljava/util/Collection;
@@ -175,6 +176,7 @@ public final class io/heapy/reflekt/metadata/MetadataBuilder {
 	public final fun delegate (Lkotlin/jvm/functions/Function1;)V
 	public final fun erasedParameter (Ljava/lang/String;ILjava/util/List;Lkotlin/reflect/KClass;Lkotlin/reflect/KClass;)V
 	public final fun extensionType (Lkotlin/reflect/KType;Lkotlin/ExtensionFunctionType;)Lkotlin/reflect/KType;
+	public final fun fieldAnnotations (Lkotlin/jvm/functions/Function0;)V
 	public final fun getterAnnotations (Ljava/util/List;)V
 	public final fun inheritedFrom ([I)V
 	public final fun nestedClassHeaders (Ljava/util/List;Lkotlin/reflect/KClass;)V

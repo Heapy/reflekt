@@ -133,8 +133,29 @@ internal class MetadataGenerator(
                 markComplete(sink, COMPLETE_PRIMARY or COMPLETE_CONSTRUCTORS)
             }
             if (owner.kind == ClassKind.ENUM_CLASS) emitEnumStatics(initializer, sink, owner)
+            emitFieldAnnotations(initializer, sink, owner, allowInline)
             emitMembers(initializer, sink, owner, generic, allowInline)
         }
+
+    // Field order follows the source declarations, before sorting the callable table.
+    private fun IrBlockBodyBuilder.emitFieldAnnotations(
+        initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass, allowInline: Boolean,
+    ) {
+        val access = index.annotationAccess(owner.file)
+        if (!access.needsAnnotationScan(owner)) return
+        val fields = owner.declarations.mapNotNull { (it as? IrProperty)?.backingField?.takeIf(access::mayInitializeEnum) }
+        if (fields.isEmpty()) return
+        val list = builtins.listClass.typeWith(builtins.annotationType)
+        emitRows(initializer, sink, null, allowInline, "fields", fields) { enclosing, input, _, field ->
+            val read = typedSupplier(plugin, enclosing, list) { fn -> members.annotations(this, fn, field) }
+                ?: return@emitRows false
+            +irCall(symbols.metadataMethod(input, "fieldAnnotations")).apply {
+                arguments[0] = irGet(input)
+                arguments[1] = read
+            }
+            true
+        }
+    }
 
     // Evaluate only the requested default. An enum initializer may itself query a provider.
     private fun IrBlockBodyBuilder.emitDefaults(initializer: IrSimpleFunction, sink: IrValueParameter, owner: IrClass) {
@@ -145,6 +166,7 @@ internal class MetadataGenerator(
             method.body = DeclarationIrBuilder(plugin, method.symbol).irBlockBody {
                 defaultReader(method, method.parameters.single(), defaults)
             }
+            factory.prepareDefaults(plugin, symbols, owner, defaults)
         }
         if (defaults.isEmpty()) return
         val read = lambda(plugin, initializer, builtins.stringType, builtins.anyNType) { parent, name ->

@@ -98,8 +98,10 @@ internal class MemberGenerator(
         val access = index.annotationAccess(parent.file)
         val grouped = (!lookupJvmMethodAnnotations || (target as? IrSimpleFunction)?.correspondingPropertySymbol != null) &&
             target.parentClassOrNull?.let(access::needsAnnotationScan) == true
-        if (!source.annotations.any { it.classSymbol.owner.isRuntimeAnnotation() } ||
-            !grouped && !access.mayInitializeEnum(source)) return annotations(this, parent, source)
+        // A BINARY marker requests a descriptor scan even when no annotation
+        // survives the runtime filter. SOURCE markers leave the scan cold.
+        val deferred = if (grouped) source.hasBinaryAnnotations() else access.mayInitializeEnum(source)
+        if (!deferred) return annotations(this, parent, source)
         val list = plugin.irBuiltIns.listClass.typeWith(plugin.irBuiltIns.annotationType)
         val load = typedSupplier(plugin, parent, list) { fn -> annotations(this, fn, source) } ?: return null
         irCall(symbols.metadataMethod(sink, "deferredAnnotations")).apply {

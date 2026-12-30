@@ -9,10 +9,10 @@ import kotlin.reflect.KParameter
 import kotlin.reflect.KProperty
 
 // Descriptor-based Full reads the annotations on all methods of one JVM class,
-// then its constructors. A direct constructor read remains independent.
+// then its constructors and fields. A direct constructor read remains independent.
 internal class MemberAnnotations {
     private val methods = mutableListOf<DeferredAnnotations>()
-    private val constructors = mutableListOf<DeferredAnnotations>()
+    private val trailing = mutableListOf<DeferredAnnotations>()
     private val signatures = IdentityHashMap<DeferredAnnotations, String>()
     private var owner: Class<*>? = null
     @Volatile private var closed = false
@@ -54,7 +54,7 @@ internal class MemberAnnotations {
         val groups = mutableMapOf<String?, MutableList<DeferredAnnotations>>()
         for (row in methods) groups.getOrPut(signatures[row]) { mutableListOf() }.add(row)
         if (type == null || groups.size == 1) {
-            schedule(methods, constructors)
+            schedule(methods, trailing)
             return result
         }
         fun ordered(carrier: Class<*>): MutableList<DeferredAnnotations> {
@@ -79,21 +79,27 @@ internal class MemberAnnotations {
             if (carrier != null) schedule(ordered(carrier), emptyList())
         }
         for (other in groups.values) main.addAll(other)
-        schedule(main, constructors)
+        schedule(main, trailing)
         return result
     }
 
+    // The generator appends fields after constructors. They cause initialization
+    // during descriptor scans but never contribute to a property's annotations.
+    fun field(read: () -> List<Annotation>) {
+        trailing.add(DeferredAnnotations(null, load = read))
+    }
+
     fun add(grouped: Boolean, constructor: Boolean, read: () -> List<Annotation>): List<Annotation> = when {
-        constructor -> DeferredAnnotations(null, load = read).also(constructors::add)
+        constructor -> DeferredAnnotations(null, load = read).also(trailing::add)
         grouped -> DeferredAnnotations(::load, load = read).also(methods::add)
         else -> DeferredAnnotations(null, ::load, read).also(methods::add)
     }
 
-    private class Scan(methods: List<DeferredAnnotations>, constructors: List<DeferredAnnotations>) {
+    private class Scan(methods: List<DeferredAnnotations>, trailing: List<DeferredAnnotations>) {
         val failure by lazy(LazyThreadSafetyMode.PUBLICATION) {
             try {
                 for (method in methods) method.values
-                for (constructor in constructors) constructor.values
+                for (row in trailing) row.values
                 null
             } catch (error: ExceptionInInitializerError) {
                 error

@@ -3,6 +3,7 @@ package io.heapy.reflekt.plugin.generation
 import io.heapy.reflekt.plugin.analysis.IndexScope
 import io.heapy.reflekt.plugin.analysis.annotationConstructor
 import io.heapy.reflekt.plugin.analysis.argument
+import io.heapy.reflekt.plugin.analysis.containsEnumArray
 import io.heapy.reflekt.plugin.analysis.needsInitialization
 import io.heapy.reflekt.plugin.symbols.AnnotationFactory
 import io.heapy.reflekt.plugin.symbols.CompilerSymbols
@@ -17,6 +18,7 @@ import org.jetbrains.kotlin.ir.expressions.*
 import org.jetbrains.kotlin.ir.expressions.impl.IrThrowImpl
 import org.jetbrains.kotlin.ir.types.*
 import org.jetbrains.kotlin.ir.util.*
+import org.jetbrains.kotlin.ir.util.isNullable
 import org.jetbrains.kotlin.ir.visitors.IrTransformer
 import org.jetbrains.kotlin.name.Name
 
@@ -176,32 +178,62 @@ internal class AnnotationGenerator(
         val local = index.inCurrentModule(type)
         val factory = if (local) null else plugin.annotationFactory(symbols, ctor)
         val omitted = ctor.parameters.any { annotation.argument(it) == null && it.hasDefaultValue() }
-        val hidden = ctor.parameters.filter {
-            annotation.argument(it)?.needsInitialization(it) == true
-        }
+        val observable = ctor.parameters.filter { it.hasDefaultValue() && it.type.containsEnumArray(inArray = true) }
+        val hidden = annotation.overriddenDefaults(ctor, observable)
         // A K2 annotation implementation uses Kotlin value spelling even for scalar arguments.
         if (factory == null && ctor.parameters.isEmpty() && type.parent !is IrClass) {
             return irCallConstructor(ctor.symbol, emptyList())
         }
         return irBlock(resultType = type.defaultType) {
-            val reader = if (local || !omitted && hidden.isEmpty()) null else irTemporary(
-                irCall(symbols.links(parent).annotationDefaults).apply { arguments[0] = ownerToken(type) }
-            )
-            for (parameter in hidden) +initialize(reader, parameter)
-            val saved = argumentsOf(ctor, annotation, reader)
+            val reader = defaultReader(type, factory, !local && (omitted || hidden.isNotEmpty()))
+            val ordered = observable.takeIf { it.size > 1 }.orEmpty()
+            for (parameter in hidden) if (parameter !in ordered) +initialize(reader, parameter)
+            val saved = argumentsOf(ctor, annotation, reader, ordered)
             +construct(ctor, saved, reader, factory)
         }
     }
 
+    private fun IrConstructorCall.overriddenDefaults(
+        ctor: IrConstructor, observable: List<IrValueParameter>,
+    ): List<IrValueParameter> = ctor.parameters.filter { parameter ->
+        val value = argument(parameter) ?: return@filter false
+        value.needsInitialization(parameter) || ctor.parameters.size > 1 && parameter in observable
+    }
+
+    private fun IrStatementsBuilder<*>.defaultReader(
+        type: IrClass, factory: AnnotationFactory?, lookup: Boolean,
+    ): IrVariable? {
+        val reader = if (lookup) irTemporary(
+            irCall(symbols.links(parent).annotationDefaults).apply { arguments[0] = ownerToken(type) }
+        ) else null
+        if (factory == null) return reader
+        val prepare = irCall(factory.prepare).apply {
+            arguments[0] = if (reader == null) irNull() else irGet(reader)
+        }
+        // The producer may have disappeared from the index. Keep the compiled
+        // fallback in that branch and never link its factory there.
+        return irTemporary(if (reader == null) prepare
+            else irIfNull(reader.type, irGet(reader), irNull(), prepare))
+    }
+
     private fun IrStatementsBuilder<*>.argumentsOf(
-        ctor: IrConstructor, annotation: IrConstructorCall, reader: IrVariable?,
+        ctor: IrConstructor, annotation: IrConstructorCall, reader: IrVariable?, ordered: List<IrValueParameter>,
     ): List<IrVariable?> {
         // JVM annotation parsing resolves declaration defaults before reading any explicit value.
         // Preserve a missing live element as null so its getter alone reports the removal.
         val saved = MutableList<IrVariable?>(ctor.parameters.size) { null }
+        if (ordered.isNotEmpty()) {
+            val defaults = irTemporary(orderedDefaults(plugin, symbols, parent, ctor.parentAsClass, ordered) {
+                defaultValue(reader, it)
+            })
+            for ((i, parameter) in ctor.parameters.withIndex()) {
+                if (parameter in ordered && annotation.argument(parameter) == null)
+                    saved[i] = irTemporary(read(defaults, parameter))
+            }
+        }
         if (ctor.parameters.any { annotation.argument(it) != null }) {
             for ((i, parameter) in ctor.parameters.withIndex()) {
-                if (annotation.argument(parameter) == null && parameter.hasDefaultValue())
+                if (saved[i] == null && annotation.argument(parameter) == null && parameter.hasDefaultValue())
                     saved[i] = irTemporary(defaultValue(reader, parameter))
             }
         }
@@ -216,10 +248,11 @@ internal class AnnotationGenerator(
         ctor: IrConstructor, saved: List<IrVariable?>, reader: IrVariable?, factory: AnnotationFactory?,
     ): IrExpression {
         if (factory == null) return embedded(ctor, saved, reader)
+        requireNotNull(reader)
         val create = irCall(factory.create).apply {
-            arguments[0] = elementReader(plugin, symbols, parent, ctor, saved, reader, factory)
+            arguments[0] = elementReader(plugin, symbols, parent, ctor, saved, reader)
         }
-        if (reader == null) return create
+        if (!reader.type.isNullable()) return create
         return irIfNull(ctor.parentAsClass.defaultType, irGet(reader), embedded(ctor, saved, null), create)
     }
 

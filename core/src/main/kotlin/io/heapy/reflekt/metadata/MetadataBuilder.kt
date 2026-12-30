@@ -92,13 +92,19 @@ public class MetadataBuilder internal constructor(private val jvmDispatch: Boole
     }
 
     public fun annotationDefaults(read: (String) -> Any?) { annotationDefaults = read }
+    private fun annotationReaders(): MemberAnnotations {
+        check(!finished)
+        return annotationGroup ?: MemberAnnotations().also { annotationGroup = it }
+    }
+
+    public fun fieldAnnotations(read: () -> List<Annotation>) {
+        annotationReaders().field(read)
+    }
+
     public fun deferredAnnotations(
         grouped: Boolean, constructor: Boolean, read: () -> List<Annotation>,
     ): List<Annotation> {
-        check(!finished)
-        val snapshot = { read().immutableCopy() }
-        val group = annotationGroup ?: MemberAnnotations().also { annotationGroup = it }
-        return group.add(grouped, constructor, snapshot)
+        return annotationReaders().add(grouped, constructor) { read().immutableCopy() }
     }
 
     public fun annotations(value: List<Annotation>) { annotations = value }

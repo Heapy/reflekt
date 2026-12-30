@@ -63,7 +63,7 @@ internal fun DeclarationFinder.requiredHelper(name: String): IrSimpleFunctionSym
         ?: throw RuntimeMismatch("helper $name")
 }
 
-internal class AnnotationFactory(val create: IrSimpleFunction, val default: IrSimpleFunction)
+internal class AnnotationFactory(val create: IrSimpleFunction, val default: IrSimpleFunction, val prepare: IrSimpleFunction)
 
 /** Symbols belong to a single IR generation. Never share them between compiler invocations. */
 internal class CompilerSymbols(private val plugin: IrPluginContext) {
