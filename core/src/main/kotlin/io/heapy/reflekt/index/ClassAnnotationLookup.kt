@@ -77,13 +77,18 @@ private fun KClass<*>.parents(): List<KClass<*>> {
     val interfaces = type.interfaces
     // The JVM splits the class edge from the interfaces. A Kotlin mirror
     // can restore its position for classes supplied without a provider.
-    if (fullReferences && base != null && interfaces.isNotEmpty() && type.classLoader != null) {
-        return type.kotlin.supertypes.mapNotNull { it.classifier as? KClass<*> }
-    }
+    val mixed = base != null && interfaces.isNotEmpty() && type.classLoader != null
+    if (mixed && fullReferences) return type.kotlin.supertypes.mapNotNull { it.classifier as? KClass<*> }
     return buildList {
-        if (base != null && base != Any::class.java) add(base.kotlin)
         interfaces.forEach { add(it.kotlin) }
-        if (base == Any::class.java) add(Any::class)
+        if (base != null) {
+            val position = when {
+                mixed -> SuperclassPosition[type]
+                base == Any::class.java -> size
+                else -> 0
+            }
+            add(position, base.kotlin)
+        }
     }
 }
 

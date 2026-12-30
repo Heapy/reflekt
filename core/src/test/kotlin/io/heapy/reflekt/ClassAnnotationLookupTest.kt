@@ -39,6 +39,7 @@ internal class HeaderCases {
     @FromBase interface Remote
     @Parent open class Base : Remote
     @Local class Implementor : Left, Right
+    @Local class Mixed : Left, Base(), Right
     @Local class Child : Base(), Left, Right {
         @Member class Nested
     }
@@ -148,6 +149,18 @@ class ClassAnnotationLookupTest {
         assertEquals(listOf("child", "left", "right"), classes.reads)
         assertTrue(isKotlinSubclass(owner, Any::class))
         assertEquals(listOf("child", "left", "right", "root"), classes.reads)
+    }
+
+    @Test fun anUnindexedSuperclassKeepsItsPositionBetweenInterfaceBranches() {
+        val classes = HeaderClasses()
+        val owner = classes.loadClass(HeaderCases.Mixed::class.java.name).kotlin
+        val target = classes.loadClass(HeaderCases.Base::class.java.name).kotlin
+        prepareClassQuery(owner, ClassOperation.SUPERTYPES, CLASS_ANNOTATION_MASK)
+        assertEquals(declaration + "left", classes.reads)
+        assertTrue(isKotlinSubclass(owner, target))
+        assertEquals(declaration + listOf("left", "root"), classes.reads)
+        prepareClassQuery(owner, ClassOperation.ALL_SUPERCLASSES, CLASS_ANNOTATION_MASK)
+        assertEquals(declaration + listOf("left", "root", "remote", "right"), classes.reads)
     }
 
     @Test fun unrelatedClassesStayColdEvenWhenTheirQueriesAreIdentical() {
