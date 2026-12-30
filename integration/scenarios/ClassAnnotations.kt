@@ -1,6 +1,7 @@
 package cases
 
 import kotlin.reflect.KClass
+import kotlin.reflect.KParameter
 import kotlin.reflect.full.companionObject
 import kotlin.reflect.full.createInstance
 import kotlin.reflect.full.declaredMembers
@@ -112,6 +113,54 @@ private fun compareSignatureHeaders() {
     println("case signature-annotations getter $classReads")
     check(getter.parameters.isEmpty())
     println("case signature-annotations bound $classReads")
+
+    val route = HeaderSignatures::route
+    check(route.annotations.isEmpty() && route.parameters.first().annotations.isEmpty())
+    println("case caller-annotations receiver $classReads")
+    check(route.parameters.last().annotations.isEmpty())
+    println("case caller-annotations value $classReads")
+    check(runCatching { target::accept.callBy(emptyMap()) }.exceptionOrNull() is IllegalArgumentException)
+    println("case caller-annotations missing $classReads")
+}
+
+enum class TypePayload { YES; init { classReads += "payload" } }
+enum class TypeKey { YES; init { classReads += "key" } }
+enum class TypeSlot { YES; init { classReads += "slot" } }
+annotation class ReadPayload(val value: TypePayload = TypePayload.YES)
+annotation class ReadKey(val value: TypeKey = TypeKey.YES)
+annotation class ReadSlot(val value: TypeSlot = TypeSlot.YES)
+@ReadPayload class HeaderPayload
+@ReadKey interface HeaderKey
+@ReadSlot class HeaderSlot
+
+class HeaderRequest(payload: HeaderPayload?, key: HeaderKey?) {
+    var slot: HeaderSlot? = null
+}
+
+private fun compareCallerHeaders() {
+    classReads.clear()
+    val ctor = ::HeaderRequest
+    val request = ctor.invoke(null, null)
+    check(ctor.parameters.size == 2 && classReads.isEmpty())
+    check(ctor.annotations.isEmpty())
+    println("case caller-annotations constructor $classReads")
+    val rejected = object : Map<KParameter, Any?> by emptyMap() {
+        override fun containsKey(key: KParameter): Boolean {
+            classReads += "contains"
+            error("rejected")
+        }
+    }
+    check(runCatching { ctor.callBy(rejected) }.exceptionOrNull()?.message == "rejected")
+    check(ctor.parameters.first().annotations.isEmpty())
+    println("case caller-annotations parameter $classReads")
+    classReads.clear()
+    val slot = HeaderRequest::slot
+    slot.set(request, null)
+    check(slot.get(request) == null && classReads.isEmpty())
+    check(slot.setter.parameters.last().annotations.isEmpty())
+    println("case caller-annotations implicit $classReads")
+    slot.setter.call(request, null)
+    println("case caller-annotations setter $classReads")
 }
 
 fun compareClassAnnotations() {
@@ -140,4 +189,5 @@ fun compareClassAnnotations() {
     check(declared(HeaderOrder::class) == "ping")
     println("case class-annotations nested $classReads")
     compareSignatureHeaders()
+    compareCallerHeaders()
 }

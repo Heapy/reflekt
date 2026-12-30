@@ -1,0 +1,136 @@
+package io.heapy.reflekt
+
+import io.heapy.reflekt.index.TypeEntry
+import io.heapy.reflekt.invocation.*
+import io.heapy.reflekt.metadata.MetadataBuilder
+import io.heapy.reflekt.model.*
+import kotlin.jvm.internal.Reflection
+import kotlin.reflect.*
+import kotlin.test.*
+
+class CallerHeadersTest {
+    private class Target(val input: Any?) {
+        fun convert(value: Any?) = value
+        var item: Any? = null
+    }
+
+    private fun HeaderClasses.token(type: KClass<*>): KType = Reflection.typeOf(loadClass(type.java.name))
+
+    private fun HeaderClasses.method(
+        bits: Int = FUNCTION_CALL_HEADERS, optional: Int = 0, annotated: Boolean = false,
+    ): GeneratedFunction {
+        val builder = MetadataBuilder()
+        val signature = Reflection.typeOf(Function2::class.java,
+            KTypeProjection.invariant(token(HeaderCases.Root::class)),
+            KTypeProjection.invariant(token(HeaderCases.Left::class)),
+            KTypeProjection.invariant(token(HeaderCases.Right::class)),
+        )
+        fun marker(label: String) = builder.deferredAnnotations(false, false) {
+            reads += label
+            listOf(Deprecated(label))
+        }
+        builder.add(Target::convert, signature, bits, if (annotated) marker("method") else emptyList()) { it[1] }
+        builder.plainParameter(null, PARAMETER_INSTANCE)
+        builder.parameter("value", PARAMETER_VALUE or optional, if (annotated) marker("input") else emptyList())
+        return builder.build().functions.getValue(Target::convert)
+    }
+
+    @Test fun physicalInputsReadTheCallerBeforeTheirAnnotationsAndSkipTheInstance() {
+        for (annotated in listOf(false, true)) {
+            val loader = HeaderClasses()
+            val method = loader.method(annotated = annotated)
+            assertTrue(method.parameters.first().annotations.isEmpty())
+            assertTrue(loader.reads.isEmpty())
+            val bound = BoundFunction(method, Target(null))
+            val expected = if (annotated) listOf(Deprecated("input")) else emptyList()
+            assertEquals(expected, bound.parameters.single().annotations)
+            assertEquals(expected, method.parameters.last().annotations)
+            assertEquals(if (annotated) listOf("left", "right", "input") else listOf("left", "right"), loader.reads)
+        }
+    }
+
+    @Test fun methodMetadataControlsLookupEvenWithNoRuntimeAnnotations() {
+        for (bits in listOf(0, FUNCTION_CALL_HEADERS, FUNCTION_CALL_HEADERS or FUNCTION_METHOD_ANNOTATIONS)) {
+            val loader = HeaderClasses()
+            val method = loader.method(bits)
+            assertTrue(method.annotations.isEmpty())
+            assertEquals(if (bits and FUNCTION_METHOD_ANNOTATIONS == 0) emptyList() else listOf("left", "right"), loader.reads)
+            assertFailsWith<IllegalArgumentException> { method.call() }
+            assertEquals(if (bits == 0) emptyList() else listOf("left", "right"), loader.reads)
+        }
+        val loader = HeaderClasses()
+        val annotated = loader.method(FUNCTION_CALL_HEADERS or FUNCTION_METHOD_ANNOTATIONS, annotated = true)
+        assertEquals(Deprecated("method"), annotated.annotations.single())
+        assertEquals(listOf("left", "right", "method"), loader.reads)
+    }
+
+    private fun HeaderClasses.reject(): Map<KParameter, Any?> = object : Map<KParameter, Any?> by emptyMap() {
+        override fun containsKey(key: KParameter): Boolean {
+            reads += "contains"
+            error("stop")
+        }
+    }
+
+    @Test fun namedCallsPrepareOrdinaryDefaultsBeforeLookingUpKeys() {
+        for (optional in listOf(0, PARAMETER_OPTIONAL, PARAMETER_OPTIONAL or PARAMETER_INLINE_DEFAULT)) {
+            val loader = HeaderClasses()
+            val method = loader.method(optional = optional)
+            assertFailsWith<IllegalStateException> { method.callBy(loader.reject()) }
+            val early = optional == PARAMETER_OPTIONAL
+            assertEquals(if (early) listOf("left", "right", "contains") else listOf("contains"), loader.reads)
+            assertFailsWith<IllegalArgumentException> { method.callBy(emptyMap()) }
+            if (!early) assertEquals(listOf("contains", "left", "right"), loader.reads)
+        }
+        val loader = HeaderClasses()
+        val bound = BoundFunction(loader.method(), Target(null))
+        assertNull(bound.callBy(mapOf(bound.parameters.single() to null)))
+        assertEquals(listOf("left", "right"), loader.reads)
+    }
+
+    private fun HeaderClasses.constructor(jvm: Boolean, separate: Boolean): GeneratedFunction {
+        val write: (MetadataBuilder) -> Unit = { table ->
+            table.declare(child, "T", KVariance.INVARIANT)
+            table.bounds(0, token(HeaderCases.Left::class), token(HeaderCases.Base::class))
+            table.addPlain(::Target, FUNCTION_CALL_HEADERS or FUNCTION_CONSTRUCTOR, token(HeaderCases.Right::class),
+                table.parameterType(0, true), null) { Target(it[0]) }
+            table.plainParameter("input", PARAMETER_VALUE)
+            table.complete(COMPLETE_CONSTRUCTORS)
+        }
+        val entry = TypeEntry(child, emptyList(), emptyList(), null, if (jvm) CLASS_JVM_MEMBER_DISPATCH else 0,
+            if (separate) write else null, if (separate) ({ error("members") }) else write)
+        return entry.constructorDetails.functions.getValue(::Target)
+    }
+
+    @Test fun constructorsReadOnlyTheConcreteErasedBoundAtTheVersionSpecificBoundary() {
+        for (jvm in listOf(false, true)) for (separate in listOf(false, true)) {
+            val loader = HeaderClasses()
+            val constructor = loader.constructor(jvm, separate)
+            val parameter = constructor.parameters.single()
+            assertTrue(loader.reads.isEmpty())
+            assertTrue(constructor.annotations.isEmpty())
+            assertEquals(if (jvm) emptyList() else listOf("base"), loader.reads)
+            assertTrue(parameter.annotations.isEmpty())
+            assertEquals(listOf("base"), loader.reads)
+            val rejected = HeaderClasses()
+            val cold = rejected.constructor(jvm, separate)
+            assertFailsWith<IllegalStateException> { cold.callBy(rejected.reject()) }
+            assertEquals(if (jvm) listOf("contains") else listOf("base", "contains"), rejected.reads)
+        }
+    }
+
+    @Test fun implicitSetterParameterDoesNotResolveTheJvmCaller() {
+        for (name in listOf(null, "value")) {
+            val loader = HeaderClasses()
+            val builder = MetadataBuilder()
+            builder.addPlain(Target::item, FUNCTION_SETTER or FUNCTION_CALL_HEADERS, typeOf<Unit>(),
+                typeOf<Target>(), loader.token(HeaderCases.Left::class)) { Unit }
+            builder.plainParameter(null, PARAMETER_INSTANCE)
+            builder.plainParameter(name, PARAMETER_VALUE)
+            val setter = builder.build().setters.getValue(Target::item)
+            assertTrue(setter.parameters.last().annotations.isEmpty())
+            assertEquals(if (name == null) emptyList() else listOf("left"), loader.reads)
+            assertEquals(Unit, setter.call(Target(null), null))
+            assertEquals(listOf("left"), loader.reads)
+        }
+    }
+}
