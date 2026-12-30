@@ -1838,17 +1838,25 @@ class CompilerInputTest(unittest.TestCase):
         name = "gate-settings"
         self.assertNotIn(name, profiles.PARTIAL)
         self.assertEqual(reports.observations(name), {
-            "REPORT.calls": 2,
+            "REPORT.calls": 6,
             "REPORT.fallback": [f"{site} (indexed operation may require JVM fallback)"
-                                for site in ("50:27 getter", "50:34 annotations")],
+                                for site in ("51:27 getter", "51:34 annotations", "89:11 setter",
+                                             "89:18 call", "91:23 callBy", "93:23 annotations")],
         })
         expected = profiles.PROFILES[name][-1]
         events = ["limit", "permit", "mode", "check"]
         phases = [f"0:[{', '.join(events[:i])}]" for i in (1, 2, 3, 4, 4)]
-        self.assertEqual(expected, f"gates|[{', '.join(phases)}]")
+        self.assertEqual(expected.split("|"), [
+            "gates", f"[{', '.join(phases)}]", "/gate,line,seat,write3/6:read0/2:",
+            "//7:/2:", "//8:/2:ticket", "//9:/1:door",
+        ])
         for event in events:
             self.assertNotEqual(audit.sample(expected.replace(event, ""), expected), expected)
-        self.assertNotEqual(audit.sample(expected[:-2] + ", ticket]]", expected), expected)
+        for change in (expected.replace("check]]", "check, ticket]]"),
+                       expected.replace("gate,line,seat,write3", "write0"),
+                       expected.replace("//8:/2:ticket", "/ticket/8:/2:"),
+                       expected.replace("//9:/1:door", "/door/9:/1:")):
+            self.assertEqual(audit.sample(change, expected), change)
 
     def test_station_reads_initialize_field_and_static_annotations_on_the_physical_owner(self):
         from compiler_profile_grade import witness

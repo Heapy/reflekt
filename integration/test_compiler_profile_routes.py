@@ -157,6 +157,7 @@ class ProfileRoutesTest(unittest.TestCase):
             "CallableMetadataGenerator.emitParameters$lambda$2": "binary-arguments dispatch-orders slots defaults",
             "ParameterLayout.hasPropertyShape": "bindings reified route-order restricted",
             "ParameterLayout.hasContextSlots": "slots reified route-order bridges",
+            "ParameterLayout.isStaticObjectProperty": "gate-settings serialization slots binary-arguments",
             "InvokerGenerator.kotlinCall": "omissions dispatch-orders masks slots",
             "MetadataGenerator.generate": "generic-registry local-rows array-roles slots",
             "MetadataGenerator.generate$lambda$0": "generic-registry local-rows array-roles slots",

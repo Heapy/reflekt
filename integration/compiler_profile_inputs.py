@@ -179,7 +179,8 @@ PROFILES = {
                        "post|[]|one/4/true:[post]|0:[post, gate, seal]|[OPEN]:[GOLD]|two/1/false:[post, gate, seal, post]"),
     "gate-settings": ("Gates", None, "boundary.GatesKt",
                       "gates|[0:[limit], 0:[limit, permit], 0:[limit, permit, mode], "
-                      "0:[limit, permit, mode, check], 0:[limit, permit, mode, check]]"),
+                      "0:[limit, permit, mode, check], 0:[limit, permit, mode, check]]|"
+                      "/gate,line,seat,write3/6:read0/2:|//7:/2:|//8:/2:ticket|//9:/1:door"),
     "station-labels": ("Station", None, "boundary.StationKt",
                        "station|[7:0:[], 1:0:[store], 2:0:[desk, store], 5:0:[desk, room, store], "
                        "3:0:[desk, line, room, store], 4:0:[desk, gate, line, room, store], "

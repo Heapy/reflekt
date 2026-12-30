@@ -178,6 +178,7 @@ RULES = (
     (r"^AnnotationInstance\.getter$", "array-roles histogram-keys spelling defaults binary-arrays"),
     (r"Annotation", "array-roles spelling defaults binary-arrays"),
     (r"CallableModifiers\.modifierBits$", "actions receiver-types access-grants slots bridges"),
+    (r"^ParameterLayout\.isStaticObjectProperty$", "gate-settings serialization slots binary-arguments"),
     (r"ParameterLayout\.modifierBits$", "actions receiver-types static-orders slots bridges"),
     (r"CallableModifiers\.accessBits$", "access-grants accessors slots"),
     (r"CallableModifiers\.functionFlags$", "actions bridges intersections"),

@@ -538,8 +538,11 @@ SOURCE_CONTRACTS = {
         ("KCallable", "GET|annotations|0||kotlin.collections.List", (52, 32)),
     ]),
     "gate-settings": source_contract([], [
-        ("KProperty0", "GET|getter|0||kotlin.reflect.KProperty0.Getter", (50, 27)),
-        ("KCallable", "GET|annotations|0||kotlin.collections.List", (50, 34)),
+        ("KProperty0", "GET|getter|0||kotlin.reflect.KProperty0.Getter", (51, 27)),
+        ("KCallable", "GET|annotations|0||kotlin.collections.List", (51, 34), (93, 23)),
+        ("KMutableProperty0", "GET|setter|0||kotlin.reflect.KMutableProperty0.Setter", (89, 11)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (89, 18)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (91, 23)),
     ]),
     "station-labels": source_contract([
         ("KProperty0", "FUNCTION|get|0||*", (75, 26)),
