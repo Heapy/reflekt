@@ -153,6 +153,29 @@ class IncrementalScoreTest(unittest.TestCase):
         mixed = inspect(self.base, self.base, [base], [base, [trial("a", "survived"), trial("b")]])
         self.assertEqual(mixed["observation_counts"], {"mixed": 1, "reproduced": 1})
 
+    def test_reruns_group_moved_positions_by_previous_input_and_require_fresh_coverage(self):
+        baseline = [[trial(k, "value_change", True, name) for k in "ab"] for name in ("reader", "catalog")]
+        moved = inventory(("read", "x", "AB"), ("removed", "b", "CD"))
+        coverage = [trial("b", "survived"), trial("x", reached=VERSIONS)]
+        alternate = [trial(k, "value_change", True, "other") for k in "bx"]
+        result = inspect(self.base, moved, baseline, [alternate, coverage, coverage])
+        self.assertEqual(result["previous_counts"], {"retained": 2})
+        self.assertEqual(result["reruns"], [
+            dict(profile="catalog", needs_control=["b", "x"], pilot_sites=[]),
+            dict(profile="reader", needs_control=[], pilot_sites=["x"]),
+        ])
+        self.assertEqual(result["confirmed"], 0)
+        self.assertEqual(result["denominator"], 0)
+
+    def test_reruns_skip_mixed_evidence_and_unpaired_or_already_executed_inputs(self):
+        baseline = [[trial(k, "value_change", True) for k in "ab"]]
+        coverage = [trial("a", reached=VERSIONS), trial("b", reached=[VERSIONS[0]])]
+        for second in ([trial("a"), trial("b")], [trial("a", "compiler_error"), trial("b")]):
+            self.assertEqual(inspect(self.base, self.base, baseline, [coverage, second])["reruns"], [])
+        conflict = [trial("a", "survived"), trial("b")]
+        self.assertEqual(inspect(self.base, self.base, [*baseline, conflict], [coverage])["reruns"], [])
+        self.assertEqual(inspect(self.base, self.head, baseline)["reruns"], [])
+
     def test_missing_private_or_identical_observations_cannot_verify_a_repeat(self):
         for key, evidence in [("trace", {"trace": [1, 2]}), ("application", {}),
                               ("application", {"application": ["same", "same"]})]:
