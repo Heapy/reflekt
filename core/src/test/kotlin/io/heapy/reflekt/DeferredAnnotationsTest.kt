@@ -1,0 +1,314 @@
+package io.heapy.reflekt
+
+import io.heapy.reflekt.invocation.*
+import io.heapy.reflekt.metadata.MetadataBuilder
+import io.heapy.reflekt.model.*
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit.SECONDS
+import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.concurrent.thread
+import kotlin.jvm.internal.CallableReference
+import kotlin.jvm.internal.FunctionReferenceImpl
+import kotlin.reflect.*
+import kotlin.test.*
+
+private fun markedInput(input: Int = 7) = input
+
+class DeferredAnnotationsTest {
+    private annotation class Note(val value: String)
+
+    private class Handlers {
+        @Note("property") var text = ""
+        var isReady = false
+        fun update(value: Int) = value
+        fun update(value: String) = value
+    }
+
+    private class Optional
+    private class Partial {
+        fun first() = Unit
+        fun other(value: Optional) = value
+        fun second() = Unit
+    }
+
+    @JvmDefaultWithCompatibility
+    private interface Split {
+        @Note("first") val first: String
+        @Note("second") val second: String
+        fun ping()
+    }
+
+    private interface Unified {
+        @Note("first") val first: String
+        @Note("second") val second: String
+        fun ping()
+    }
+
+    @Test fun interfacePropertyMarkersShareOnlyTheirPhysicalJvmClass() {
+        val split = Split::class.java
+        val unified = Unified::class.java
+        fun order(owner: Class<*>) = owner.declaredMethods.mapNotNull {
+            when (it.name) {
+                "getFirst\$annotations" -> "first"
+                "getSecond\$annotations" -> "second"
+                "ping" -> "method"
+                else -> null
+            }
+        }
+        val properties = order(Class.forName(split.name + "\$DefaultImpls", false, split.classLoader))
+        assertEquals(setOf("first", "second"), properties.toSet())
+        val combined = order(unified)
+        assertEquals(setOf("method", "first", "second"), combined.toSet())
+        for (together in listOf(false, true)) for (propertyFirst in listOf(false, true)) {
+            val calls = mutableListOf<String>()
+            val builder = MetadataBuilder()
+            val owner = if (together) Unified::class else Split::class
+            val first = if (together) Unified::first else Split::first
+            val second = if (together) Unified::second else Split::second
+            val method = if (together) Unified::ping else Split::ping
+            fun add(key: KCallable<*>, label: String, result: KType) {
+                val type = builder.classType(Function1::class, false, false,
+                    KTypeProjection.invariant(builder.classType(owner, false, false)), KTypeProjection.invariant(result))
+                val notes = builder.deferredAnnotations(true, false) { calls.add(label); listOf(Note(label)) }
+                builder.add(key, type, FUNCTION_ABSTRACT, notes) { error("body") }
+                builder.plainParameter(null, PARAMETER_INSTANCE)
+            }
+            add(second, "second", typeOf<String>())
+            add(method, "method", typeOf<Unit>())
+            add(first, "first", typeOf<String>())
+            val rows = builder.build().functions
+            assertTrue(calls.isEmpty())
+            val initial = if (propertyFirst) first else method
+            assertEquals(Note(if (propertyFirst) "first" else "method"), rows.getValue(initial).annotations.single())
+            val expected = if (propertyFirst) properties else listOf("method")
+            assertEquals(if (together) combined else expected, calls)
+            assertEquals(Note("second"), rows.getValue(second).annotations.single())
+            assertEquals(Note("method"), rows.getValue(method).annotations.single())
+            val all = if (propertyFirst) properties + "method" else listOf("method") + properties
+            assertEquals(if (together) combined else all, calls)
+        }
+    }
+
+    @Test fun lazyListsRetainDuplicatePositionsAndRejectUnrelatedValues() {
+        val builder = MetadataBuilder()
+        val one = Note("one")
+        val two = Note("two")
+        val notes: List<Any?> = builder.deferredAnnotations(false, true) { listOf(one, two, one) }
+        builder.build()
+        assertTrue(Note("one") in notes)
+        assertEquals(1, notes.indexOf(two))
+        assertEquals(2, notes.lastIndexOf(one))
+        for (absent in listOf(Note("missing"), "one", null)) {
+            assertFalse(absent in notes)
+            assertEquals(-1, notes.indexOf(absent))
+            assertEquals(-1, notes.lastIndexOf(absent))
+        }
+    }
+
+    @Test fun groupedReadersFollowJvmOrderForOverloadsAccessorsAndParameters() {
+        val owner = Handlers::class.java
+        val ordered = owner.declaredMethods.flatMap { method ->
+            when (method.name) {
+                "getText\$annotations" -> listOf("property")
+                "getText" -> listOf("getter")
+                "setText" -> listOf("setter", "value")
+                "setReady" -> listOf("boolean", "flag")
+                "update" -> listOf(if (method.parameterTypes.single() == Int::class.java) "int" else "string")
+                else -> emptyList()
+            }
+        }
+        assertEquals(8, ordered.size)
+        for (reverse in listOf(false, true)) {
+            val calls = mutableListOf<String>()
+            val builder = MetadataBuilder()
+            fun row(name: String, constructor: Boolean = false) =
+                builder.deferredAnnotations(true, constructor) { calls.add(name); listOf(Note(name)) }
+            val number = FunctionReferenceImpl(2, owner, "update", "update(I)I", 0)
+            val string = FunctionReferenceImpl(2, owner, "update", "update(Ljava/lang/String;)Ljava/lang/String;", 0)
+            val retired = FunctionReferenceImpl(1, owner, "retired", "retired()V", 0)
+            val registrations = listOf<MetadataBuilder.() -> Unit>(
+                { add(::Handlers, typeOf<() -> Handlers>(), FUNCTION_CONSTRUCTOR, row("constructor", true)) { Handlers() } },
+                {
+                    add(Handlers::text, typeOf<(Handlers) -> String>(), FUNCTION_PUBLIC, row("property")) { "" }
+                    getterAnnotations(row("getter"))
+                    plainParameter(null, PARAMETER_INSTANCE)
+                },
+                {
+                    add(Handlers::text, typeOf<(Handlers, String) -> Unit>(), FUNCTION_SETTER, row("setter")) { }
+                    plainParameter(null, PARAMETER_INSTANCE)
+                    parameter("value", PARAMETER_VALUE, row("value"))
+                },
+                {
+                    add(Handlers::isReady, typeOf<(Handlers, Boolean) -> Unit>(), FUNCTION_SETTER, row("boolean")) { }
+                    plainParameter(null, PARAMETER_INSTANCE)
+                    parameter("flag", PARAMETER_VALUE, row("flag"))
+                },
+                {
+                    add(number, typeOf<(Handlers, Int) -> Int>(), FUNCTION_PUBLIC, row("int")) { it[1] }
+                    plainParameter(null, PARAMETER_INSTANCE)
+                    plainParameter("value", PARAMETER_VALUE)
+                },
+                {
+                    add(string, typeOf<(Handlers, String) -> String>(), FUNCTION_PUBLIC, row("string")) { it[1] }
+                    plainParameter(null, PARAMETER_INSTANCE)
+                    plainParameter("value", PARAMETER_VALUE)
+                },
+                {
+                    add(retired, typeOf<(Handlers) -> Unit>(), FUNCTION_PUBLIC, row("retired")) { }
+                    plainParameter(null, PARAMETER_INSTANCE)
+                },
+            )
+            for (register in if (reverse) registrations.reversed() else registrations) builder.register()
+            val table = builder.build()
+            assertTrue(calls.isEmpty())
+            assertEquals(Note("string"), table.functions.getValue(string).annotations.single())
+            assertEquals(Note("property"), table.functions.getValue(Handlers::text).annotations.single())
+            assertEquals(Note("flag"), table.setters.getValue(Handlers::isReady).slots.last().annotations.single())
+            assertEquals(ordered + listOf("retired", "constructor"), calls)
+        }
+    }
+
+    @Test fun aMissingUnrelatedSignatureKeepsTheGeneratedReadersAvailable() {
+        val type = Partial::class.java
+        val loader = object : ScopeClasses(type.classLoader, type.name) {
+            override fun loadClass(name: String, resolve: Boolean): Class<*> {
+                if (name == Optional::class.java.name) throw ClassNotFoundException(name)
+                return super.loadClass(name, resolve)
+            }
+        }
+        val owner = loader.loadClass(type.name)
+        assertFailsWith<NoClassDefFoundError> { owner.declaredMethods }
+        val builder = MetadataBuilder()
+        val calls = mutableListOf<String>()
+        val references = listOf("second", "first").map { name ->
+            val ref = FunctionReferenceImpl(1, owner, name, "$name()V", 0)
+            val notes = builder.deferredAnnotations(true, false) { calls.add(name); listOf(Note(name)) }
+            builder.add(ref, typeOf<(Partial) -> Unit>(), FUNCTION_PUBLIC, notes) { }
+            builder.plainParameter(null, PARAMETER_INSTANCE)
+            ref
+        }
+        val table = builder.build()
+        assertTrue(calls.isEmpty())
+        assertEquals(Note("first"), table.functions.getValue(references.last()).annotations.single())
+        assertEquals(listOf("second", "first"), calls)
+    }
+
+    private fun method(
+        grouped: Boolean, method: () -> List<Annotation>, argument: () -> List<Annotation>,
+    ): GeneratedFunction {
+        val builder = MetadataBuilder()
+        builder.add(::markedInput, typeOf<(Int) -> Int>(), FUNCTION_PUBLIC,
+            builder.deferredAnnotations(grouped, false, method)) {
+            if (isOmitted(it[0])) markedInput() else markedInput(it[0] as Int)
+        }
+        builder.parameter("input", PARAMETER_VALUE or PARAMETER_OPTIONAL,
+            builder.deferredAnnotations(grouped, false, argument))
+        val fn = builder.build().functions.getValue(::markedInput)
+        assertFailsWith<IllegalStateException> { builder.deferredAnnotations(grouped, false, method) }
+        return fn
+    }
+
+    @Test fun explicitArgumentsAndParameterKeysDoNotInitializeAnnotations() {
+        val calls = mutableListOf<String>()
+        val source = mutableListOf<Annotation>(Note("one"), Note("two"))
+        val fn = method(false, { calls.add("method"); source }, { calls.add("parameter"); listOf(Note("input")) })
+        val key = fn.parameters.single()
+        val native = object : KParameter by key {
+            override val annotations: List<Annotation> get() = error("native argument annotations")
+        }
+        val reference = object : CallableReference() {
+            override fun computeReflected() = object : KCallable<Any?> by fn {
+                override val parameters = listOf(native)
+            }
+        }
+        assertSame(key, ParameterKeys.of(reference, fn.slots, fn.bits).single())
+        assertEquals(11, fn.call(11))
+        assertEquals(9, fn.callBy(mapOf(key to 9)))
+        assertTrue(calls.isEmpty())
+        assertEquals(7, fn.callBy(emptyMap()))
+        assertEquals(listOf("method"), calls)
+        source.clear()
+        val notes = fn.annotations
+        assertEquals<List<Annotation>>(listOf(Note("one"), Note("two")), notes)
+        assertSame(notes, fn.annotations)
+        assertFails { (notes as MutableList<*>).clear() }
+        assertEquals<List<Annotation>>(listOf(Note("input")), key.annotations)
+        assertSame(key.annotations, key.annotations)
+        assertEquals(listOf("method", "parameter"), calls)
+    }
+
+    @Test fun descriptorReadsScanMembersBeforeConstructorsButConstructorReadsAreIndependent() {
+        for (constructorFirst in listOf(false, true)) {
+            val builder = MetadataBuilder()
+            val calls = mutableListOf<String>()
+            fun row(name: String, constructor: Boolean = false) =
+                builder.deferredAnnotations(true, constructor) { calls.add(name); listOf(Note(name)) }
+            val ctor = row("constructor", true)
+            val first = row("method")
+            val second = row("parameter")
+            builder.build()
+            if (constructorFirst) {
+                assertEquals(Note("constructor"), ctor.single())
+                assertEquals(listOf("constructor"), calls)
+            }
+            assertEquals(1, second.size)
+            assertEquals(Note("method"), first[0])
+            assertEquals(Note("parameter"), second[0])
+            val expected = if (constructorFirst) listOf("constructor", "method", "parameter")
+                else listOf("method", "parameter", "constructor")
+            assertEquals(expected, calls)
+        }
+    }
+
+    @Test fun aFailedAnnotationDoesNotPoisonOtherCallsOrExplicitArguments() {
+        for (grouped in listOf(false, true)) {
+            var attempts = 0
+            val failure = ExceptionInInitializerError("broken enum")
+            val fn = method(grouped, {
+                if (++attempts == 1) throw failure
+                throw NoClassDefFoundError("enum")
+            }, { listOf(Note("input")) })
+            assertSame(failure, assertFails { fn.callBy(emptyMap()) })
+            assertEquals(22, fn.call(22))
+            val key = fn.parameters.single()
+            assertEquals(4, fn.callBy(mapOf(key to 4)))
+            if (grouped) {
+                assertSame(failure, assertFails { fn.annotations })
+                assertSame(failure, assertFails { key.annotations })
+                assertEquals(1, attempts)
+            } else {
+                assertFailsWith<NoClassDefFoundError> { fn.annotations }
+                assertEquals<List<Annotation>>(listOf(Note("input")), key.annotations)
+                assertEquals(2, attempts)
+            }
+        }
+    }
+
+    @Test fun aConcurrentInitializerCanPublishTheSameImmutableListWithoutWaitingOnItself() {
+        for (grouped in listOf(false, true)) {
+            val first = AtomicBoolean(true)
+            val entered = CountDownLatch(1)
+            val resume = CountDownLatch(1)
+            val fn = method(grouped, {
+                if (first.getAndSet(false)) {
+                    entered.countDown()
+                    check(resume.await(10, SECONDS))
+                }
+                listOf(Note("published"))
+            }, { emptyList() })
+            val owner = FutureTask { fn.annotations }
+            val initializer = FutureTask { fn.annotations }
+            thread(isDaemon = true) { owner.run() }
+            val observed = try {
+                assertTrue(entered.await(5, SECONDS))
+                thread(isDaemon = true) { initializer.run() }
+                initializer.get(5, SECONDS)
+            } finally {
+                resume.countDown()
+            }
+            assertSame(observed, owner.get(5, SECONDS))
+            assertSame(observed, fn.annotations)
+        }
+    }
+}

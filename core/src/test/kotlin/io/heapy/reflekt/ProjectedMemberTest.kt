@@ -35,6 +35,8 @@ class ProjectedMemberTest {
         type: KClass<*>, label: String, result: KClass<*>, flags: Int,
         method: String = "read", input: KClass<*> = String::class, erasedResult: KClass<*> = result,
         erasedInput: KClass<*> = input,
+        annotations: List<Annotation> = listOf(ReaderMark(label)),
+        argument: List<Annotation> = listOf(ReaderMark("parameter-" + label)),
     ) {
         val signature = method + "(" + erasedInput.java.descriptorString() + ")" + erasedResult.java.descriptorString()
         val key = FunctionReferenceImpl(2, type.java, "read", signature, 0)
@@ -42,9 +44,9 @@ class ProjectedMemberTest {
             KTypeProjection.invariant(classType(type, false, false)),
             KTypeProjection.invariant(classType(input, false, false)),
             KTypeProjection.invariant(classType(result, false, false)))
-        add(key, shape, flags, listOf(ReaderMark(label))) { label }
+        add(key, shape, flags, annotations) { label }
         plainParameter(null, PARAMETER_INSTANCE)
-        parameter(label, PARAMETER_VALUE, listOf(ReaderMark("parameter-" + label)))
+        parameter(label, PARAMETER_VALUE, argument)
     }
 
     private fun table(type: KClass<*>, complete: Boolean = true, body: MetadataBuilder.(KClass<*>) -> Unit) =
@@ -242,6 +244,34 @@ class ProjectedMemberTest {
             val model = linked(jvm, reverse)
             val logical = if (reverse) "service" else "port"
             checkReader(model.functions.values.single(), logical, if (jvm) "service" else logical)
+        }
+    }
+
+    @Test fun matchingParentImplementationsNeverEvaluatesTheDiscardedAnnotations() {
+        for (jvm in listOf(false, true)) for (reverse in listOf(false, true)) {
+            val calls = mutableListOf<String>()
+            fun source(type: KClass<*>, label: String, flags: Int) = type to table(type) { owner ->
+                fun note(kind: String) = deferredAnnotations(false, false) {
+                    val value = "$label-$kind"
+                    calls.add(value)
+                    listOf(ReaderMark(value))
+                }
+                reader(owner, label, String::class, flags or FUNCTION_DECLARED,
+                    annotations = note("method"), argument = note("input"))
+            }
+            val port = source(ReaderPort::class, "port", FUNCTION_ABSTRACT or FUNCTION_METHOD_ANNOTATIONS)
+            val service = source(ReaderService::class, "service", FUNCTION_OPEN)
+            val edges = if (reverse) listOf(service, port) else listOf(port, service)
+            val row = link(edges.toMap(), jvm).functions.values.single()
+            val logical = if (reverse) "service" else "port"
+            val physical = if (jvm) "service" else logical
+            assertEquals(logical, row.parameters.last().name)
+            assertEquals(logical, row.call(JoinedReader(), "key"))
+            assertTrue(calls.isEmpty())
+            assertEquals(ReaderMark("$physical-input"), row.parameters.last().annotations.single())
+            assertEquals(listOf("$physical-input"), calls)
+            assertEquals(ReaderMark("$physical-method"), row.annotations.single())
+            assertEquals(listOf("$physical-input", "$physical-method"), calls)
         }
     }
 

@@ -39,6 +39,39 @@ private class BridgeChild : BridgePort<String>, BridgeService() {
 class BridgeAnnotationsTest {
     private val bridges = BridgeLookup(BridgeChild::class.java)
 
+    private class Delayed {
+        // JUnit may inspect annotations in the discovery loader.
+        enum class OnRead { YES; init { if (javaClass.classLoader is ScopeClasses) error("method") } }
+        enum class OnInput { YES; init { if (javaClass.classLoader is ScopeClasses) error("parameter") } }
+        annotation class Read(val signal: OnRead)
+        annotation class Input(val signal: OnInput)
+
+        interface Contract<T> {
+            @Read(OnRead.YES) fun apply(@Input(OnInput.YES) x: T): T
+        }
+        open class Service { fun apply(x: String) = x }
+        class Child : Contract<String>, Service()
+    }
+
+    @Test fun matchingAFrozenBridgeDefersEachAnnotationFailureToItsOwnRead() {
+        val source = Delayed::class.java
+        for (argumentFirst in listOf(false, true)) {
+            val loader = ScopeClasses(source.classLoader, source.name)
+            val owner = loader.loadClass(Delayed.Child::class.java.name)
+            val lookup = BridgeLookup(owner)
+            val key = FunctionReferenceImpl(2, owner, "apply", "apply(Ljava/lang/Object;)Ljava/lang/Object;", 0)
+            val method = assertNotNull(lookup.find(key))
+            val annotations = method.declaration()
+            val input = method.parameter(1)
+            val reads = listOf(annotations to "method", input to "parameter")
+            for ((rows, marker) in if (argumentFirst) reads.reversed() else reads) {
+                val failure = assertFailsWith<ExceptionInInitializerError> { rows.size }
+                assertEquals(marker, failure.cause?.message)
+                assertFailsWith<NoClassDefFoundError> { rows.single() }
+            }
+        }
+    }
+
     @Test
     fun expandsOnlyKotlinRepeatableContainersInDeclarationOrder() {
         val method = assertNotNull(bridges.find(BridgePort<String>::exchange))

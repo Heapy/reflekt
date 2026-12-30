@@ -201,6 +201,7 @@ suspend fun main() {
     println("case repeat " + Tagged::class.findAnnotations<Tag>().map { it.id })
     compareStrictTypes()
     compareForeignKeys()
+    compareMemberAnnotations()
     compareDefiniteSupertypes()
     val star = typeOf<Array<List<*>>>()
     val expanded = typeOf<Array<List<Any?>>>()
