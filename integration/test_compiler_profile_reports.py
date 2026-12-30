@@ -96,6 +96,30 @@ class PublicReportTest(unittest.TestCase):
             with self.subTest(log=bad):
                 self.assertEqual(observe(bad)["status"], "report_error")
 
+    def test_the_same_property_name_does_not_make_two_reflection_calls(self):
+        from compiler_profile_diagnostics import observations as expected
+        from compiler_profile_inputs import PARTIAL
+        self.assertIn("product", PARTIAL)
+        self.assertEqual(expected("product"), {"REPORT.calls": 2, "REPORT.fallback": []})
+        log = "\n".join((
+            "info: reflekt compilation report: calls=1 constants=0 direct=0 standard=0 indexed=0 fallback=0 "
+            "unsupported=1 supportedCoverage=0.0%",
+            "Product.kt:10:25: info: reflekt decision 1 KOTLIN|boundary.Product|boundary.Product|GET|annotations|0||"
+            "kotlin.String|false Unsupported risk=true",
+            "Product.kt:10:25: info: reflekt REPORT: annotations (unsupported operation requires JVM reflection)",
+        ))
+
+        def observe(text):
+            return observations("product", PROFILES["product"][-1], {"Product": text}, True)
+
+        self.assertEqual(observe(log)["values"]["REPORT.fallback"],
+                         ["10:25 annotations (unsupported operation requires JVM reflection)"])
+        for bad in (log.replace("10:25", "12:35"), log.replace("Product|", "Registry|"),
+                    log.replace("String", "List"), log.replace("Unsupported", "Indexed"),
+                    log.rsplit("\n", 1)[0], log.replace("KOTLIN|", "DSL|")):
+            with self.subTest(bad=bad):
+                self.assertEqual(observe(bad)["status"], "report_error")
+
     def test_a_business_api_must_not_look_like_reflection(self):
         false_positive = "\n".join((
             "info: reflekt compilation report: calls=1 constants=0 direct=0 standard=0 indexed=0 fallback=0 "

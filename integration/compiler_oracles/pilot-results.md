@@ -301,3 +301,9 @@ On macOS, **five additions on 27 shared sites** reversed survivors. Three lost a
 Look up a named companion by class token. The private sibling before it and the companion each inherit a different enum annotation. A later sibling stays cold until queried. A second owner without a companion must visit both its children. At `9a8fa8d4` both K2s loaded the later sibling first and missed both children of the second owner. The unmodified compiler now agrees with Full.
 
 Of 17 paired changes on macOS, 15 repeated earlier credit. **One addition on 24 shared sites** reversed a `creator-rows` survivor, changing which siblings initialized and in what order. Another omitted all nested reads without a prior paired comparison. Five survived and five failed compilation. `store-providers` used 96 K2 launches in 314 s, `service-discovery` and `creator-rows` used 186 in 601 s. Both K2s matched two public warnings in REPORT and STRICT under both settings.
+
+### Application properties on f8f88e33
+
+`product` checks two properties named `annotations`. Only the KClass read and its `isFinal` query belong in the report. With no implicit null check in the application, a false positive on the ordinary getter, business method or print call has a unique source position and a verifiable signature.
+
+Independent replay verified **three additions on nine shared sites**. All three incorrectly warned about all three ordinary calls. One lost the two real queries as well. `owned` had seven invalid reports and two survivors (28 K2 launches in 73 s). `product` retained four invalid reports and two survivors (34 launches in 95 s). The original compiler produced no warnings in REPORT or STRICT under either optimization setting on both K2s on macOS.

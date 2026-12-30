@@ -769,3 +769,12 @@ at_slots hidden-creators creator-rows 162 864 985 1016 1505 1602 1881 2368 3361 
 at_slots hidden-providers store-providers 162 384 864 985 1016 1228 1505 1602 1881 1917 2028 2368 2497 2516 3066 3361 3580 3633 3685 3821 3922 3962 3993 4033 4217 4237 4261
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-vv-hidden store-providers
 ```
+
+On `f8f88e33` run
+
+```bash
+select_plan 5cd9d9ea92498b8135ba7187938459bb2c533b4942686de72eeb4dc341145810
+at_slots product-owned owned 788 915 1277 1530 2348 2665 2844 2954 3937
+at_slots product-shadow product 788 915 1277 1530 2348 2665 2844 2954 3937
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ww-product product
+```
