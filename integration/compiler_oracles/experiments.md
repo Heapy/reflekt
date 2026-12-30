@@ -1120,3 +1120,20 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zn-s
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zn-wire transfers
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zn-board flag-board
 ```
+
+On `2d260efd` run
+
+```bash
+select_plan 2efc6777a98caea7f513a2aa0a67b95acae7b9db27586daf11377ccdd3b6a234
+at_slots fields-prior mail-annotations 32 250 304 343 432 452 494 519 703 1011 1065 1073 1377 1446 1578 1623 1626 2001 2228 2353 2598 2749 3024 3149 3361 3437 3806 4095 4098 4470
+at_slots fields-scanned batch-fields 32 250 304 343 432 452 494 519 703 1011 1065 1073 1096 1377 1446 1578 1623 1626 2001 2228 2353 2598 2749 3024 3149 3361 3371 3437 3547 3806 4095 4098 4470
+at_slots parcel-ordered parcel-order 162 358 369 420 464 700 872 1095 1338 1390 1640 1716 2301 2404 2432 2438 2444 2459 2540 2638 2777 3115 3142 3146 3220 3280 3556 3724 3737 3943 3998 4022 4073 4075 4143 4272 4278 4282 4503 4559
+at_slots invoice-old hub-upgrade 63 415 471 544 581 682 864 1031 1081 1418 1809 2029 2031 2136 2308 2313 2694 2752 3100 3188 3239 3303 3436 3448 3481 3562 3777 3887 3941 4066 4269 4388 4410 4492 4507 4514
+at_slots refresh-service-discovery service-discovery 1643 3484 3569
+at_slots refresh-stock stock 590 1546 1613 1648 1768 1945 2223 2550 3014 3230 3333 3406 3484 3739 3957 4326 4431
+at_slots refresh-archived-annotations archived-annotations 399 487 589 1244 1486 1834 2034 2825 3307 3921 4222 4390
+at_slots refresh-binary-arguments binary-arguments 487 589 1244 1834 3307 4222 4390
+at_slots refresh-transfers transfers 722 2274
+at_slots refresh-flag-board flag-board 3779
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zo-batch batch-fields
+```
