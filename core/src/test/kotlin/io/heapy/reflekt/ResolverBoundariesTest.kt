@@ -68,6 +68,26 @@ private class AnnotationLoader : ClassLoader(ReflektIndex::class.java.classLoade
 }
 
 class ResolverBoundariesTest {
+    private class Diamond : HeaderCases.Left, HeaderCases.Right, HeaderCases.Base()
+
+    @Test fun aRepeatedInterfaceDoesNotEndAnUnsuccessfulSearchBeforeTheClassEdge() {
+        val classes = HeaderClasses(Diamond::class.java.name)
+        val child = classes.loadClass(Diamond::class.java.name).kotlin
+        val entry = TypeEntry(child, emptyList(), emptyList(), null, CLASS_INTERFACE_ANNOTATIONS, null) {}
+        entry.prepareSubclass(Unrelated::class)
+        assertEquals(listOf("base", "left", "right", "root", "remote"), classes.reads)
+    }
+
+    @Test fun anUnindexedPropertyCannotAcquireADeferredAccessorFromAnIndexedOwner() {
+        val index = Lookup(listOf(object : ReflektIndex {
+            override fun formatVersion() = IndexFormat.VERSION
+            override fun register(sink: IndexSink) {
+                sink.addType(Frozen::class, "", "", null, CLASS_INTERFACE_ANNOTATIONS, null) { }
+            }
+        }))
+        assertNull(index.resolveCallable(Frozen::number as CallableReference, accessor = true))
+    }
+
     @Test fun anAbsentProviderDiffersFromIncompleteMetadataAndBlockedOwnersStayLazy() {
         assertNull(linkedConstructorOwner(Unrelated::class))
         val owner = assertNotNull(linkedConstructorOwner(Frozen::class))

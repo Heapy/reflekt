@@ -238,5 +238,15 @@ class CatalogRegistrationTest {
         assertEquals(2, complete.size)
         assertTrue(complete.all { it.function === ref && it.facade == null && it.signature == null })
         assertEquals(setOf("custom()I"), catalog.topLevel.values.single().keys)
+
+        // A null facade is discoverable, but it cannot identify an executable declaration.
+        val lookup = Lookup(listOf(object : ReflektIndex {
+            override fun formatVersion() = IndexFormat.VERSION
+            override fun register(sink: IndexSink) = (sink as CatalogBuilder).include(file)
+        }))
+        lookup.all
+        ref.events.clear()
+        assertNull(lookup.resolveCallable(ref))
+        assertEquals(listOf("owner"), ref.events)
     }
 }

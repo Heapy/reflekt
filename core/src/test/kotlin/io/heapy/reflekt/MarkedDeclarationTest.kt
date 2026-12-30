@@ -8,6 +8,17 @@ import kotlin.reflect.*
 import kotlin.test.*
 
 class MarkedDeclarationTest {
+    @Test fun anAbsentArgumentPreservesTheLocalMirrorWithoutOpeningItsJvmClass() {
+        val mirror = object : KClass<Parent<*>> by Parent::class {}
+        val builder = MetadataBuilder()
+        val failure = NoClassDefFoundError("missing/Api").apply { initCause(ClassNotFoundException("missing.Api")) }
+        val absent = builder.missingType(failure, true)
+        val token = builder.classType(mirror, false, false, KTypeProjection.invariant(absent))
+        assertSame<KClassifier?>(mirror, token.classifier)
+        assertSame(absent, token.arguments.single().type)
+        assertNull(absent.classifier)
+    }
+
     private open class Parent<T> { fun relay(value: T): T = value }
     private class Plain : Parent<List<(String) -> Int>>()
     private class Marked : Parent<List<String.() -> Int>>()

@@ -10,6 +10,26 @@ import kotlin.reflect.*
 import kotlin.test.*
 
 class CallerHeadersTest {
+    @Test fun propertyAnnotationsDoNotSelectTheGetterCaller() {
+        val classes = HeaderClasses()
+        val builder = MetadataBuilder(true)
+        val flags = FUNCTION_CALL_HEADERS or FUNCTION_METHOD_ANNOTATIONS
+        val property = builder.deferredAnnotations(false, false) {
+            classes.reads += "property"
+            listOf(Deprecated("property"))
+        }
+        builder.add(Target::item, Reflection.typeOf(Function1::class.java,
+            KTypeProjection.invariant(typeOf<Target>()), KTypeProjection.invariant(classes.token(HeaderCases.Right::class))),
+            flags, property) { null }
+        builder.getterAnnotations(listOf(Deprecated("getter")))
+        builder.plainParameter(null, PARAMETER_INSTANCE)
+        val fn = builder.build().functions.getValue(Target::item)
+        assertEquals(Deprecated("property"), fn.annotations.single())
+        assertEquals(listOf("property"), classes.reads)
+        assertEquals(Deprecated("getter"), readMember(Target::item, fn).annotations.single())
+        assertEquals(listOf("property", "right"), classes.reads)
+    }
+
     private class Target(val input: Any?) {
         fun convert(value: Any?) = value
         var item: Any? = null

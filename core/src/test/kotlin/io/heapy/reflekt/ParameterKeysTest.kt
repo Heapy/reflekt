@@ -11,6 +11,29 @@ import kotlin.reflect.*
 import kotlin.test.*
 
 class ParameterKeysTest {
+    @Test fun identityBindingRequiresTheExactKeysPublishedByASharedFunction() {
+        val shared = sharedFunctionReference(Owner::class, "write", "write(Ljava/lang/String;)V", 2)
+        fun declaration(key: KFunction<*>, generic: Boolean) = buildMetadata {
+            if (generic) declare(key, "T", KVariance.INVARIANT)
+            add(key, typeOf<(Owner, String) -> Unit>(), FUNCTION_PUBLIC, emptyList(), method.body)
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("value", PARAMETER_VALUE)
+        }.functions.getValue(key)
+        val fn = declaration(shared, true)
+        val published = fn.parameters
+        assertTrue(fn.ownsNativeKeys(published))
+        assertFalse(fn.ownsNativeKeys(fn.slots))
+        assertFalse(fn.ownsNativeKeys(published.toList()))
+        val plain = declaration(shared, false)
+        assertFalse(plain.ownsNativeKeys(plain.parameters))
+        val ordinary = declaration(Owner::write, true)
+        assertFalse(ordinary.ownsNativeKeys(ordinary.parameters))
+        val obj = Owner("first")
+        val args = mapOf(plain.parameters.first() to obj, plain.parameters.last() to "updated")
+        assertEquals(Unit, fn.callBy(args))
+        assertEquals("updated", obj.field)
+    }
+
     private annotation class Tag(val value: String)
     @Repeatable annotation class Label(val value: String)
 

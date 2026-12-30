@@ -11,6 +11,38 @@ import kotlin.reflect.*
 import kotlin.test.*
 
 class DescriptorParameterTest {
+    @Test fun successfulResolutionStopsConsultingTheProvidersBound() {
+        val classes = HeaderClasses()
+        var available = true
+        val bound = object : KType by classes.token() {
+            override val classifier: KClassifier get() {
+                check(available) { "A resolved classifier revisited its provider" }
+                return classes.child
+            }
+        }
+        val exposed = DescriptorVariables.deferred(variable(bound))
+        assertTrue(classes.reads.isEmpty())
+        assertEquals("T", exposed.name)
+        assertEquals(listOf("child", "base"), classes.reads)
+        available = false
+        assertTrue(exposed.isReified)
+        assertEquals(KVariance.OUT, exposed.variance)
+        assertSame(bound, exposed.upperBounds.single())
+    }
+
+    @Test fun anUnrepresentableFlexibleCollectionKeepsItsOriginalBounds() {
+        val parameter = variable(HeaderClasses().token())
+        val argument = KTypeProjection.invariant(Reflection.typeOf(parameter))
+        val lower = Reflection.mutableCollectionType(TypeReference(List::class, listOf(argument), false))
+        val upper = TypeReference(List::class, listOf(argument), true)
+        val platform = Reflection.platformType(lower, upper)
+        val signature = TypeReference(Function0::class, listOf(KTypeProjection.invariant(platform)), false)
+        val variables = assertIs<DescriptorVariables>(
+            DescriptorSignature.variables(emptyList(), signature, FUNCTION_PUBLIC, false, genericOwner = true, property = false)
+        )
+        assertSame(platform, variables.result)
+    }
+
     private class Owner<T>
 
     private fun variable(vararg bounds: KType, owner: Any = Owner::class): KTypeParameter =

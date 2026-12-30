@@ -8,6 +8,18 @@ import kotlin.reflect.*
 import kotlin.test.*
 
 class BoundProjectionTest {
+    @Test fun aStarBindingErasesAnArrayToObjectEvenWhenTheOldVariableHadANarrowBound() {
+        val builder = MetadataBuilder()
+        builder.declare(Parent::class, "C", KVariance.INVARIANT)
+        builder.bounds(0, typeOf<Number>())
+        val token = builder.parameterType(0, false)
+        val key = assertIs<KTypeParameter>(token.classifier)
+        val array = builder.classType(Array<Number>::class, false, false, KTypeProjection.invariant(token))
+        val projected = assertNotNull(array.project(mapOf(key to KTypeProjection.STAR), emptyMap()))
+        assertEquals(Array<Any>::class.java, assertIs<KClass<*>>(projected.classifier).java)
+        assertEquals(listOf(KTypeProjection.STAR), projected.arguments)
+    }
+
     private open class Parent<C>
     private class Child : Parent<Int>()
 
