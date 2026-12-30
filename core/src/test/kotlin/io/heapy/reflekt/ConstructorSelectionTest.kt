@@ -2,11 +2,14 @@ package io.heapy.reflekt
 
 import io.heapy.reflekt.access.hasAccessGrant
 import io.heapy.reflekt.index.TypeEntry
+import io.heapy.reflekt.invocation.isOmitted
 import io.heapy.reflekt.invocation.sharedFunctionReference
+import io.heapy.reflekt.metadata.buildMetadata
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.resolution.indexedAccessible
 import io.heapy.reflekt.resolution.matchingConstructors
 import io.heapy.reflekt.resolution.setIndexedAccessible
+import io.heapy.reflekt.selection.ConstructorResolver
 import kotlin.reflect.*
 import kotlin.test.*
 
@@ -14,6 +17,44 @@ class ConstructorSelectionTest {
     class Owner(val id: Int) {
         constructor(text: String) : this(text.length)
         constructor() : this(0)
+    }
+
+    private class Defaults(val size: Int = 0, val text: String) {
+        constructor(value: String = "default") : this(value.length, value)
+        constructor(code: Byte = 1) : this(code.toInt(), "byte")
+    }
+
+    @Test fun singleAndAllOptionalConstructorsHaveIndependentSelectionRules() {
+        val required: KFunction2<Int, String, Defaults> = ::Defaults
+        val optional: KFunction1<String, Defaults> = ::Defaults
+        val second: KFunction1<Byte, Defaults> = ::Defaults
+        fun choices(count: Int) = ConstructorResolver(buildMetadata {
+            add(required, typeOf<(Int, String) -> Defaults>(), FUNCTION_CONSTRUCTOR, emptyList()) { args ->
+                Defaults(args[0] as Int, args[1] as String)
+            }
+            plainParameter("size", PARAMETER_VALUE or PARAMETER_OPTIONAL)
+            plainParameter("text", PARAMETER_VALUE)
+            if (count > 0) {
+                add(optional, typeOf<(String) -> Defaults>(), FUNCTION_CONSTRUCTOR, emptyList()) {
+                    if (isOmitted(it[0])) Defaults(value = "default") else Defaults(it[0] as String)
+                }
+                plainParameter("value", PARAMETER_VALUE or PARAMETER_OPTIONAL)
+            }
+            if (count > 1) {
+                add(second, typeOf<(Byte) -> Defaults>(), FUNCTION_CONSTRUCTOR, emptyList()) { error("ambiguous") }
+                plainParameter("code", PARAMETER_VALUE or PARAMETER_OPTIONAL)
+            }
+            complete(COMPLETE_CONSTRUCTORS)
+        })
+        val one = choices(0)
+        assertNull(one.optionalConstructor())
+        assertEquals(7, assertIs<Defaults>(assertNotNull(one.single).call(7, "given")).size)
+        val two = choices(1)
+        assertNull(two.single)
+        val selected = assertNotNull(two.optionalConstructor())
+        assertEquals("default", assertIs<Defaults>(selected.callBy(emptyMap())).text)
+        assertEquals(3, assertIs<Defaults>(selected.call("abc")).size)
+        assertNull(choices(2).optionalConstructor())
     }
 
     @Test fun cachedConstructorPlansNeverPublishAGrantWithTheSharedDeclaration() {

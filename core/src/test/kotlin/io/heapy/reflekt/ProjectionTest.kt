@@ -73,6 +73,37 @@ class ProjectionTest {
         assertTrue(mutable.hasTypeMarkers())
     }
 
+    @Test fun substitutionDoesNotRebuildUnchangedAndOpaqueMethodArguments() {
+        val builder = MetadataBuilder()
+        builder.declare(ProjectionOwner::class, "T", KVariance.INVARIANT)
+        val variable = builder.parameterType(0, false)
+        val key = variable.classifier as KTypeParameter
+        val leaf = object : KType by typeOf<Unit>() {
+            override val classifier: KClassifier? get() = error("No arguments to normalize")
+        }
+        val foreign = projection(null, KTypeProjection.covariant(leaf))
+        val unchanged = typeOf<Map<String, List<*>>>()
+        for (replacement in listOf(leaf, foreign, unchanged)) {
+            val bindings = mapOf(key to KTypeProjection.invariant(replacement))
+            assertSame(replacement, variable.projectMember(bindings, null, true, true))
+        }
+    }
+
+    @Test fun aNestedProjectionWithUnknownMutabilityInvalidatesTheEntireSubstitution() {
+        val builder = MetadataBuilder()
+        builder.declare(ProjectionOwner::class, "T", KVariance.INVARIANT)
+        val variable = builder.parameterType(0, false)
+        val view = builder.projectedClassType(List::class, false, false, intArrayOf(0),
+            KTypeProjection.covariant(typeOf<String>()))
+        val opaque = projection(List::class, KTypeProjection.invariant(view))
+        val parent = projection(Pair::class, text, KTypeProjection.invariant(opaque))
+        val binding = mapOf(variable.classifier as KTypeParameter to KTypeProjection.invariant(parent))
+        // A non-generic method visits the original variable before binding it.
+        assertSame(parent, variable.projectMember(binding, null, true, false))
+        assertNull(variable.projectMember(binding, null, true, true))
+        assertSame(parent, variable.projectMember(binding, null, false, true))
+    }
+
     @Test fun externalArgumentsAreReadOnceDuringNullabilityProjection() {
         var reads = 0
         val external = object : KType by typeOf<ProjectionOwner<Int>>() {

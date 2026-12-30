@@ -12,6 +12,8 @@ class InheritedValueArgumentsTest {
     private open class Parent<T>
     private class Numbers : Parent<Code>()
     private class Text : Parent<Label>()
+    private class Plain : Parent<String>()
+    private class Forward<T> : Parent<T>()
 
     private fun parent(nullable: Boolean, invoke: PairInvoker) = buildMetadata {
         declare(Parent::class, "T", KVariance.INVARIANT)
@@ -71,6 +73,44 @@ class InheritedValueArgumentsTest {
         assertNull(text.call(Text(), null))
         assertEquals(Label("ok"), text.call(Text(), Label("ok")))
         assertFailsWith<IllegalArgumentException> { text.call(Text(), "raw") }
+    }
+
+    @Test fun bindingOneGenericEdgeDoesNotAdaptExistingConcreteValueSlots() {
+        val original = PairInvoker { _, argument -> argument }
+        val table = buildMetadata {
+            declare(Parent::class, "T", KVariance.INVARIANT)
+            val method = SharedFunction(2, Parent::class.java, "fixed", "fixed(I)I")
+            addPlain(method, FUNCTION_DECLARED or FUNCTION_PAIR_BODY, typeOf<Code>(), typeOf<Parent<*>>(),
+                typeOf<Code>(), original)
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("value", PARAMETER_VALUE or PARAMETER_UNBOXES_VALUE)
+            complete(COMPLETE_FUNCTIONS)
+        }
+        val fn = link(Numbers::class, typeOf<Parent<Code>>(), table) { error("already a value slot") }
+        assertSame(original, fn.body)
+        assertEquals(Code(4), fn.call(Numbers(), Code(4)))
+        assertFailsWith<IllegalArgumentException> { fn.call(Numbers(), 4) }
+    }
+
+    @Test fun unrelatedBindingsLeaveOrdinaryAndStillGenericSlotsErased() {
+        val invoke = PairInvoker { _, value -> value }
+        val parent = parent(false, invoke)
+        val plain = link(Plain::class, typeOf<Parent<String>>(), parent) { error("unrelated") }
+        assertSame(invoke, plain.body)
+        assertEquals(2, plain.call(Plain(), 2))
+        val builder = MetadataBuilder().apply {
+            declare(Forward::class, "T", KVariance.INVARIANT)
+            bounds(0, typeOf<Any?>())
+            supertypes(listOf(classType(Parent::class, false, false,
+                KTypeProjection.invariant(parameterType(0, false)))))
+            valueArgument(Code::class, false) { error("still generic") }
+            complete(COMPLETE_DECLARED_FUNCTIONS)
+        }
+        val model = builder.buildFor(Forward::class, linkingClass(CLASS_LINK_MEMBERS)) { parent }
+        val forwarded = model.functions.values.single()
+        assertSame(invoke, forwarded.body)
+        assertEquals(model.typeParameters!!.single(), forwarded.parameters.last().type.classifier)
+        assertNull(forwarded.call(Forward<Code>(), null))
     }
 
     @Test fun theFirstBoxSnapshotsEverySlotOfACovariantBorrowedArray() {
