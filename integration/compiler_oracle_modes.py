@@ -7,6 +7,7 @@ import re
 import compiler_profile_history as history
 from compiler_audit import attempt, load_adapters, register_providers, sample, support
 from compiler_campaign import inputs
+from compiler_oracle_runtimes import check_runtimes
 from compiler_mutation.evidence import save
 from compiler_mutation.plan import TOOLS, VERSIONS, file_hash
 from compiler_mutation.runner import MARKER, artifact, execute, normalize
@@ -172,12 +173,21 @@ def mode_contract(profile, mode):
     return expected
 
 
-def check(cp, root, profile, jar):
+def check(cp, root, profile, jar, *, applications=None):
     sources = units(profile)
     base = root / profile
     base.mkdir(parents=True)
     extra = support(root, profile, cp, jar)
-    oracle = attempt(cp, base / "oracle", profile, None, extra, controls=root)
+
+    def observe(command, log, timeout):
+        if applications is not None and log.name == "application.log":
+            key = root.name, log.parent.name
+            if key in applications:
+                raise ValueError(f"Duplicate application for {key}")
+            applications[key] = (command, timeout)
+        return execute(command, log, timeout)
+
+    oracle = attempt(cp, base / "oracle", profile, None, extra, controls=root, launch=observe)
     if oracle["status"] != "ok" or oracle["values"] != {"application": PROFILES[profile][-1]}:
         raise ValueError(f"Invalid reference in {base}")
     if profile in CLEAN_HISTORIES:
@@ -199,7 +209,7 @@ def check(cp, root, profile, jar):
 
         def launch(command, log, timeout):
             if log.stem not in sources:
-                return execute(command, log, timeout)
+                return observe(command, log, timeout)
             if log.stem != sources[len(checked)]:
                 raise ValueError(f"Unexpected compilation order in {path}")
             disabled = mode == "disabled"
@@ -248,16 +258,27 @@ def main():
     parser.add_argument("--adapters", type=Path, default=TOOLS / "build/adapters.json",
                         help="Classpath manifest from mutationAdapters, required only for Lite profiles")
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--runtime-java", action="append", type=Path, default=[], metavar="JAVA",
+                        help="Also run the JVM applications from directories and JARs with this java executable. "
+                             "Repeat for more JDKs. Excludes incremental histories.")
     parser.add_argument("profile", choices=sorted([*mode_profiles(adapters=True), *PORTABLE_PROFILES]))
     args = parser.parse_args()
+    javas = [java.resolve() for java in args.runtime_java]
+    if javas and args.profile in history.NAMES:
+        parser.error("--runtime-java requires a JVM profile without incremental edits")
+    if len(set(javas)) != len(javas) or any(not java.is_file() or not os.access(java, os.X_OK) for java in javas):
+        parser.error("--runtime-java expects distinct java executables")
     paths, _ = inputs(args.inputs)
     if args.profile in ADAPTER_PROFILES:
         load_adapters(paths, args.adapters)
     out, jar = args.out.resolve(), args.jar.resolve()
     out.mkdir(parents=True)
-    counts = {v: check(paths[v], out / v, args.profile, jar) for v in VERSIONS}
+    applications = {} if javas else None
+    counts = {v: check(paths[v], out / v, args.profile, jar, applications=applications) for v in VERSIONS}
     save(out / "modes.json", dict(purpose="control-only", profile=args.profile, compiler=file_hash(jar), warnings=counts))
     print(counts)
+    if javas:
+        print("Runtime checks", check_runtimes(out, args.profile, counts, applications, javas))
 
 
 if __name__ == "__main__":

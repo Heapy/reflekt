@@ -235,7 +235,11 @@ For `lite`, `lite-owners`, `lite-parents` and `facades`, prepare `mutationAdapte
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-modes intersections
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-facades facades
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-tags portable-tags
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-order route-order \
+    --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java"
 ```
+
+Set `JDK21` to a second JDK for the last example. Each `--runtime-java` replays every successful JVM control from class directories and from JARs, preserving caller, services and classpath order. It compares each application with that K2 and mode's raw value. A mismatch, malformed log, timeout or failed launch makes the check fail. Inspect `runtimes.json` and the per-run logs. This optional check skips recompilation, excludes incremental edit histories and carries no mutation credit.
 
 Portable profiles skip the JVM pass matrix. Both policies must compile complete catalogs silently and emit identical classes. For the three readers with compile-only markers, the producers must match. STRICT must reject the reader with exactly the unresolved marker errors and name lookups at the REPORT sites. These rejections never earn credit.
 
