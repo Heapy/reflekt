@@ -179,7 +179,11 @@ public class MetadataBuilder internal constructor() {
         }
         current = reference
         callableType = signature
-        callableBits = flags
+        // Full parameter keys expose native intersections. Give the return
+        // type the same representation, including nested uses of T & Any.
+        callableBits = if (fullReferences && signature is TypeReference &&
+            signature.arguments.lastOrNull()?.type?.hasTypeMarkers(includeDefinite = true) == true
+        ) flags or FUNCTION_MARKED_RETURN else flags
         callableAnnotations = annotations
         // A constructor exposes the declaring class's parameters, including their recursive bounds.
         val parameters = if (flags and FUNCTION_CONSTRUCTOR != 0) typeParameters.orEmpty() else methodParameters

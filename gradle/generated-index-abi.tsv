@@ -48,3 +48,4 @@
 44	breaking	24135a3b0a71305457293a681bd39d414b5c1f1dbed6de2fad8245679705a72b	Checked primitive guards and typed constructors call rejectPrimitive and constructionFailure. Format 43 runtimes lack both helpers.
 44	compatible	b8d83a6f172ac9aa1de86990de6619ce8c8eb29771fedb585ae3c7767b1e5d5d	PARAMETER_UNBOXES_VALUE is an optional binding hint. Older rows retain their existing conversion order.
 45	breaking	9184ee2727bc23dc21c8802069d9832b4a0dda0dcbf4f3efec11057a30793d50	Children that bind a parent parameter to a value class register its JVM representation through MetadataBuilder.valueArgument. Format 44 lacks this method.
+45	compatible	2ccd09a17688ef2e976f794684c5b150d1e6b750c5f8e3693666b23c0aa0b9ba	The runtime overloads hasTypeMarkers for return types. Providers keep their entry points. Older private setter rows retain indexed keys.

@@ -1,13 +1,12 @@
 package io.heapy.reflekt.access;
 
-import io.heapy.reflekt.invocation.ArgumentBinderKt;
 import io.heapy.reflekt.invocation.GeneratedFunction;
 import io.heapy.reflekt.invocation.IndexedInvoker;
+import io.heapy.reflekt.invocation.ParameterKeys;
 import java.lang.annotation.Annotation;
 import java.util.List;
 import java.util.Map;
 import kotlin.Unit;
-import kotlin.jvm.internal.CallableReference;
 import kotlin.jvm.internal.Intrinsics;
 import kotlin.reflect.*;
 
@@ -42,9 +41,7 @@ abstract class Accessor<R, V, P extends KProperty<V>> implements KFunction<R>, K
         List<KParameter> existing = keys;
         if (existing != null) return existing;
         // Do not run function callbacks under the publication lock.
-        List<KParameter> aliases = ArgumentBinderKt.parameterKeys(
-            function.getParameters(), CallableReference.NO_RECEIVER, -1, false
-        );
+        List<KParameter> aliases = ParameterKeys.getter(property, function.getParameters());
         synchronized (this) {
             if (keys == null) keys = aliases;
             return keys;

@@ -101,8 +101,8 @@ public fun declarationOwner(callable: KCallable<*>): KClass<*>? {
 
 @OptIn(ExperimentalContextParameters::class)
 internal fun GeneratedFunction.isContextProperty(): Boolean {
-    if (reference !is KProperty<*> || parameters.isEmpty()) return false
-    for (parameter in parameters) if (parameter.kind == KParameter.Kind.CONTEXT) return true
+    if (reference !is KProperty<*> || slots.isEmpty()) return false
+    for (parameter in slots) if (parameter.kind == KParameter.Kind.CONTEXT) return true
     return false
 }
 

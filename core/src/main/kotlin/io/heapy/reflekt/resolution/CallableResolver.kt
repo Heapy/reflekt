@@ -74,7 +74,7 @@ private fun Lookup.resolveDeclaration(
     for ((key, fn) in functions) {
         if (key is CallableReference && key.matches(ref)) {
             val identity = if (contexts == null) receiver else ref
-            return BoundFunction(fn, receiver, contexts, identity, details.grantFor(fn, ref))
+            return BoundFunction(fn, receiver, contexts, identity, details.grantFor(fn, ref), ref)
         }
     }
     return null

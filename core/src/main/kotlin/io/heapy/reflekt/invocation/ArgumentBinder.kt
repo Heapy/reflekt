@@ -21,10 +21,10 @@ private fun GeneratedFunction.checkArity(args: Arguments, count: Int) {
 // A bad unbox-impl receiver fails before JVM access, class initialization or argument conversion.
 private fun GeneratedFunction.checkValueArguments(args: Arguments, bound: BoundFunction? = null) {
     if (bits and GeneratedFunction.UNBOXES_VALUES == 0) return
-    for (i in 0 until (bound?.parameters?.size ?: parameterCount)) {
+    for (i in 0 until (bound?.slots?.size ?: parameterCount)) {
         val value = args[i] ?: continue
         if (value === omittedArgument) continue
-        val parameter = parameters[bound?.physical(i) ?: i]
+        val parameter = slots[bound?.physical(i) ?: i]
         if (parameter is ParameterMetadata && parameter.unboxesValue) {
             require(parameter.token.erasedClass()?.isInstance(value) == true)
         }
@@ -45,7 +45,7 @@ internal fun InvocationView.positional(args: Arguments, continuation: Continuati
     val target = declaration
     val bound = this as? BoundFunction
     val rawSuspend = target.isSuspend && continuation == null
-    val count = (bound?.parameters?.size ?: target.parameterCount) + if (rawSuspend) 1 else 0
+    val count = (bound?.slots?.size ?: target.parameterCount) + if (rawSuspend) 1 else 0
     target.checkArity(args, count)
     target.checkValueArguments(args, bound)
     if (this !== target) {
@@ -88,11 +88,11 @@ private fun <P> InvocationView.bindNamed(
     val bound = this as? BoundFunction
     bound?.fill(values, positional = null)
     var firstDefault = target.parameterCount
-    for (i in 0 until (bound?.parameters?.size ?: target.parameterCount)) {
+    for (i in 0 until (bound?.slots?.size ?: target.parameterCount)) {
         val index = bound?.physical(i) ?: i
         val key = keys[i]
         values[index] = if (key in args) args[key] else {
-            val parameter = target.parameters[index]
+            val parameter = target.slots[index]
             if (parameter.isOptional && (useOverrideDefaults || !parameter.hasOverrideDefault())) {
                 firstDefault = minOf(index, firstDefault)
                 omittedArgument
@@ -122,7 +122,7 @@ else omittedArgument
 
 /** Check logical receivers before access. Only a JVM instance needs a separate receiver type check. */
 private fun GeneratedFunction.validateReceiver(args: Arguments, defaults: Boolean): Boolean {
-    val receiver = parameters.firstOrNull() ?: return false
+    val receiver = slots.firstOrNull() ?: return false
     val value = args.firstOrNull()
     // The JVM static method omits its object instance. Full checks that logical slot before access.
     if (receiver is ParameterMetadata && receiver.objectReceiver) {
@@ -138,7 +138,7 @@ private fun GeneratedFunction.validateReceiver(args: Arguments, defaults: Boolea
 internal fun GeneratedFunction.validateArguments(args: Arguments) {
     var defaults = false
     for (i in 0 until parameterCount) {
-        if (args[i] === omittedArgument && parameters[i].isOptional) {
+        if (args[i] === omittedArgument && slots[i].isOptional) {
             defaults = true
             break
         }
@@ -181,7 +181,7 @@ internal fun KParameter.erasedClass(): Class<*>? = type.erasedClass()
 /** Validate a later supplied slot before running an earlier default. Never retry a call. */
 private fun GeneratedFunction.validate(index: Int, value: Any?, defaults: Boolean) {
     if (value === omittedArgument) return
-    val parameter = parameters[index]
+    val parameter = slots[index]
     if (parameter is ParameterMetadata && parameter.anyErasure) return
     val original = if (parameter !is ErasedParameter) null else if (defaults) parameter.defaults else parameter.direct
     val target = original ?: parameter.erasedClass() ?: return

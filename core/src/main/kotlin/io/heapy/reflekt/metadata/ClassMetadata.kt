@@ -22,6 +22,7 @@ import kotlin.jvm.internal.MutablePropertyReference2Impl
 import kotlin.jvm.internal.PropertyReference0Impl
 import kotlin.jvm.internal.PropertyReference2Impl
 import kotlin.jvm.internal.ClassReference
+import kotlin.jvm.internal.KTypeBase
 import kotlin.jvm.internal.Reflection
 import kotlin.jvm.internal.ReflectionFactory
 import kotlin.jvm.internal.TypeReference
@@ -212,12 +213,14 @@ public fun KAnnotatedElement.annotationSource(): KAnnotatedElement {
     return if (type is TypeReference) type.arguments as? MarkedList<*> ?: type else type
 }
 
-internal fun KType.hasTypeMarkers(): Boolean {
-    if (this is DefinitelyNotNull) return raw.hasTypeMarkers()
+internal fun KType.hasTypeMarkers(): Boolean = hasTypeMarkers(includeDefinite = false)
+
+internal fun KType.hasTypeMarkers(includeDefinite: Boolean): Boolean {
+    if (this is DefinitelyNotNull) return includeDefinite || raw.hasTypeMarkers()
     if (this !is TypeReference) return false
     val slots = arguments
     if (slots is MarkedList<*>) return true
-    for (slot in slots) if (slot.type?.hasTypeMarkers() == true) return true
+    for (slot in slots) if (slot.type?.hasTypeMarkers(includeDefinite) == true) return true
     return false
 }
 
@@ -225,8 +228,9 @@ internal fun KType.isDefinite(parameter: KTypeParameter): Boolean {
     if (this is DefinitelyNotNull) return true
     if (isMarkedNullable) return false
     val raw = Reflection.typeOf(parameter)
-    // An unrelated implementation can have identity equality even for an ordinary use of T.
-    return javaClass == raw.javaClass && this != raw
+    // Full can use different implementations for a declaration and a factory
+    // token. An unrelated KType can have identity equality even for plain T.
+    return (javaClass == raw.javaClass || this is KTypeBase && raw is KTypeBase) && this != raw
 }
 
 private fun KType.withoutNull(): KType? {

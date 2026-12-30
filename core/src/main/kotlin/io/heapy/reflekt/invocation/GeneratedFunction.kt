@@ -57,7 +57,7 @@ internal class GeneratedFunction(
     @JvmField val reference: KCallable<*>, @JvmField val signature: KType,
     @JvmField val bits: Int, @JvmField val metadata: List<Annotation>?,
     override val typeParameters: List<KTypeParameter>, @JvmField internal val body: (Arguments) -> Any?,
-    override val parameters: List<KParameter>, @JvmField val getterAnnotations: List<Annotation>?, @JvmField val delegate: ((Arguments) -> Any?)?,
+    parameters: List<KParameter>, @JvmField val getterAnnotations: List<Annotation>?, @JvmField val delegate: ((Arguments) -> Any?)?,
 ) : InvocationView() {
     companion object {
         // Synthesized by the builder so ordinary invocations never scan the parameter table.
@@ -68,6 +68,10 @@ internal class GeneratedFunction(
     }
 
     override val declaration get() = this
+    @JvmField val slots = parameters
+    @Volatile private var keys: List<KParameter>? = null
+    override val parameters get() = if (!fullReferences) slots
+        else keys ?: ParameterKeys.of(reference, slots, bits).also { keys = it }
     val isConstructor get() = has(FUNCTION_CONSTRUCTOR)
 
     val reflectedVisibility get() = when (bits and (FUNCTION_VISIBILITY_MASK or INVISIBLE_INHERITED_SETTER)) {

@@ -22,7 +22,7 @@ internal fun IrFunction.modifierBits(property: IrProperty?, accessor: IrSimpleFu
     if (returnType.hasTypeMarkers()) bits = bits or FUNCTION_MARKED_RETURN
     if (property?.isLateinit == true) bits = bits or FUNCTION_LATEINIT
     if (property?.isConst == true) bits = bits or FUNCTION_CONST
-    if (property != null) bits = bits or if (property.setter == this) FUNCTION_SETTER else property.accessBits()
+    if (property != null) bits = bits or property.accessBits(this)
     if (parameters.any { it.kind == IrParameterKind.ExtensionReceiver }) bits = bits or FUNCTION_EXTENSION
     return bits
 }
@@ -49,10 +49,14 @@ internal val IrSimpleFunction.staticOwner: IrDeclarationParent?
         else -> null
     }
 
-private fun IrProperty.accessBits(): Int {
+private fun IrProperty.accessBits(function: IrFunction): Int {
+    val writer = setter
+    if (writer != null && function === writer) {
+        return if (emitsAccessor(writer)) FUNCTION_SETTER or FUNCTION_SETTER_METHOD else FUNCTION_SETTER
+    }
     var bits = if (backingField != null) FUNCTION_FIELD else 0
     if (getter?.let(::emitsAccessor) == true) bits = bits or FUNCTION_GETTER_METHOD
-    if (setter?.let(::emitsAccessor) == true) bits = bits or FUNCTION_SETTER_METHOD
+    if (writer != null && emitsAccessor(writer)) bits = bits or FUNCTION_SETTER_METHOD
     return bits
 }
 

@@ -381,11 +381,11 @@ private fun GeneratedFunction.inherit(
     val bindings = if (typeParameters.isEmpty()) arguments else HashMap(arguments).apply {
         method = bindMethodParameters(key, arguments, this, substituteVariance) ?: return null
     }
-    val inputs = ArrayList<KParameter>(parameters.size)
-    val types = ArrayList<KTypeProjection>(parameters.size + 1)
+    val inputs = ArrayList<KParameter>(slots.size)
+    val types = ArrayList<KTypeProjection>(slots.size + 1)
     var bits = inheritedBits(projection.jvmDispatch)
     var boxes: MutableList<IndexedValue<ValueArgument>>? = null
-    for (input in parameters) {
+    for (input in slots) {
         val slot = input as ParameterMetadata
         val type = if (input.index == 0) child
         else slot.token.projectMember(bindings, null, substituteVariance, method.isNotEmpty()) ?: return null
@@ -403,7 +403,7 @@ private fun GeneratedFunction.inherit(
     val result = signature.arguments.last().type?.projectMember(bindings, null, substituteVariance, method.isNotEmpty()) ?: return null
     types.add(KTypeProjection.invariant(result))
     val signature = (signature.classifier as KClass<*>).token(types, false)
-    if (result.hasTypeMarkers()) bits = bits or FUNCTION_MARKED_RETURN
+    if (result.hasTypeMarkers(includeDefinite = true)) bits = bits or FUNCTION_MARKED_RETURN
     val invoke = if (boxes == null) body else {
         bits = bits and FUNCTION_PAIR_BODY.inv()
         ValueArgumentBody(body, boxes)
@@ -446,31 +446,31 @@ private fun GeneratedFunction.withImplementation(
     val physical = if (annotated) method else this
     val stored = if (annotated) frozen?.declaration() else null
     val getter = reference is KProperty<*> && !isSetter
-    val slots = if (method === this && frozen == null) parameters else implementationParameters(method, frozen)
+    val inputs = if (method === this && frozen == null) slots else implementationParameters(method, frozen)
     return GeneratedFunction(reference, signature, flags, if (getter) metadata else stored ?: physical.metadata,
-        typeParameters, body, slots, if (getter) stored ?: physical.getterAnnotations else physical.getterAnnotations, delegate)
+        typeParameters, body, inputs, if (getter) stored ?: physical.getterAnnotations else physical.getterAnnotations, delegate)
 }
 
 // Preserve the declaration's projected types and names. The JVM accessor supplies annotations for
 // context and extension receivers as well as serialized setter values, independently of method flags.
 private fun GeneratedFunction.implementationParameters(next: GeneratedFunction, frozen: BridgeAnnotations?): List<KParameter> {
     var copy: ArrayList<KParameter>? = null
-    for (i in 1 until parameters.size) {
-        val slot = parameters[i] as ParameterMetadata
+    for (i in 1 until slots.size) {
+        val slot = slots[i] as ParameterMetadata
         if (slot.name == null && slot.kind == KParameter.Kind.VALUE) continue
-        val actual = frozen?.parameter(i) ?: (next.parameters[i] as ParameterMetadata).metadata
+        val actual = frozen?.parameter(i) ?: (next.slots[i] as ParameterMetadata).metadata
         if (slot.metadata === actual) continue
         val erased = slot as? ErasedParameter
-        if (copy == null) copy = ArrayList(parameters)
+        if (copy == null) copy = ArrayList(slots)
         copy[i] = ErasedParameter(i, slot.name, slot.token, slot.bits, actual,
             reference, isSetter, erased?.direct, erased?.defaults)
     }
-    return if (copy == null) parameters else Collections.unmodifiableList(copy)
+    return if (copy == null) slots else Collections.unmodifiableList(copy)
 }
 
 internal fun GeneratedFunction.overrides(parent: GeneratedFunction, owner: List<KTypeParameter>): Boolean {
     if (name != parent.name || (reference is KProperty<*>) != (parent.reference is KProperty<*>)) return false
-    if (parameters.size != parent.parameters.size || isSuspend != parent.isSuspend) return false
+    if (slots.size != parent.slots.size || isSuspend != parent.isSuspend) return false
     if (typeParameters.size != parent.typeParameters.size) return false
     val binding = if (typeParameters.isEmpty()) emptyMap() else HashMap<KTypeParameter, KTypeProjection>().apply {
         // Both views are already projected onto this owner. Only callable parameters change identity.
@@ -487,9 +487,9 @@ internal fun GeneratedFunction.overrides(parent: GeneratedFunction, owner: List<
 }
 
 private fun GeneratedFunction.sameInputs(parent: GeneratedFunction, binding: Map<KTypeParameter, KTypeProjection>): Boolean {
-    for (index in parameters.indices) {
-        val own = parameters[index] as ParameterMetadata
-        val other = parent.parameters[index] as ParameterMetadata
+    for (index in slots.indices) {
+        val own = slots[index] as ParameterMetadata
+        val other = parent.slots[index] as ParameterMetadata
         if (own.kind != other.kind) return false
         if (own.type != other.type && own.type != other.type.project(binding)) return false
     }
