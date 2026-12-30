@@ -168,7 +168,7 @@ class ParameterKeysTest {
         }
     }
 
-    @Test fun aMissingDefaultDoesNotPreventBindingOrHideUnrelatedFailures() {
+    @Test fun anUnreadableMirrorDoesNotPreventBindingOrHideUnrelatedFailures() {
         val tagged = ParameterMetadata(1, "value", typeOf<String>(), PARAMETER_VALUE,
             listOf(Label("stored")), Owner::write, false)
         val declared = listOf(slots.first(), tagged)
@@ -180,14 +180,17 @@ class ParameterKeysTest {
         }
         val missing = IncompleteAnnotationException(Label::class.java, "value")
         val owner = Owner("first")
-        for (error in listOf(missing, InvocationTargetException(missing))) {
+        val container = IllegalAccessError("private repeatable annotation")
+        for (error in listOf(missing, InvocationTargetException(missing), InvocationTargetException(container))) {
             val selected = select(error)
             assertSame(declared, selected)
+            assertEquals<List<Annotation>>(listOf(Label("stored")), selected.last().annotations)
             method.dispatchBy<KParameter>(mapOf(slots.first() to owner, tagged to "next"), selected, null, true)
             assertEquals("next", owner.field)
         }
-        val unrelated = InvocationTargetException(IllegalStateException("reader failed"))
-        assertSame(unrelated, assertFails { select(unrelated) })
+        for (failure in listOf(container, InvocationTargetException(IllegalStateException("reader failed")))) {
+            assertSame(failure, assertFails { select(failure) })
+        }
     }
 
     @Test fun privateAnnotationsAmongPublicOnesDoNotForceTheNativeReader() {
