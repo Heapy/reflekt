@@ -37,6 +37,7 @@ internal class HeaderCases {
     @First interface Left : Root
     @Second interface Right : Root
     @FromBase interface Remote
+    @Member @JvmInline value class Code(val value: Int)
     @Parent open class Base : Remote
     @Local class Implementor : Left, Right
     @Local class Mixed : Left, Base(), Right

@@ -20,9 +20,10 @@ class CallerHeadersTest {
         bits: Int = FUNCTION_CALL_HEADERS, optional: Int = 0, annotated: Boolean = false,
     ): GeneratedFunction {
         val builder = MetadataBuilder()
+        val input = if (optional and PARAMETER_INLINE_DEFAULT != 0) HeaderCases.Code::class else HeaderCases.Left::class
         val signature = Reflection.typeOf(Function2::class.java,
             KTypeProjection.invariant(token(HeaderCases.Root::class)),
-            KTypeProjection.invariant(token(HeaderCases.Left::class)),
+            KTypeProjection.invariant(token(input)),
             KTypeProjection.invariant(token(HeaderCases.Right::class)),
         )
         fun marker(label: String) = builder.deferredAnnotations(false, false) {
@@ -47,6 +48,49 @@ class CallerHeadersTest {
             assertEquals(expected, method.parameters.last().annotations)
             assertEquals(if (annotated) listOf("left", "right", "input") else listOf("left", "right"), loader.reads)
         }
+    }
+
+    @Test fun staticLookupPrecedesValueAdaptationAndParameterMaterialization() {
+        val bits = FUNCTION_CALL_HEADERS or FUNCTION_METHOD_ANNOTATIONS or FUNCTION_CALL_ANNOTATIONS
+        val expected = listOf("method", "left", "right")
+        val method = HeaderClasses()
+        assertEquals(Deprecated("method"), method.method(bits, annotated = true).annotations.single())
+        assertEquals(expected, method.reads)
+        val parameter = HeaderClasses()
+        val fn = parameter.method(bits, annotated = true)
+        assertEquals(Deprecated("input"), fn.parameters.last().annotations.single())
+        assertEquals(expected + "input", parameter.reads)
+        val defaults = HeaderClasses()
+        val named = defaults.method(bits, PARAMETER_OPTIONAL, annotated = true)
+        assertFailsWith<IllegalStateException> { named.callBy(defaults.reject()) }
+        assertEquals(listOf("left", "method", "right", "contains"), defaults.reads)
+    }
+
+    private fun HeaderClasses.adapter(nested: Boolean = false): CallerHeaders {
+        val code = token(HeaderCases.Code::class)
+        val element = if (nested) Reflection.typeOf(List::class.java, KTypeProjection.invariant(code)) else code
+        val signature = Reflection.typeOf(Function3::class.java,
+            KTypeProjection.invariant(token(HeaderCases.Left::class)),
+            KTypeProjection.invariant(element),
+            KTypeProjection.invariant(token(HeaderCases.Right::class)),
+            KTypeProjection.invariant(token(HeaderCases.Remote::class)),
+        )
+        return CallerHeaders(signature, constructor = false, instance = false, jvmDispatch = true)
+    }
+
+    @Test fun theFirstValueClassSelectsTheReturnBoxerBeforeTrailingParameters() {
+        val caller = HeaderClasses()
+        caller.adapter().read()
+        assertEquals(listOf("left", "nested", "remote", "right"), caller.reads)
+        val declared = HeaderClasses()
+        declared.adapter().describe()
+        assertEquals(listOf("left", "nested", "right", "remote"), declared.reads)
+        val nested = HeaderClasses()
+        val adapter = nested.adapter(nested = true)
+        adapter.read()
+        assertEquals(listOf("left", "right", "remote"), nested.reads)
+        adapter.describe()
+        assertEquals(listOf("left", "right", "remote", "nested"), nested.reads)
     }
 
     @Test fun methodMetadataControlsLookupEvenWithNoRuntimeAnnotations() {
@@ -76,15 +120,38 @@ class CallerHeadersTest {
             val loader = HeaderClasses()
             val method = loader.method(optional = optional)
             assertFailsWith<IllegalStateException> { method.callBy(loader.reject()) }
-            val early = optional == PARAMETER_OPTIONAL
-            assertEquals(if (early) listOf("left", "right", "contains") else listOf("contains"), loader.reads)
+            val expected = when (optional) {
+                0 -> listOf("contains")
+                PARAMETER_OPTIONAL -> listOf("left", "right", "contains")
+                else -> listOf("nested", "contains")
+            }
+            assertEquals(expected, loader.reads)
             assertFailsWith<IllegalArgumentException> { method.callBy(emptyMap()) }
-            if (!early) assertEquals(listOf("contains", "left", "right"), loader.reads)
+            val remaining = when (optional) {
+                0 -> listOf("left", "right")
+                PARAMETER_OPTIONAL -> emptyList()
+                else -> listOf("right")
+            }
+            assertEquals(expected + remaining, loader.reads)
         }
         val loader = HeaderClasses()
         val bound = BoundFunction(loader.method(), Target(null))
         assertNull(bound.callBy(mapOf(bound.parameters.single() to null)))
         assertEquals(listOf("left", "right"), loader.reads)
+    }
+
+    @Test fun omittedInstanceArgumentsReadTheMethodAfterTheCallerIncludingOrdinaryDefaults() {
+        for (inline in listOf(false, true)) for (supplied in listOf(false, true)) {
+            val loader = HeaderClasses()
+            val optional = if (inline) PARAMETER_OPTIONAL or PARAMETER_INLINE_DEFAULT else PARAMETER_OPTIONAL
+            val method = loader.method(FUNCTION_CALL_HEADERS or FUNCTION_METHOD_ANNOTATIONS, optional, annotated = true)
+            val bound = BoundFunction(method, Target(null))
+            val args = if (supplied) mapOf(bound.parameters.single() to null) else emptyMap()
+            val result = bound.callBy(args)
+            if (supplied) assertNull(result) else assertTrue(isOmitted(result))
+            val expected = listOf(if (inline) "nested" else "left", "right")
+            assertEquals(if (supplied) expected else expected + "method", loader.reads)
+        }
     }
 
     private fun HeaderClasses.constructor(jvm: Boolean, separate: Boolean): GeneratedFunction {

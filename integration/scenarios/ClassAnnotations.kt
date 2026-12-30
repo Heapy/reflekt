@@ -137,6 +137,28 @@ class HeaderRequest(payload: HeaderPayload?, key: HeaderKey?) {
     var slot: HeaderSlot? = null
 }
 
+enum class TypeFirst { YES; init { classReads += "first" } }
+enum class TypeCode { YES; init { classReads += "code" } }
+enum class TypeLast { YES; init { classReads += "last" } }
+enum class TypeResult { YES; init { classReads += "result" } }
+enum class TypeMethod { YES; init { classReads += "method" } }
+annotation class ReadFirst(val value: TypeFirst = TypeFirst.YES)
+annotation class ReadCode(val value: TypeCode = TypeCode.YES)
+annotation class ReadLast(val value: TypeLast = TypeLast.YES)
+annotation class ReadResult(val value: TypeResult = TypeResult.YES)
+annotation class ReadHeaderMethod(val value: TypeMethod = TypeMethod.YES)
+@ReadFirst class HeaderFirst
+@ReadCode @JvmInline value class HeaderCode(val id: Int)
+@ReadLast class HeaderLast
+@ReadResult class HeaderResult
+
+class HeaderDefaults {
+    @ReadHeaderMethod fun convert(first: HeaderFirst?, code: HeaderCode = HeaderCode(1), last: HeaderLast?): HeaderResult? {
+        check(code.id == 1)
+        return null
+    }
+}
+
 private fun compareCallerHeaders() {
     classReads.clear()
     val ctor = ::HeaderRequest
@@ -161,6 +183,14 @@ private fun compareCallerHeaders() {
     println("case caller-annotations implicit $classReads")
     slot.setter.call(request, null)
     println("case caller-annotations setter $classReads")
+
+    classReads.clear()
+    val convert = HeaderDefaults::convert
+    val keys = convert.parameters
+    check(runCatching { convert.callBy(rejected) }.exceptionOrNull()?.message == "rejected")
+    println("case caller-annotations rejected $classReads")
+    check(convert.callBy(mapOf(keys[0] to HeaderDefaults(), keys[1] to null, keys[3] to null)) == null)
+    println("case caller-annotations omitted $classReads")
 }
 
 fun compareClassAnnotations() {
