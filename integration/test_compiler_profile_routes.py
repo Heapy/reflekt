@@ -253,6 +253,22 @@ class ProfileRoutesTest(unittest.TestCase):
             ["actions", "suite", "receiver-types", "slots"],
         ])
 
+    def test_release_parents_only_join_class_queries_with_two_sided_coverage(self):
+        names = ["replacement", "class-queries", "release-parents", "service-discovery", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["release-parents"][VERSIONS[-1]].remove(2)
+        for site, (owner, method) in zip(self.plan["sites"], [
+            ("AnnotationAccess", "inspectHierarchy"), ("IndexScope", "classModifiers"),
+            ("AnnotationAccess", "inspectHierarchy"),
+        ]):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:3]],
+                         [["service-discovery", "suite", "class-queries", "release-parents"]] * 2
+                         + [["service-discovery", "suite", "class-queries", "replacement"]])
+
     def test_discovery_keeps_the_older_class_queries_when_both_have_paired_coverage(self):
         names = ["class-queries", "service-discovery", "suite", "replacement"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}

@@ -289,3 +289,9 @@ Call three bound JVM static methods through a recording argument map. Compare th
 The new arm had 16 value changes, 50 survivors, 12 compiler failures and nine application failures (214 K2 launches in 833 s on macOS). The four prior arms took 114 launches in 423 s. REPORT and STRICT agreed at both sites under both optimization settings on both K2s.
 
 A separate probe passed smaller numeric values through inherited generic parameters. Observing their runtime types and default evaluation added nothing on 26 paired sites (22 survivors, three compiler failures and one application failure, 60 K2 launches in 204 s). Exclude a prototype catching exceptions on valid calls.
+
+### Replacement parents on 9a8fa8d4
+
+Compile a courier against an unannotated class and interface. Replace only the binary dependency, adding annotations to both parents and a new superinterface. Check the original caller's class flags, transitive parents and member dispatch before reading an unrelated binary class.
+
+On macOS, **five additions on 27 shared sites** reversed survivors. Three lost all parent initialization, one missed both interfaces and one skipped the unrelated class. The sixth change also failed under `class-queries`. `service-discovery` and `kotlin-relays` added no overlapping credit. The three earlier selections took 100 K2 launches in 369 s and the replacement arm took 150 in 460 s with 21 survivors. Both K2s agreed at four warnings in REPORT and STRICT under both optimization settings.

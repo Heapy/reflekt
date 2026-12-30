@@ -1112,6 +1112,28 @@ class CompilerInputTest(unittest.TestCase):
                         expected.replace("remote", "required")):
             self.assertEqual(audit.sample(changed, expected), changed)
 
+    def test_published_superinterface_and_added_parent_annotations_are_read_by_the_old_client(self):
+        name = "release-parents"
+        self.assertEqual(profiles.units(name), ["CourierReader", "PublishedDirectory"])
+        self.assertEqual(profiles.dependencies(Path("base"), name), [Path("base/InitialDirectory-indexed")])
+        self.assertEqual(reports.report_unit(name), "CourierReader")
+        self.assertEqual(passes(name), 2)
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 8,
+            "REPORT.fallback": [f"{site} {call} (indexed operation may require JVM fallback)"
+                                for site, call in [("12:10", "allSuperclasses"), ("22:32", "members"),
+                                                  ("22:69", "call"), ("23:32", "isFinal")]],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), [
+            "directory", "Courier:[]", "true:[region]", "[Any, Channel, Source, Transport]:[region, access, origin]",
+            "ready:true:[region, access, origin, kind]",
+        ])
+        for change in (expected.replace("true:[region]", "true:[]"), expected.replace("Source, ", ""),
+                       expected.replace("access, origin]", "origin, access]"), expected.replace(", kind", "")):
+            self.assertEqual(audit.sample(change, expected), change)
+
     def test_replacement_markers_defer_new_enum_defaults_until_the_correct_accessor_read(self):
         name = "release-marks"
         self.assertEqual(profiles.units(name), ["MarkReader", "ReleaseMarks"])

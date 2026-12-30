@@ -41,6 +41,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | post-arguments | A plain call must leave both enum types cold. Read the unannotated last parameter, verify the earlier arguments initialize in order, and invoke the top-level function with omitted values. |
 | mail-annotations | Call two methods before reading bound getter and setter parameter annotations. Check when each owner's method, constructor and input enums initialize, then verify the values and the write. |
 | enum-layers | Override enum-bearing defaults through both an annotation and a nonempty array of annotations. Verify initialization of both hidden enum types before reading the explicitly empty values. |
+| release-parents | Add a superinterface and annotate previously plain binary parents. Compare class flags, transitive parents, member dispatch and the order in which annotations initialize. |
 | release-marks | Add enum defaults to two previously empty binary annotations. Read bound accessors separately and check when each enum initializes, including a nested array default. |
 | schema-update | Compile the caller against the original indexed annotation, then run with only a separately compiled replacement. Check added defaults, field order and equality of hash codes. |
 | live-policy | Recompile a dependency after compiling an annotation query. Empty arguments must stay empty while the current defaults initialize both enums. Check the caller’s public report and require a clean replacement. |

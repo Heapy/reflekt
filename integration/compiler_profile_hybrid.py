@@ -77,7 +77,7 @@ RULES = (
     (r"^AnnotationFactory\.annotationFactory$|^AnnotationGenerator\.construct$", "schema-update indexed-layout defaults"),
     (r"ClassAnalyzer\.hasClassAnnotationTable$|AnnotationAccess\.constructor$", "class-queries array-roles defaults spelling"),
     (r"^AnnotationAccess\.(classLookup|inspectHierarchy)$|^LiteralAnalyzer\.getAnnotationLookup$"
-     r"|^IndexScope\.classModifiers$", "service-discovery class-queries replacement scope inherited"),
+     r"|^IndexScope\.classModifiers$", "service-discovery class-queries release-parents replacement scope inherited"),
     (r"AnnotationAccess\.canRead$", "nested-defaults feature-flags foreign-defaults columns array-roles"),
     (r"^MemberGenerator\.(annotations|memberAnnotations)$",
      "mail-annotations release-marks static-orders post-arguments member-contract enum-layers"),

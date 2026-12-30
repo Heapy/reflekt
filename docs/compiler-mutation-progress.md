@@ -100,6 +100,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| 9a8fa8d4 | Parent annotation reads and a new interface after replacing the dependency | 5 / 27 |
 | 9a8fa8d4 | Bound JVM static calls, argument reads and value-class defaults | 4 / 17 |
 | 7ea2dacc | Initialization order for class, superclass, interface and companion annotations | 14 / 45 |
 | 8f5f62db | New enum defaults on binary markers read through bound accessors | 3 / 21 |
