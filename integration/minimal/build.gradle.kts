@@ -15,6 +15,9 @@ if (providers.gradleProperty("fullRuntime").isPresent) {
     tasks.named<JavaExec>("run") { args("full") }
 }
 
+if (providers.gradleProperty("archives").isPresent) {
+    dependencies { runtimeOnly(files("build/archives/app.JAR", "build/archives/feature.zip")) }
+}
 reflekt { closedWorldMain.set(providers.gradleProperty("entryPoint").orElse("minimal.blocking.NoArgsKt")) }
 tasks.register<JavaExec>("closedRun") {
     classpath = files(tasks.named("compileReflektBootstrap")) + sourceSets.main.get().runtimeClasspath

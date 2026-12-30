@@ -79,6 +79,7 @@ if ./gradlew -p "$folder" -Pcompiler="$version" -PentryPoint=minimal.Item --cons
     exit 1
 fi
 grep -Fq 'minimal.Item needs a public static main' "$folder/invalid-main.log"
+bash integration/closed-archives.sh "$folder" "$version"
 grep -F 'Reflekt skipped optional.Unavailable' "$folder/output.log"
 grep -F 'Reflekt skipped optional.requiresForeign' "$folder/output.log"
 echo 'package demo; object Added : shared.Handler { override fun handle() = "added" }' > "$file"
