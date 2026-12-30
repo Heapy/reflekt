@@ -5,6 +5,7 @@ import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.metadata.MetadataBuilder
 import io.heapy.reflekt.model.*
 import kotlin.jvm.internal.CallableReference
+import kotlin.jvm.internal.MutablePropertyReference2Impl
 import kotlin.reflect.typeOf
 import kotlin.test.*
 
@@ -13,7 +14,47 @@ class BoundPropertyAnnotationsTest {
 
     private class Owner {
         @Note("property") var value: String = "fresh"
+        var String.extension: String
+            get() = this + value
+            set(text) { value = this + text }
         fun peer(a: Int, b: Int) = a + b
+    }
+
+    @Test fun extensionAndValueShareASetterTableButOnlyBoundReadsScanTheClass() {
+        val property = MutablePropertyReference2Impl(
+            Owner::class.java, "extension", "getExtension(Ljava/lang/String;)Ljava/lang/String;", 0,
+        )
+        val events = mutableListOf<String>()
+        val table = MetadataBuilder().run {
+            fun row(label: String) = deferredAnnotations(false, false) {
+                events += label
+                listOf(Note(label))
+            }
+            add(Owner::peer, typeOf<(Owner, Int, Int) -> Int>(), FUNCTION_PUBLIC, row("peer")) { 0 }
+            plainParameter(null, PARAMETER_INSTANCE)
+            plainParameter("a", PARAMETER_VALUE)
+            plainParameter("b", PARAMETER_VALUE)
+            add(property, typeOf<(Owner, String) -> String>(), FUNCTION_EXTENSION, emptyList()) { "fresh" }
+            plainParameter(null, PARAMETER_INSTANCE)
+            parameter(null, PARAMETER_EXTENSION, row("reader"))
+            add(property, typeOf<(Owner, String, String) -> Unit>(), FUNCTION_EXTENSION or FUNCTION_SETTER,
+                emptyList()) { Unit }
+            plainParameter(null, PARAMETER_INSTANCE)
+            parameter(null, PARAMETER_EXTENSION, row("writer"))
+            parameter("value", PARAMETER_VALUE, row("value"))
+            build()
+        }
+        val getter = readMember(property, table.functions.getValue(property))
+        val setter = table.setters.getValue(property)
+        val bound = BoundFunction(setter, Owner())
+        assertTrue(events.isEmpty())
+        assertEquals(Note("reader"), getter.parameters.last().annotations.single())
+        assertEquals(listOf("reader"), events)
+        assertEquals(Note("value"), setter.parameters.last().annotations.single())
+        assertEquals(listOf("reader", "writer", "value"), events)
+        assertEquals(Note("writer"), bound.parameters.first().annotations.single())
+        assertEquals(Note("value"), bound.parameters.last().annotations.single())
+        assertEquals(listOf("reader", "writer", "value", "peer"), events)
     }
 
     private fun declarations(events: MutableList<String>, failure: Throwable? = null) = MetadataBuilder().run {
