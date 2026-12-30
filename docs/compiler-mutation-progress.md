@@ -13,6 +13,15 @@
 
 Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
 
+## What survived at 33c60d07
+
+The 48-shard replay reproduced 10,039 trials. Of 2,359 uncredited sites, 114 had no hits, 28 hit only on 2.4.21, 85 only on 2.5.0, 339 exhausted all paired inputs, one was blocked and 1,792 had unused pairs. The 94,862 remaining pairs leave a conditional ceiling of 3,434. Reopening 29 ambiguous exhaustions gives 3,463. Reopening every failure leaves 113 clean exhaustions and a ceiling of 3,660.
+
+Outcomes overlap. There were 1,163 sites with a survivor, 1,036 with compiler errors, 290 with application errors, 76 with invalid reports, 51 with version disagreements and 13 with uncredited value changes. Boolean, null and zero tests account for 685, 653 and 512 sites. The sole harness error was an empty mutable property list at `InheritedDeclaration.kt:71`. Both versions printed an incomplete `settings.access|` record.
+
+- Of 676 paired output changes, 433 changed only generated indexes, including 66 in `CallableMetadataGenerator` and 51 in `MetadataGenerator`. Try nullable arguments, independent provider consumers and delayed annotation reads. Another 468 sites had unchanged outputs, 19 changed on one target and 1,196 had no surviving trials.
+- Public calls or warnings changed at four surviving sites and 40 sites with failed applications. None of these hints earns credit. All 739 attempts at 206 reached branches with a throwing successor failed compilation. Five more had no hits. The version scan identified 53 one-sided paths and 16 sites without a direct caller. These remain in the denominator.
+
 ## What survived at 646b0741
 
 Replaying all 48 shards and 10,259 trials confirmed a **3,216 conditional ceiling**, nine below 3,225. Of 2,492 uncredited sites, 363 exhausted all paired inputs, 1,909 had unused pairs, six were blocked and 214 lacked paired coverage. Even perfect detection of all 1,915 open sites leaves 3,579 − 363. Reopening all failures leaves 138 clean exhaustions and a ceiling of 3,441. Neither bound applies to new inputs.
@@ -91,7 +100,7 @@ Prioritize partial providers, inherited defaults and version disagreements with 
 
 ## Reproduce
 
-From this branch, set `campaign` to `1777b518` or `646b0741` and `archive` to the absolute path of the matching unpacked evidence. The second archive was `paired-input-evidence`, artifact `18178786811`, ZIP SHA-256 `bfe4f8199b46a0f95eec7f82150ad470df4d235d833a55eb4460a16c95e9a233`. Reports retain IDs, locations, operators, JVM descriptors, per-input results and unused profiles.
+From this branch, set `campaign` to `1777b518`, `646b0741` or `33c60d07` and `archive` to the absolute path of the matching unpacked evidence. The second archive was `paired-input-evidence`, artifact `18178786811`, ZIP SHA-256 `bfe4f8199b46a0f95eec7f82150ad470df4d235d833a55eb4460a16c95e9a233`. The `33c60d07` [archive](https://github.com/Heapy/reflekt/actions/runs/52622413753/artifacts/18208454444) has ZIP SHA-256 `319dfca1800138decdf1b76d6e8c5710f2c1635a34ac47e6ecfb8d0e264ad04c`. Reports retain IDs, locations, operators, JVM descriptors, per-input results and unused profiles.
 
 ```bash
 tool="$PWD/integration/compiler_survivors.py"
@@ -111,6 +120,13 @@ case "${campaign:=1777b518}" in
     --plan-id 4a5a0d279791c226979648558596494321022268abd1a51b85980db7bbc743a7
     --results-sha dedce129fbd4a3f0b96864d1a0632bc1514d79b6df37c47e3d2f2248809ad965
     --summary-sha c93a6a5b224dd01ac1a951e05f5e4db55bc5a3b4ed18430b1ae2b671f197bd6c )
+  ;;
+33c60d07)
+  pins=( --archive "$archive"
+    --id 25556ed8398257f32e635b7fbe40cdea22e38711ab32143479bf7583a6f24265
+    --plan-id 67bfd27ed5178f5829a75fee1d4eb19cee6ae4b35e55c086422dcb9a55b8f129
+    --results-sha 8f5d58b63035be074043e994406fa69e2fa381d77af0f961bb2518fb60f6a2fc
+    --summary-sha 4c4d0876ff56e53afc462c98114f77587f620c5539c598c180a98abad6f8dd5e )
   ;;
 *) exit 2 ;;
 esac
