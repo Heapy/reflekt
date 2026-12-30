@@ -405,7 +405,8 @@ private fun GeneratedFunction.inherit(
         bits = bits and FUNCTION_PAIR_BODY.inv()
         ValueArgumentBody(body, boxes)
     }
-    val variables = DescriptorSignature.variables(method, signature, bits, projection.jvmDispatch, child.arguments.isNotEmpty())
+    val variables = DescriptorSignature.variables(method, signature, bits, projection.jvmDispatch,
+        child.arguments.isNotEmpty(), key is KProperty<*>)
     return GeneratedFunction(key, signature, bits, metadata,
         variables, invoke, inputs.immutableCopy(), getterAnnotations, delegate, callerHeaders)
 }

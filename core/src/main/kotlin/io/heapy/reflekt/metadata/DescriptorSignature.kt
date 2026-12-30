@@ -8,8 +8,9 @@ import kotlin.reflect.*
 
 /** Only public token reads materialize class-variable descriptors. Substitution,
  * member linking and argument checks must continue to use the original types. */
-internal class DescriptorSignature private constructor(source: List<KTypeParameter>, signature: KType) :
-    DescriptorVariables(source, signature) {
+internal class DescriptorSignature private constructor(
+    source: List<KTypeParameter>, signature: KType, boundOnly: Boolean,
+) : DescriptorVariables(source, signature, boundOnly) {
     override fun expose(token: KType): KType {
         if (fullReferences) return token
         if (token is DefinitelyNotNull) return DefinitelyNotNull(expose(token.raw))
@@ -32,11 +33,14 @@ internal class DescriptorSignature private constructor(source: List<KTypeParamet
 
     companion object {
         fun variables(
-            source: List<KTypeParameter>, signature: KType, flags: Int, jvmDispatch: Boolean, genericOwner: Boolean,
+            source: List<KTypeParameter>, signature: KType, flags: Int, jvmDispatch: Boolean,
+            genericOwner: Boolean, property: Boolean,
         ): List<KTypeParameter> = when {
-            jvmDispatch || flags and FUNCTION_CONSTRUCTOR != 0 -> source
+            flags and FUNCTION_CONSTRUCTOR != 0 || jvmDispatch && !property -> source
             source.isEmpty() && !genericOwner -> source
-            else -> DescriptorSignature(source, signature)
+            // JVM properties switch to descriptors when their instance is captured.
+            // Repeated reads through the same reference must share the exposed token.
+            else -> DescriptorSignature(source, signature, boundOnly = jvmDispatch)
         }
     }
 }

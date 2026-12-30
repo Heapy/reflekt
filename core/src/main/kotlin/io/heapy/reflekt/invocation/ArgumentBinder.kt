@@ -23,7 +23,7 @@ private fun GeneratedFunction.loadCaller(bound: BoundFunction?) {
     val descriptor = bound?.descriptorProperty == true
     if (reader != null && (descriptor || !reader.independent || reference !is KProperty<*>)) reader.read(descriptor)
     callerHeaders?.read()
-    if (variables is DescriptorVariables) variables.prepareCaller()
+    (bound ?: this).variableHeaders?.prepareCaller()
 }
 
 private fun GeneratedFunction.checkArity(args: Arguments, count: Int, bound: BoundFunction?) {
@@ -37,7 +37,7 @@ private fun GeneratedFunction.checkArity(args: Arguments, count: Int, bound: Bou
 private fun GeneratedFunction.prepareNamedCaller(): Boolean {
     val reader = callerAnnotations
     val headers = callerHeaders
-    val descriptor = variables as? DescriptorVariables
+    val descriptor = variableHeaders
     if (headers == null && reader == null && descriptor == null) return false
     if (headers?.descriptorConstructor == true) {
         headers.read()
@@ -149,7 +149,7 @@ private fun <P> InvocationView.bindNamed(
             } else {
                 require(parameter.isVararg) {
                     target.callerHeaders?.describe()
-                    (target.variables as? DescriptorVariables)?.describe(target.slots)
+                    variableHeaders?.describe(target.slots)
                     "Missing argument $parameter for $name"
                 }
                 parameter.emptyVararg()

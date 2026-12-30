@@ -10,9 +10,14 @@ import kotlin.reflect.*
 internal abstract class InvocationView : IndexedInvoker {
     abstract val declaration: GeneratedFunction
 
+    val variableHeaders: DescriptorVariables? get() {
+        val variables = declaration.variables as? DescriptorVariables ?: return null
+        return if (!variables.boundOnly || this is BoundFunction && descriptorProperty) variables else null
+    }
+
     override val parameters: List<KParameter> get() = declaration.parameters
     override val typeParameters get() = when (val variables = declaration.variables) {
-        is DescriptorVariables -> variables.source.also { variables.prepare() }
+        is DescriptorVariables -> variables.source.also { variableHeaders?.prepare() }
         else -> variables
     }
     override val isSuspend: Boolean get() = declaration.isSuspend
@@ -36,12 +41,13 @@ internal abstract class InvocationView : IndexedInvoker {
         DeferredAnnotations.materialize(metadata, this@InvocationView is BoundFunction && this@InvocationView.descriptorProperty)
             ?: if (isSetter) (reference as KMutableProperty<*>).setter.annotations else reference.annotations
     }
-    override val returnType: KType get() = with(declaration) {
-        if (variables is DescriptorVariables) variables.prepare()
-        when {
-            hasMarkedReturn && fullReferences -> reference.returnType
-            variables is DescriptorVariables -> variables.result
-            else -> requireNotNull(signature.arguments.last().type)
+    override val returnType: KType get() {
+        val descriptor = variableHeaders
+        descriptor?.prepare()
+        return when {
+            declaration.hasMarkedReturn && fullReferences -> declaration.reference.returnType
+            descriptor != null -> descriptor.result
+            else -> requireNotNull(declaration.signature.arguments.last().type)
         }
     }
 
@@ -82,8 +88,10 @@ internal class GeneratedFunction(
 
     override val declaration get() = this
     @JvmField val slots = parameters
-    internal val localKeys get() = if (variables !is DescriptorVariables) slots
-        else keys ?: publishKeys(variables.keys(slots))
+    internal val localKeys: List<KParameter> get() {
+        val descriptor = variableHeaders ?: return slots
+        return keys ?: publishKeys(descriptor.keys(slots))
+    }
     @Volatile private var keys: List<KParameter>? = null
     override val parameters get() = if (!fullReferences) localKeys
         else keys ?: publishKeys(ParameterKeys.of(reference, slots, bits))

@@ -6,7 +6,7 @@ import kotlin.reflect.*
 // A descriptor substitutes all method bounds on the first read of a result
 // or value parameter type. Parameter enumeration and instance types stay cold.
 internal abstract class DescriptorVariables(
-    val source: List<KTypeParameter>, private val signature: KType,
+    val source: List<KTypeParameter>, private val signature: KType, val boundOnly: Boolean,
 ) : AbstractList<KTypeParameter>() {
     override val size get() = source.size
     override fun get(index: Int) = source[index]
