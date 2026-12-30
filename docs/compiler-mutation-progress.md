@@ -318,9 +318,13 @@ For individual inputs use the [revision-specific pilot commands](../integration/
 
 ## Next campaign
 
-The primary agent can dispatch a full campaign from the integrated revision.
+The primary agent can dispatch a full campaign from the integrated revision. Allow 180 minutes for planning. Job `163349729740` at `c01ffd46` took 116m16s with a 120-minute limit. At `62962a27`, the four controls on two K2s require 1,672 profile passes, up from 1,600, before support libraries and the suite. Check the current count before dispatch.
 
 ```bash
+PYTHONPATH=integration python3 -c 'from compiler_profile_grade import REQUIRED
+from compiler_profile_routes import passes
+from compiler_mutation.plan import VERSIONS
+print(4 * len(VERSIONS) * sum(map(passes, REQUIRED)))'
 gh workflow run compiler-profiles.yml --repo Heapy/reflekt --ref master -f mode=hybrid -f limit=4
 gh run list --repo Heapy/reflekt --workflow compiler-profiles.yml --limit 3 \
   --json databaseId,headSha,status,conclusion
