@@ -15,20 +15,53 @@ class SuperclassPositionTest {
     private class Problem : First, Second, Throwable()
     private enum class Kind : First { ENTRY }
 
+    private fun declared(type: Class<*>, position: Int) {
+        val metadata = assertNotNull(type.getAnnotation(Metadata::class.java))
+        assertEquals(position, SuperclassPosition.read(metadata, type.superclass), type.name)
+        assertEquals(position, SuperclassPosition[type])
+    }
+
     @Test fun onlyDirectClassifiersCountTowardsThePosition() {
         // Base already appears in the bound before either direct interface.
-        assertEquals(2, SuperclassPosition[Bounded::class.java])
-        assertEquals(1, SuperclassPosition[Between::class.java])
+        declared(Bounded::class.java, 2)
+        declared(Between::class.java, 1)
         assertEquals(2, SuperclassPosition[InterfaceOnly::class.java])
         assertEquals(0, SuperclassPosition[First::class.java])
         assertEquals(0, SuperclassPosition[java.util.AbstractList::class.java])
     }
 
     @Test fun explicitBuiltinsCanAppearOnEitherSideOfAnInterface() {
-        assertEquals(1, SuperclassPosition[Explicit::class.java])
-        assertEquals(1, SuperclassPosition[Numeric::class.java])
-        assertEquals(2, SuperclassPosition[Problem::class.java])
-        assertEquals(1, SuperclassPosition[Kind::class.java])
+        declared(Explicit::class.java, 1)
+        declared(Numeric::class.java, 1)
+        declared(Problem::class.java, 2)
+        declared(Kind::class.java, 1)
+    }
+
+    private fun bytes(vararg values: Int) = values.map { it.toChar() }.joinToString("")
+
+    @Test fun wideStringTablesAndClassifiersUseTheEntireVarint() {
+        // 32 records of eight names. Both the table length (128 bytes) and
+        // the class_name at the last slot need two bytes in the message.
+        val table = bytes(10, 2, 8, 8).repeat(32)
+        val data = bytes(0, 128, 1) + table + bytes(50, 2, 48, 1, 50, 3, 48, 255, 1)
+        val names = Array(256) { "item$it" }
+        names[1] = "Ljava/lang/Runnable;"
+        names[255] = "Ljava/util/ArrayList;"
+        val metadata = Metadata(data1 = arrayOf(data), data2 = names)
+        assertEquals(1, SuperclassPosition.read(metadata, java.util.ArrayList::class.java))
+    }
+
+    @Test fun invalidRecordLengthsCannotPromoteAValidLookingClassifier() {
+        val names = arrayOf("Ljava/lang/Number;")
+        for (frame in listOf(
+            bytes(0, 0, 50, 3, 48, 0), // claims a byte beyond the class
+            bytes(0, 0, 0, 0, 50, 2, 48, 0), // field zero
+            bytes(0, 4, 10, 2, 8, 0, 50, 2, 48, 0), // empty string table range
+            bytes(0, 4, 10, 4, 16, 4, 50, 2, 48, 0), // record crosses into class
+        )) {
+            val metadata = Metadata(data1 = arrayOf(frame), data2 = names)
+            assertNull(SuperclassPosition.read(metadata, Number::class.java))
+        }
     }
 
     @Test fun splitStringsPreserveTheSameTableAndMessageBounds() {
@@ -45,6 +78,8 @@ class SuperclassPositionTest {
     @Test fun unknownAndTruncatedHeadersCannotSupplyAnOrder() {
         val type = Base::class.java
         val metadata = Between::class.java.getAnnotation(Metadata::class.java)
+        val alternate = "\uffff" + metadata.data1.single().drop(1)
+        assertNull(SuperclassPosition.read(Metadata(data1 = arrayOf(alternate), data2 = metadata.data2), type))
         assertNull(SuperclassPosition.read(Metadata(kind = 2, data1 = metadata.data1, data2 = metadata.data2), type))
         assertNull(SuperclassPosition.read(Metadata(data1 = metadata.data1), type))
         assertNull(SuperclassPosition.read(Metadata(), type))
