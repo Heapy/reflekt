@@ -194,6 +194,81 @@ class DeferredAnnotationsTest {
         assertEquals(listOf("second", "first"), calls)
     }
 
+    private class Batch(val first: String, val second: Int, val bare: Boolean) {
+        fun read(first: String, second: Int, bare: Boolean) = if (bare) first else second.toString()
+        fun other(value: String, count: Int) = value.repeat(count)
+    }
+
+    private fun batched(grouped: Boolean, constructor: Boolean, read: (String) -> Unit): GeneratedFunction {
+        val builder = MetadataBuilder()
+        val key = if (constructor) ::Batch else Batch::read
+        val signature = if (constructor) typeOf<(String, Int, Boolean) -> Batch>()
+            else typeOf<(Batch, String, Int, Boolean) -> String>()
+        fun notes(label: String) = builder.deferredAnnotations(grouped, constructor) {
+            read(label)
+            listOf(Note(label))
+        }
+        builder.add(key, signature, if (constructor) FUNCTION_CONSTRUCTOR else FUNCTION_PUBLIC,
+            notes("declaration")) { error("invoked") }
+        if (!constructor) builder.plainParameter(null, PARAMETER_INSTANCE)
+        builder.erasedParameter("first", PARAMETER_VALUE, notes("first"), CharSequence::class, Any::class)
+        builder.parameter("second", PARAMETER_VALUE or PARAMETER_OPTIONAL, notes("second"))
+        builder.plainParameter("bare", PARAMETER_VALUE)
+        builder.add(Batch::other, typeOf<(Batch, String, Int) -> String>(), FUNCTION_PUBLIC, emptyList()) { "" }
+        builder.plainParameter(null, PARAMETER_INSTANCE)
+        builder.plainParameter("value", PARAMETER_VALUE)
+        builder.plainParameter("count", PARAMETER_VALUE)
+        val table = builder.build()
+        assertTrue(table.functions.getValue(Batch::other).slots.last().annotations.isEmpty())
+        return table.functions.getValue(key)
+    }
+
+    @Test fun physicalParameterReadsRespectJvmGroupsAndPreserveErasedSlots() {
+        for (grouped in listOf(false, true)) for (constructor in listOf(false, true)) {
+            val calls = mutableListOf<String>()
+            val fn = batched(grouped, constructor) { calls.add(it) }
+            val slots = fn.slots
+            if (!constructor) assertTrue(slots.first().annotations.isEmpty())
+            val (first, second, bare) = slots.takeLast(3)
+            assertIs<ErasedParameter>(first)
+            assertEquals(CharSequence::class.java, first.direct)
+            assertEquals(Any::class.java, first.defaults)
+            assertEquals(typeOf<String>(), first.type)
+            assertEquals(if (constructor) 0 else 1, first.index)
+            assertTrue(second.isOptional)
+            assertEquals("second", second.name)
+            assertTrue(calls.isEmpty())
+            assertTrue(bare.annotations.isEmpty())
+            val descriptorScan = grouped && !constructor
+            val order = listOf("first", "second")
+            assertEquals(if (descriptorScan) emptyList() else order, calls)
+            assertEquals(Note("second"), second.annotations.single())
+            assertEquals(Note("first"), first.annotations.single())
+            assertSame(first.annotations, first.annotations)
+            assertEquals(if (descriptorScan) listOf("declaration") + order else order, calls)
+            assertEquals(Note("declaration"), fn.annotations.single())
+            assertEquals(if (descriptorScan) listOf("declaration") + order else order + "declaration", calls)
+        }
+    }
+
+    @Test fun anUnreadableSiblingFailsTheWholePhysicalReadAndCanBeRetried() {
+        for (constructor in listOf(false, true)) {
+            val calls = mutableListOf<String>()
+            val failure = IllegalStateException("second")
+            val fn = batched(false, constructor) {
+                calls += it
+                if (calls.size == 2) throw failure
+            }
+            val (first, second, bare) = fn.slots.takeLast(3)
+            assertSame(failure, assertFails { first.annotations })
+            assertEquals(listOf("first", "second"), calls)
+            assertTrue(bare.annotations.isEmpty())
+            assertEquals(Note("first"), first.annotations.single())
+            assertEquals(Note("second"), second.annotations.single())
+            assertEquals(listOf("first", "second", "second"), calls)
+        }
+    }
+
     private fun method(
         grouped: Boolean, method: () -> List<Annotation>, argument: () -> List<Annotation>,
     ): GeneratedFunction {
