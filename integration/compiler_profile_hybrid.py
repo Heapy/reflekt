@@ -82,6 +82,7 @@ RULES = (
     # Frozen discovery can return an empty member list even when the ordinary caller needs fallback.
     (r"^MetadataGenerator\.generate(\$|$)", "generic-registry local-rows array-roles slots defaults bridges"),
     (r"^MetadataGenerator\.emitMembers(\$|$)", "member-contract route-registry slots defaults"),
+    (r"^CallableMetadataGenerator\.emitParameters\$", "binary-arguments dispatch-orders slots defaults bridges"),
     (r"^CallableMetadataGenerator\.(emitParameter|emitGetterAnnotations)$"
      r"|^MetadataGenerator\.(emitProperty|emitConstructors)(\$|$)", "member-contract slots defaults"),
     (r"^MetadataGenerator\.emitNestedHeaders$|^TypeAnalyzer\.nestedTypes$|^ClassAnalyzer\.companionDeclaration$",
@@ -215,7 +216,8 @@ RULES = (
     (r"^Portable\.visitCall$", "portable-filter portable-choice portable-factories portable-binary catalog portable"),
     (r"Portable\.", "catalog portable"),
     (r"OuterReceivers\.", "outer-local outer"),
-    (r"DefaultArguments\.(analyzeDefaults|defaultOwner)$|InvokerGenerator\.kotlinCall$", "omissions masks slots"),
+    (r"DefaultArguments\.(analyzeDefaults|defaultOwner)$", "omissions masks slots"),
+    (r"^InvokerGenerator\.kotlinCall$", "omissions dispatch-orders masks slots"),
     (r"InvokerGenerator\.(localCall|kind)$", "delivery-draft publish-order masks outer slots"),
     (r"DefaultArguments\.|InvokerGenerator\.|IndexedCallGenerator\.", "masks outer slots"),
     (r"SharedReferences\.(supported|isSimpleOwner)$", "keys catalog-keys ticket-keys handles bridges"),

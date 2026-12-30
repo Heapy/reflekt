@@ -63,6 +63,11 @@ def _array_bounds(component, dimensions):
 PROFILES = {
     "stock-levels": ("Loads", None, "boundary.LoadsKt",
                      "stock|[2:rejected:rejected:3, 2:rejected:rejected:3]|[write2, read2, write2, read2]"),
+    "dispatch-orders": ("Dispatches", None, "boundary.DispatchesKt",
+                        "dispatch|[rejected:rejected:van-2-6:null-2-0:van-2-3:pscspcs, "
+                        "rejected:rejected:van-2-6:null-2-0:van-2-3:pscspcs, "
+                        "box-1-5:null-2-7:office-2-6:null-2-0:office-2-6:sspscspcs, "
+                        "box-1-5:null-2-7:van-2-6:null-2-0:van-2-3:sspscspcs]"),
     "depot-routes": ("Depots", None, "boundary.DepotsKt",
                      "depot|[true:warehouse-1:warehouse-2, true:warehouse-1:warehouse-2, "
                      "true:counter-1:counter-2, rejected, rejected, true:vendor-1:vendor-2]|"

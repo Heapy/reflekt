@@ -431,6 +431,31 @@ class CompilerInputTest(unittest.TestCase):
             trial = dict(status="value_change", witnesses={"application": [expected, response]})
             self.assertEqual(witness(name, trial), "application")
 
+    def test_inherited_dispatch_selects_a_receiver_and_preserves_partial_default_order(self):
+        from compiler_profile_grade import witness
+
+        name = "dispatch-orders"
+        self.assertNotIn(name, profiles.PARTIAL)
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 8)
+        self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]], [
+            "31:22 members", "32:44 parameters", "35:33 call", "36:35 callBy",
+            "37:22 callBy", "38:21 callBy", "39:21 callBy",
+        ])
+        expected = profiles.PROFILES[name][-1]
+        sibling = "rejected:rejected:van-2-6:null-2-0:van-2-3:pscspcs"
+        parent = "box-1-5:null-2-7:office-2-6:null-2-0:office-2-6:sspscspcs"
+        direct = "box-1-5:null-2-7:van-2-6:null-2-0:van-2-3:sspscspcs"
+        self.assertEqual(expected, f"dispatch|[{sibling}, {sibling}, {parent}, {direct}]")
+        for output in (expected.replace("rejected:rejected", "rejected:null-2-7").replace(":pscspcs", ":spscspcs"),
+                       expected.replace("box-1-5", "rejected", 1).replace("sspscspcs", "spscspcs", 1),
+                       expected.replace("null-2-0", "van-2-3", 1), expected.replace("pscspcs", "pscscps", 1)):
+            actual = audit.observations(name, output, {}, False)["values"]["application"]
+            self.assertEqual(actual, output)
+            trial = dict(status="value_change", witnesses={"application": [expected, actual]})
+            self.assertEqual(witness(name, trial), "application")
+        self.assertIsNone(witness(name, dict(status="application_error")))
+
     def test_generic_default_method_only_checks_a_class_receiver_on_compatibility_bridges(self):
         from compiler_profile_grade import witness
 

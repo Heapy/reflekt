@@ -203,6 +203,14 @@ SOURCE_CONTRACTS = {
         ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (29, 11), (38, 14)),
         ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (30, 24), (32, 15)),
     ]),
+    "dispatch-orders": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (31, 42)),
+    ], [
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (31, 22)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (32, 44)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (35, 33)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (36, 35), (37, 22), (38, 21), (39, 21)),
+    ]),
     "depot-routes": source_contract([
         ("KCallable", "GET|name|0||kotlin.String", (29, 49)),
         ("KParameter", "GET|type|0||kotlin.reflect.KType", (31, 43)),
