@@ -1,5 +1,6 @@
 package io.heapy.reflekt
 
+import io.heapy.reflekt.access.readMember
 import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.metadata.MetadataBuilder
@@ -180,6 +181,50 @@ class CallerHeadersTest {
         val entry = TypeEntry(child, emptyList(), emptyList(), null, if (jvm) CLASS_JVM_MEMBER_DISPATCH else 0,
             if (separate) write else null, if (separate) ({ error("members") }) else write)
         return entry.constructorDetails.functions.getValue(::Target)
+    }
+
+    @Test fun onlyABoundGetterIncludesThePropertyInItsDescriptorScanAfterTheCaller() {
+        for (annotated in listOf(false, true)) for (bound in listOf(false, true)) {
+            val loader = HeaderClasses()
+            val builder = MetadataBuilder(true)
+            val signature = Reflection.typeOf(Function1::class.java,
+                KTypeProjection.invariant(typeOf<Target>()),
+                KTypeProjection.invariant(loader.token(HeaderCases.Right::class)))
+            val bits = FUNCTION_CALL_HEADERS or if (annotated) FUNCTION_METHOD_ANNOTATIONS else 0
+            val property = builder.deferredAnnotations(false, false) {
+                loader.reads += "property"
+                listOf(Deprecated("property"))
+            }
+            builder.add(Target::item, signature, bits, property) { (it[0] as Target).item }
+            builder.getterAnnotations(builder.deferredAnnotations(false, false) {
+                loader.reads += "getter"
+                listOf(Deprecated("getter"))
+            })
+            builder.plainParameter(null, PARAMETER_INSTANCE)
+            val read = builder.build().functions.getValue(Target::item)
+            val receiver = Target(null)
+            val getter = if (bound) readMember(receiver::item, BoundFunction(read, receiver))
+                else readMember(Target::item, read)
+            assertTrue(loader.reads.isEmpty())
+            repeat(2) { assertEquals(Deprecated("getter"), getter.annotations.single()) }
+            val getterReads = if (annotated) listOf("right", "getter") else listOf("getter")
+            assertEquals(if (bound) getterReads + "property" else getterReads, loader.reads)
+            assertEquals(Deprecated("property"), read.annotations.single())
+            assertEquals(getterReads + "property", loader.reads)
+        }
+    }
+
+    @Test fun describingAMissingConstructorArgumentSkipsItsResultHeader() {
+        for (jvm in listOf(false, true)) {
+            val loader = HeaderClasses()
+            val table = MetadataBuilder(jvm)
+            table.addPlain(::Target, FUNCTION_CALL_HEADERS or FUNCTION_CONSTRUCTOR,
+                loader.token(HeaderCases.Right::class), loader.token(HeaderCases.Left::class), null) { Target(it[0]) }
+            table.plainParameter("input", PARAMETER_VALUE)
+            val constructor = table.build().functions.getValue(::Target)
+            assertFailsWith<IllegalArgumentException> { constructor.callBy(emptyMap()) }
+            assertEquals(listOf("left"), loader.reads)
+        }
     }
 
     @Test fun constructorsReadOnlyTheConcreteErasedBoundAtTheVersionSpecificBoundary() {
