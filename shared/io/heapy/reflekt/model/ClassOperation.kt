@@ -50,6 +50,9 @@ public enum class ClassOperation(
 
     internal val statics get() = this == STATIC_FUNCTIONS || this == STATIC_PROPERTIES
     internal val selectsMembers get() = (functions || properties) && !statics
+    internal val readsRelatedClasses get() = functions || properties || this == COMPANION_OBJECT ||
+        this == COMPANION_OBJECT_INSTANCE || this == SUPERTYPES || this == ALL_SUPERTYPES ||
+        this == SUPERCLASSES || this == ALL_SUPERCLASSES
 }
 
 /** Flag layout shared with the compiler. Index identity belongs to TypeEntry. */

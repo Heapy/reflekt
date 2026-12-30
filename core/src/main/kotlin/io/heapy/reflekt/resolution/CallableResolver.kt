@@ -6,11 +6,14 @@ import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.index.Registry
 import io.heapy.reflekt.index.fallback
 import io.heapy.reflekt.index.indexedEntry
+import io.heapy.reflekt.index.prepareCallable
+import io.heapy.reflekt.index.prepareQuery
 import io.heapy.reflekt.index.topLevelKey
 import io.heapy.reflekt.platform.PlatformFallback
 import io.heapy.reflekt.invocation.*
 import io.heapy.reflekt.metadata.ClassMetadata
 import io.heapy.reflekt.metadata.isPlatformClass
+import io.heapy.reflekt.model.ClassOperation
 import kotlin.coroutines.Continuation
 import kotlin.jvm.internal.CallableReference
 import kotlin.jvm.internal.ClassBasedDeclarationContainer
@@ -58,7 +61,7 @@ internal fun Lookup?.resolveCallable(ref: CallableReference, setter: Boolean = f
 private fun Lookup.resolveDeclaration(
     ref: CallableReference, owner: KDeclarationContainer, setter: Boolean, receiver: Any?,
 ): KFunction<Any?>? {
-    val details = declarations(ref, owner) ?: return null
+    val details = declarations(ref, owner, receiver) ?: return null
     val functions = if (setter) details.setters else details.functions
     if (receiver === CallableReference.NO_RECEIVER) {
         val fn = functions[ref]
@@ -90,10 +93,12 @@ private fun declarationFallback(reference: KCallable<*>): PlatformFallback? {
     return Registry.of(owner.jClass).fallback
 }
 
-private fun Lookup.declarations(ref: CallableReference, owner: KDeclarationContainer): ClassMetadata? {
+private fun Lookup.declarations(ref: CallableReference, owner: KDeclarationContainer, receiver: Any?): ClassMetadata? {
     if (owner !is KClass<*>) return all.topLevel[owner]?.get(ref.topLevelKey())?.value?.linkShared()
     val entry = entry(owner) ?: return null
-    return if (ref.name == "<init>") entry.constructorDetails else entry.details
+    val constructor = ref.name == "<init>"
+    entry.prepareCallable(constructor, receiver !== CallableReference.NO_RECEIVER && ref is KProperty<*>)
+    return if (constructor) entry.constructorDetails else entry.details
 }
 
 // A private field's nominal getter signature may also belong to a real function.
@@ -125,7 +130,10 @@ public fun <T> indexedCallable(reference: KCallable<T>): KCallable<T> =
 /** Generated annotations are already expanded. Full also knows how to open a JVM repeatable container. */
 public fun <A : Annotation> annotationMatches(element: KAnnotatedElement, annotation: KClass<A>): List<A> {
     val table = when {
-        element is KClass<*> && element.isPlatformClass() -> indexedEntry(element)?.details?.annotations
+        element is KClass<*> && element.isPlatformClass() -> indexedEntry(element)?.run {
+            prepareQuery(ClassOperation.ANNOTATIONS)
+            details.annotations
+        }
             ?: return fallback(element).annotations(element, annotation)
         element is IndexedInvoker -> element.annotations
         element is KParameter -> element.annotationTable()

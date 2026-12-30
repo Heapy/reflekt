@@ -3,6 +3,8 @@ package io.heapy.reflekt.resolution
 import io.heapy.reflekt.model.*
 import io.heapy.reflekt.index.TypeEntry
 import io.heapy.reflekt.index.indexedEntry
+import io.heapy.reflekt.index.prepareDeclaration
+import io.heapy.reflekt.index.prepareQuery
 import io.heapy.reflekt.metadata.ClassMetadata
 import io.heapy.reflekt.selection.Unavailable
 import io.heapy.reflekt.types.allSuperclasses
@@ -13,12 +15,19 @@ import kotlin.reflect.*
  * Once the provider owns selection, a partial constructor table cannot establish uniqueness. */
 public fun linkedConstructorOwner(type: KClass<*>): TypeEntry? {
     val entry = indexedEntry(type) ?: return null
+    entry.prepareQuery(ClassOperation.CONSTRUCTORS)
     if (!entry.has(CLASS_INNER or CLASS_ABSTRACT or CLASS_SEALED) && !entry.constructorDetails.knowsConstructors)
         throw LinkageError("Incomplete Reflekt constructor metadata for $type")
     return entry
 }
 
+public fun TypeEntry.readClassFlag(flag: Int): Boolean {
+    prepareDeclaration()
+    return has(flag)
+}
+
 public fun TypeEntry.resolve(operation: ClassOperation): Any? {
+    prepareQuery(operation)
     if (operation.modifier != 0) return has(operation)
     if (operation.statics && !has(CLASS_ENUM)) return emptyList<Nothing>()
     if (operation.functions || operation.properties) return selectMembers(operation) ?: Unavailable
@@ -70,6 +79,7 @@ private fun ClassMetadata.fact(operation: ClassOperation): Any? {
 
 /** Only unambiguous public declarations can bypass enumeration without a new access grant. */
 public fun TypeEntry.uniqueMember(name: String, invoke: Boolean): KCallable<*>? {
+    prepareQuery(ClassOperation.MEMBERS)
     val result = unique(name)
     if (result != null) return if (invoke) result else result.reference
     val handle = members.restricted(name) ?: return null
@@ -77,6 +87,7 @@ public fun TypeEntry.uniqueMember(name: String, invoke: Boolean): KCallable<*>? 
 }
 
 public fun TypeEntry.uniqueConstructor(invoke: Boolean): KFunction<*>? {
+    prepareQuery(ClassOperation.CONSTRUCTORS)
     val result = constructors.single ?: return null
     return if (invoke) result else result.reference as KFunction<*>
 }

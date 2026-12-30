@@ -20,6 +20,15 @@ internal class LiteralTarget(
     private val annotationAccess: AnnotationAccess,
 ) {
     val query get() = (rule as? Rule.ClassQuery)?.operation
+    val annotationLookup: Int
+        get() {
+            val operation = query ?: return 0
+            if (lite) return 0
+            val bits = annotationAccess.classLookup(type)
+            if (bits == 0) return 0
+            if (!operation.readsRelatedClasses) return bits and CLASS_ANNOTATION_LOOKUP
+            return if (lookupJvmMethodAnnotations) bits or CLASS_JVM_MEMBER_DISPATCH else bits
+        }
     val needsMembers get() = query?.emittedByMembers == true || constructor != null || invalidDependency
     val missingConstructor get() = query == ClassOperation.CREATE_INSTANCE &&
         type.typeParameters.isEmpty() && constructor == null

@@ -76,13 +76,28 @@ internal class LiteralCallGenerator(
                 SINGLETON -> if (type.kind == ClassKind.OBJECT) irGetObjectValue(type.defaultType, symbol) else irNull(call.type)
             }
         } ?: return null
+        return builder.replacement(result, file, target, plan, decision)
+    }
+
+    private fun IrBuilderWithScope.replacement(
+        result: IrExpression, file: IrFile, target: LiteralTarget, plan: Specialization, decision: ResolvedCall,
+    ): Replacement {
+        val lookup = target.annotationLookup
+        val guarded = if (lookup == 0) result else irBlock(resultType = result.type) {
+            +irCall(symbols.links(file).prepareClassQuery).apply {
+                arguments[0] = ownerToken(target.type)
+                arguments[1] = enumValue(symbol.owner.parameters[1].type, requireNotNull(target.query))
+                arguments[2] = irInt(lookup)
+            }
+            +result
+        }
         val route = when (plan) {
-            is Constant -> Resolution.Constant
+            is Constant -> if (lookup == 0) Resolution.Constant else Resolution.Direct
             UNINDEXED_MEMBERS -> decision.resolution
             DEPENDENCY_CONSTRUCT, DEPENDENCY_FACTORY -> Resolution.Indexed(mayFallback = false)
             else -> Resolution.Direct
         }
-        return Replacement(result, decision.copy(resolution = route))
+        return Replacement(guarded, decision.copy(resolution = route))
     }
 
     private fun IrBuilderWithScope.lowerMembers(
