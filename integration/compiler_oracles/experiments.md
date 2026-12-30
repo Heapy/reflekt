@@ -1018,3 +1018,16 @@ at_slots recheck-links links 1546 4157
 at_slots recheck-platform-types platform-types 3534
 at_slots recheck-rejections rejections 1320
 ```
+
+On `e808b536` run
+
+```bash
+select_plan 838be3bfc0b529e8d0603772991f5bf087cc63df2194628c54e308b96b5defa9
+at_slots orders-leaf pickup 47 85 150 251 264 453 507 568 640 642 744 787 868 926 946 1139 1164 1247 1331 1496 1505 1626 1813 1888 1962 1996 2147 2155 2227 2232 2279 2327 2337 2365 2370 2553 2625 2689 2955 2983 3010 3172 3217 3271 3289 3301 3317 3437 3457 3603 3678 3696 3706 3756 3888 3925 4103 4260 4276 4309 4344 4536
+at_slots orders-repeat freight 251 264 568 640 642 744 787 868 919 926 946 1164 1247 1331 1496 1505 1813 1888 1996 2147 2155 2227 2232 2279 2327 2337 2365 2370 2553 2689 2955 2983 3172 3217 3271 3277 3301 3317 3437 3457 3603 3678 3696 3706 3707 3888 3925 4103 4260 4344 4409 4536
+at_slots orders-pickup-check pickup 1462 4068
+at_slots orders-shelf-check shelf 919 3707 4409
+at_slots orders-lots-check published-types 919 973 3707 4409
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zj-freight freight
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zj-pickup pickup
+```
