@@ -180,7 +180,23 @@ SHEET_READER = source_contract([
     ("KClass", "GET|annotations|0||kotlin.collections.List", (19, 30), (21, 30), (22, 36)),
 ], [])
 
+def callable_views(*derived):
+    # K2 can name an inherited member at the static type or an intermediate owner.
+    # Its actual dispatch receiver, argument types and return type must still match KCallable.call.
+    return frozenset(("KOTLIN", f"kotlin.reflect.{name}", "kotlin.reflect.KCallable")
+                     for name in ("KCallable", *derived))
+
+
 SOURCE_CONTRACTS = {
+    "dispatch-views": source_contract([
+        ("KClass", "GET|objectInstance|0||*", (12, 33), (13, 32)),
+    ], [
+        ("KProperty1", "GET|getter|0||kotlin.reflect.KProperty1.Getter", (14, 65)),
+        (callable_views("KProperty1.Getter", "KProperty.Getter", "KFunction"),
+         "FUNCTION|call|0|kotlin.Array...|*", (17, 22)),
+        (callable_views("KFunction"), "FUNCTION|call|0|kotlin.Array...|*", (18, 27)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (19, 26)),
+    ]),
     "pickup": source_contract([
         ("KClass", "GET|simpleName|0||kotlin.String", (7, 34), (17, 52)),
         ("KClass", "GET|isFinal|0||kotlin.Boolean", (8, 31), (16, 41)),
@@ -1021,6 +1037,8 @@ def source_report(log, profile):
     if log is None:
         return {"REPORT.calls": len(signatures), "REPORT.fallback": expected}
     rows = source_decisions(log, profile)
+    if profile == "dispatch-views" and {(r.line, r.column) for r in rows} != signatures.keys():
+        raise ValueError("Incomplete callable view comparison")
     risks = {}
     for row in rows:
         site = row.line, row.column
@@ -1030,7 +1048,8 @@ def source_report(log, profile):
                 raise ValueError("Unexpected business call or signature")
         else:
             owner, signature = signatures.get(site, (None, None))
-            if not owner or row.operation != source_signature(owner, signature):
+            owners = owner if isinstance(owner, frozenset) else (owner,)
+            if not owner or not any(row.operation == source_signature(o, signature) for o in owners):
                 raise ValueError("Unexpected source call or signature")
         if row.route == "Invalid" or (row.route in {"Unsupported", "Fallback"} and not row.risk):
             raise ValueError("Invalid source decision")
@@ -1173,21 +1192,40 @@ def filter_lookups():
     return subtypes, annotations, subtypes + annotations
 
 
-def filter_report(log, version):
+def ancestor_lookups():
+    # These siblings share both a package-private superclass and an exported interface.
+    def lookup(site, root, parent):
+        return (f"{site} catalogOf (java.util.concurrent.atomic.{root} requires loading "
+                f"inaccessible JVM type {parent} by name)")
+
+    return tuple([lookup("20:17", "LongAdder", parent), lookup("21:16", "DoubleAdder", parent)]
+                 for parent in ("java.util.concurrent.atomic.Striped64", "java.io.Serializable"))
+
+
+def paired_report(log, version, reader, sites, alternatives):
     if log is None:
         return []
-    prefix = "integration/compiler_oracles/StockReader.kt:"
+    prefix = f"integration/compiler_oracles/{reader}.kt:"
 
     def warning(site):
         return (f"{prefix}{site}: warning: reflekt REPORT: catalogOf omits unavailable SOURCE annotation "
                 "publish.CompileOnlyMarker on domain.CompanionEntry. Add the marker to the consumer classpath to include it.")
 
     lines = portable_lines(log, version)
-    for lookups in ([], *filter_lookups()):
+    for lookups in ([], *alternatives):
         infos = [prefix + row.replace(" ", ": info: reflekt REPORT: ", 1) for row in lookups]
-        if lines == [warning("35:17"), *infos, warning("44:16")]:
+        if lines == [warning(sites[0]), *infos, warning(sites[1])]:
             return lookups
-    raise ValueError("Incomplete portable filter diagnostics")
+    raise ValueError("Incomplete portable filter diagnostics" if reader == "StockReader"
+                     else "Incomplete portable parent diagnostics")
+
+
+def filter_report(log, version):
+    return paired_report(log, version, "StockReader", ("35:17", "44:16"), filter_lookups())
+
+
+def ancestor_report(log, version):
+    return paired_report(log, version, "AdderReader", ("20:17", "21:16"), ancestor_lookups())
 
 
 def portable_report(log, version):
@@ -1216,7 +1254,17 @@ def portable_report(log, version):
     return lookups
 
 
-PORTABLE_REPORTS = {"portable-binary": portable_report, "portable-filter": filter_report}
+PORTABLE_REPORTS = {
+    "portable-binary": portable_report, "portable-filter": filter_report, "portable-parents": ancestor_report,
+}
+
+
+def complete_lookups(profile, before):
+    if profile == "portable-parents":
+        return ancestor_lookups()
+    if profile == "portable-filter":
+        return filter_lookups()
+    return [], portable_with_hidden(before)
 
 
 def observations(name, log=None, *, version=None):

@@ -17,6 +17,7 @@ from compiler_profile_routes import passes
 
 NAME = "portable-binary"
 FILTER = "portable-filter"
+PARENTS = "portable-parents"
 
 
 def messages(version):
@@ -37,6 +38,14 @@ def stock(version):
     return [f"info: kotlinc-jvm {version} (JRE 17.0.21+5)", f"{prefix}35:17: {warning}", f"{prefix}44:16: {warning}"]
 
 
+def parents(version):
+    return [line.replace("StockReader", "AdderReader").replace("35:17:", "20:17:").replace("44:16:", "21:16:")
+            for line in stock(version)]
+
+
+READERS = ((NAME, "PortableReader", messages), (FILTER, "StockReader", stock), (PARENTS, "AdderReader", parents))
+
+
 def observation(version, lines, marker=False, profile=NAME):
     log = ("Reflekt mutation site 7\n" if marker else "") + "\n".join(lines) + "\n"
     logs = {"PortablePublisher": "", fixtures.PORTABLE_READERS[profile]: log}
@@ -50,7 +59,7 @@ def classpath(command):
 
 class PortableBinaries(unittest.TestCase):
     def test_external_source_marker_only_exists_while_compiling_the_producer(self):
-        for name, reader, diagnostics in ((NAME, "PortableReader", messages), (FILTER, "StockReader", stock)):
+        for name, reader, diagnostics in READERS:
             with self.subTest(profile=name):
                 self.check_classpaths(name, reader, diagnostics)
 
@@ -97,7 +106,9 @@ class PortableBinaries(unittest.TestCase):
 
     def test_strict_requires_the_same_reader_sites_and_independent_version_banner(self):
         for v in VERSIONS:
-            for name, lines, errors in ((NAME, messages(v), 4), (FILTER, stock(v), 2)):
+            for name, _, diagnostics in READERS:
+                lines = diagnostics(v)
+                errors = 4 if name == NAME else 2
                 report = "\n".join(lines) + "\n"
                 strict = [lines[0]]
                 for line in lines[1:]:
@@ -141,6 +152,43 @@ class PortableBinaries(unittest.TestCase):
             witness(NAME, outcome)
         plain[VERSIONS[-1]] = before[VERSIONS[-1]][0]
         self.assertEqual(evidence.decide(before, 7, marked, plain)["status"], "unstable")
+
+    def test_both_adders_must_report_the_same_parent_between_the_source_warnings(self):
+        source = (fixtures.FIXTURES / "AdderReader.kt").read_text().splitlines()
+        lookups = []
+        for parent in ("java.util.concurrent.atomic.Striped64", "java.io.Serializable"):
+            pair = []
+            for line, column, root in ((20, 17, "LongAdder"), (21, 16, "DoubleAdder")):
+                self.assertTrue(source[line - 1][column - 1:].startswith("catalogOf("))
+                self.assertIn(f"{root}::class", source[line - 1])
+                pair.append(f"integration/compiler_oracles/AdderReader.kt:{line}:{column}: info: reflekt REPORT: "
+                            f"catalogOf (java.util.concurrent.atomic.{root} requires loading inaccessible JVM type "
+                            f"{parent} by name)")
+            lookups.append(pair)
+        for pair, other in (lookups, reversed(lookups)):
+            before, marked, plain = {}, {}, {}
+            for v in VERSIONS:
+                banner, opening, closing = parents(v)
+                lines = [banner, opening, *pair, closing]
+                before[v] = observation(v, parents(v), profile=PARENTS), {"PortablePublisher": [], "AdderReader": [7]}
+                marked[v] = observation(v, lines, True, PARENTS)
+                plain[v] = observation(v, lines, profile=PARENTS)
+                invalid = [lines[:i] + lines[i + 1:] for i in range(len(lines))]
+                invalid += [[banner, opening, *reversed(pair), closing], [banner, opening, pair[0], other[1], closing],
+                            [banner, opening, *pair, pair[1], closing], [banner, opening, *pair, *other, closing]]
+                for token in ("17.0.", "AdderReader", "LongAdder", "DoubleAdder", "REPORT", "20:17", "21:16"):
+                    invalid.append([line.replace(token, "?") for line in lines])
+                for bad in invalid:
+                    with self.subTest(version=v, messages=bad):
+                        self.assertEqual(observation(v, bad, profile=PARENTS)["status"], "report_error")
+            self.assertEqual(evidence.decide(before, 7, marked)["status"], "repeat")
+            outcome = evidence.decide(before, 7, marked, plain)
+            self.assertEqual(witness(PARENTS, outcome), "REPORT.portable")
+            with self.assertRaises(ValueError):
+                witness(FILTER, outcome)
+            outcome["witnesses"]["REPORT.portable"][1].pop()
+            with self.assertRaises(ValueError):
+                witness(PARENTS, outcome)
 
     def test_only_complete_pairs_of_filtered_roots_with_live_markers_can_witness_a_change(self):
         source = (fixtures.FIXTURES / "StockReader.kt").read_text().splitlines()
@@ -221,7 +269,7 @@ class PortableBinaries(unittest.TestCase):
                 self.assertEqual(observation(v, lines)["status"], "report_error")
 
     def test_replay_validates_the_actual_compiler_options_even_with_complete_logs(self):
-        for name, reader, diagnostics in ((NAME, "PortableReader", messages), (FILTER, "StockReader", stock)):
+        for name, reader, diagnostics in READERS:
             with self.subTest(profile=name):
                 self.check_commands(name, reader, diagnostics)
 

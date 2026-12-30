@@ -50,6 +50,9 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "portable-parents": ("PortablePublisher", None, "boundary.AdderReaderKt",
+                         "adders|[Any, Number, Serializable, Striped64]|[Any, Number, Serializable, Striped64]"),
+    "dispatch-views": ("Parcel", None, "boundary.ParcelKt", "parcel|true|true|rush|rush|rush|rush"),
     "portable-filter": ("PortablePublisher", None, "boundary.StockReaderKt",
                         "stock|[CompanionEntry, Blank]|[Box]|[Jar]|[Note]|[Box]|[Blank, CompanionEntry]"),
     "pickup": ("Pickup", None, "boundary.PickupReaderKt",
@@ -380,10 +383,11 @@ ADDITIONAL_SOURCES["origin-queries"] = ROOT / "integration/operations/Model.kt"
 ADDITIONAL_SOURCES["publish-order"] = FIXTURES / "Publication.kt"
 ADDITIONAL_SOURCES["facade-keys"] = FIXTURES / "Delivery.kt"
 ADDITIONAL_SOURCES["source-keys"] = FIXTURES / "Messages.kt"
-ADDITIONAL_SOURCES["portable-binary"] = ROOT / "portable/catalog/src/jvmMain/kotlin/JvmTokens.kt"
-ADDITIONAL_SOURCES["portable-tags"] = ADDITIONAL_SOURCES["portable-binary"]
-PORTABLE_READERS = {"portable-binary": "PortableReader", "portable-filter": "StockReader"}
-ADDITIONAL_SOURCES["portable-filter"] = ADDITIONAL_SOURCES["portable-binary"]
+PORTABLE_READERS = {
+    "portable-binary": "PortableReader", "portable-filter": "StockReader", "portable-parents": "AdderReader",
+}
+for profile in (*PORTABLE_READERS, "portable-tags"):
+    ADDITIONAL_SOURCES[profile] = ROOT / "portable/catalog/src/jvmMain/kotlin/JvmTokens.kt"
 PORTABLE_PROFILES = {"portable", "catalog", "portable-views", *PORTABLE_READERS, "portable-factories", "portable-tags"}
 LITE_PROFILES = {"lite", "lite-shadow", "facades"}
 ADAPTER_PROFILES = LITE_PROFILES | {"serialization"}
@@ -423,7 +427,7 @@ INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
 PARTIAL = {*UNINDEXED, *DEPENDENCY_READERS, "factory-keys", "stored", "parent-rows", "local-rows", "foreign-defaults",
            "jvm-factories", "derivations", "packet-edges",
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
-           "revoked-defaults", "product",
+           "revoked-defaults", "product", "dispatch-views",
            "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries", "detached-rows",
            "marker-edges", "unindexed-members", "creator-rows", "nested-defaults", "feature-flags"}
 LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryConstructors.kt"}

@@ -5,7 +5,7 @@ import re
 from compiler_mutation.evidence import JAVA, changed_cause, minimum_kills
 from compiler_mutation.plan import VERSIONS, digest
 from compiler_observability import source_locations
-from compiler_profile_diagnostics import filter_lookups, observations, portable_with_hidden
+from compiler_profile_diagnostics import complete_lookups, observations
 from compiler_profile_inputs import PROFILE_NAMES, PROFILES
 
 CHANGES = {"value_change", "diagnostic_change"}
@@ -71,8 +71,7 @@ def witness(profile, trial):
             if (before.partition("|")[0] != after.partition("|")[0] or not all(after.split("|"))
                     or len(after.splitlines()) != 1 or before.count("|") != after.count("|")):
                 raise ValueError("Invalid application observation")
-        elif key == "REPORT.portable" and after not in (
-                filter_lookups() if profile == "portable-filter" else ([], portable_with_hidden(before))):
+        elif key == "REPORT.portable" and after not in complete_lookups(profile, before):
             raise ValueError("Incomplete portable lookup evidence")
         elif isinstance(after, list) and any(type(item) is not str or not item for item in after):
             raise ValueError("Malformed diagnostic entries")

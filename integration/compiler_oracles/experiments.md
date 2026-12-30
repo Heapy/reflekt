@@ -800,3 +800,22 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xx-p
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xx-portable-binary portable-binary
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xx-portable-tags portable-tags
 ```
+
+On `b5862c48` run
+
+```bash
+select_plan 661dbf05b30e23003ea50559c25850f490555dd85d2077bed8687d5257e3bb9c
+at_slots broker-prev product 788 915 1277 1530 2348 2665 2844 2954 3937
+at_slots parcel-prev migration 788 915 1277 1530 1728 2348 2665 2844 2954 3472 3937 4223
+at_slots views-read dispatch-views 788 915 1277 1530 1728 2348 2665 2844 2954 3472 3937 4223
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-yy-views dispatch-views
+```
+
+On `c9e79149` run
+
+```bash
+select_plan bb28f06cf11300513ed49f11ef81ad15753726a663d8ba138505a5f875a6939a
+at_slots adder-prev portable-binary 135 521 561 1729 1790 2210 2927 3659 4317
+at_slots adder-read portable-parents 135 521 561 1729 1790 2210 2927 3659 4317
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zz-parents portable-parents
+```
