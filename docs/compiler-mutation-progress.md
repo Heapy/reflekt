@@ -143,7 +143,7 @@ At `ff944698`, 244 guarded sites and 32 without direct callers overlap five of 2
 
 ## Generic owner regressions
 
-**Inherited Any annotations.** On `5bb30838` and `b3864986`, [InheritedAny](../integration/compiler_oracles/regressions/InheritedAny.kt) checks an interface and two abstract descendants. Full 2.5.0 drops the interface annotations on the descendants’ `equals`, its parameter, `hashCode` and `toString`. Both index classpaths retain them, even with all optional passes off on `b3864986`. Full 2.4.21 retains them too. The interface itself and the ordinary `match` control agree everywhere. Two fresh JVMs per case agreed. Check physical lookup on `java.lang.Object` for inherited Any signatures on 2.5.0. No mutation credit.
+**Inherited Any annotations.** [InheritedAny](../integration/compiler_oracles/regressions/InheritedAny) compares an interface and two abstract descendants. Full 2.5.0 drops the interface annotations on the descendants’ `equals`, its parameter, `hashCode` and `toString`. Full 2.4.21 retains them. The interface and ordinary `match` control agree everywhere. Both index classpaths retained all marks at `5bb30838` and `b3864986`. A separate indexed parent also failed at `6c54511f`. At `23d2d181` only the separate parent agreed with Full on 2.5.0. At `63d2cb69` both module layouts agree on both K2s. Each layout at the last two revisions ran with passes enabled and disabled, twice per runtime classpath. No mutation credit.
 
 **Inherited default method receiver.** On `5bb30838` and `b3864986`, [BridgeDefault](../integration/compiler_oracles/regressions/BridgeDefault.kt) queries `Warehouse : Depot<Int>` and supplies a different implementor as receiver. Full prints `rejected|rejected|vendor-3|1`. Both index classpaths print `direct-1|named-2|vendor-3|3` on both K2s, including with all six optional passes disabled on `b3864986`. Each result repeated in two fresh JVMs. At `ff944698`, all three paths agree with Full on both K2s with passes enabled and disabled. A fully supplied call needs the class receiver. The interface default stub accepts the sibling when the optional argument is omitted. No mutation credit.
 
@@ -168,6 +168,10 @@ PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_ow
   "$jar" integration/compiler_mutation/build/inputs.json InheritedAny
 PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
   "$jar" integration/compiler_mutation/build/inputs.json InheritedAny --disable-passes
+PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
+  "$jar" integration/compiler_mutation/build/inputs.json InheritedAny --split-parent
+PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
+  "$jar" integration/compiler_mutation/build/inputs.json InheritedAny --split-parent --disable-passes
 ```
 
 ## Targeted evidence
