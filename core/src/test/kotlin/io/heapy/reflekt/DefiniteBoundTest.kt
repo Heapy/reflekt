@@ -17,6 +17,19 @@ class DefiniteBoundTest {
         }
     }
 
+    @Test fun opaqueTokensDoNotTurnPlainParametersIntoIntersections() {
+        parameter(typeOf<Any?>()) { raw, definite ->
+            val parameter = raw.classifier as KTypeParameter
+            assertFalse(raw.isDefinite(parameter))
+            assertFalse(object : KType by raw {}.isDefinite(parameter))
+            assertTrue(definite.isDefinite(parameter))
+            val list = List::class.token(listOf(KTypeProjection.invariant(definite)), false)
+            assertFalse(list.hasTypeMarkers())
+            assertTrue(list.hasTypeMarkers(includeDefinite = true))
+            assertFalse(typeOf<List<*>>().hasTypeMarkers(includeDefinite = true))
+        }
+    }
+
     @Test fun aNonNullBoundCanAlreadyGuaranteeTheIntersection() {
         parameter(typeOf<Number>()) { raw, definite ->
             assertNotEquals(raw, definite)

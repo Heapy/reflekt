@@ -200,6 +200,7 @@ suspend fun main() {
         combine.callSuspend(null, intArrayOf(2, 4))))
     println("case repeat " + Tagged::class.findAnnotations<Tag>().map { it.id })
     compareStrictTypes()
+    compareForeignKeys()
     compareDefiniteSupertypes()
     val star = typeOf<Array<List<*>>>()
     val expanded = typeOf<Array<List<Any?>>>()
