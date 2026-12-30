@@ -1445,6 +1445,37 @@ class_flags() (
 class_flags flags-three-prior
 # Split IndexScope.classModifiers from the hierarchy rule as in 0e341727, retaining all other b3864986 rules.
 class_flags flags-three-after
+# Start again at b3864986 without adapters.
+select_plan 9c62d120aa1693f6337c2185e772c19a0016a29976f0cde666a361092d5809f9
+at_slots abstract-was abstract 17 75 384 1086 1843 2647 2896 3896 3949 4215
+at_slots menu-previous local-rows 1757 1862 1899 2036 2057 2107 2139 2187 2497 2592 2745 3133 3239 3423 3531 3641 3739 4166 4336 4360
+at_slots sig-was-discovery service-discovery 361 946 1218
+at_slots sig-was-lookup class-queries 361 946 1218
+at_slots signature-shelf shelf 361 582 944 946 1218 1327 1536 1867 1894 1992 2151 2694 2837 3202 3644 4191 4342 4547
+at_slots extra18-catalog-keys catalog-keys 10 29 150 242 461 538 921 1359 1517 2341 3609 4008
+at_slots extra18-member-contract member-contract 15 202 308 419 608 622 758 859 914 938 1029 1221 1266 1423 1720 1742 2076 2357 2828 3018 3455 3519 4275 4562
+at_slots extra18-binary-arguments binary-arguments 710 1332 1387 2924 3622 4190
+at_slots extra18-annotation-keys annotation-keys 638 643 811 1010
+at_slots extra18-published-types published-types 361 371 677 946 1062 1218 2188 2238 3078
+at_slots extra18-origin-queries origin-queries 130 1383 1548 2144 2222 2753 3241 3744 3937 4406
+at_slots extra18-kotlin-relays kotlin-relays 2816
+at_slots signature-replaced published-types 582 944 1327 1536 1867 1894 1992 2151 2694 2837 3202 3644 4191 4342 4547
+# Apply Abstract.kt and its profile and diagnostic contract from 591235b0.
+at_slots abstract-reviewed abstract 17 75 384 1086 1843 2647 2896 3896 3949 4215
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-abs19 abstract
+# Start again at b3864986. Add the menu-registry files and contracts from eec9c4eb.
+# Omit the private Action declaration and both uses for menu-choice.
+at_slots menu-choice menu-registry 1757 1862 1899 2036 2057 2107 2139 2187 2497 2592 2745 3133 3239 3423 3531 3641 3739 4166 4336 4360
+# Restore all three before menu-linked.
+at_slots menu-linked menu-registry 1757 1862 1899 2036 2057 2107 2139 2187 2497 2592 2745 3133 3239 3423 3531 3641 3739 4166 4336 4360
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-links19 menu-registry
+```
+
+Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
+
+```bash
+select_plan 9c62d120aa1693f6337c2185e772c19a0016a29976f0cde666a361092d5809f9
+at_slots extra18-archived-annotations archived-annotations 775 1104 1105 3154 4450
 ```
 
 On `ff944698` run
@@ -1601,4 +1632,13 @@ at_slots parents-live lite-parents 356 1024 1213 1652 2230 2770 4046 4063 4628
 at_slots traits-live lite-parents 140 356 1024 1213 1652 2230 2770 4046 4063 4628
 at_slots traits-others lite-parents 2438 3850
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-lip lite-parents
+# Start again at ea345321 without adapters.
+select_plan 8f07c7979262d370e08b417e23cc420a91bd3bfa5e9dc72f094bd754a2b12f70
+at_slots sig-now-binary published-types 361 948 1221
+# Apply Abstract.kt and its profile and diagnostic contract from 591235b0.
+at_slots traits-abstract abstract 17 75 388 3959
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-abs19 abstract
+# Start again at ea345321. Add the menu-registry files and contracts from eec9c4eb.
+at_slots menu-live-linked menu-registry 1756 1859 1898 2033 2055 2102 2133 2182 2498 2597 2745 3130 3239 3435 3550 3659 3757 4178 4353 4375
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-links19 menu-registry
 ```

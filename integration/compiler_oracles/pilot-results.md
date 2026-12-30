@@ -757,3 +757,16 @@ Use the [macOS selections](experiments.md#additional-selections-on-macos-arm64) 
 ### Two annotation batches
 
 On `b3864986` compare `chart-previous` (42 K2 launches in 124 s) with itself plus `chart-parents` (80 more in 197 s). One detection retained on 16 shared positions. Of two sites without paired coverage across all 167 hosted inputs, one survived. The other removed **both annotation lists** even though the default enum still initialized. The new input had 11 survivors and six compiler errors overall. Both new positions repeated on `ea345321` (28 in 62 s). REPORT and STRICT each flagged the dynamic read with both optimization settings on both K2s (36 s per revision). Putting both arrays on a single annotation lost the two new positions (24 launches in 71 s).
+
+### Public member selections and abstract constructors
+
+Use the [macOS selections](experiments.md#additional-selections-on-macos-arm64) on `b3864986`. Each difference must also reproduce with the plain mutant on both K2s. Check the complete value and public warnings with optional passes enabled and disabled.
+
+- Keep `menu-previous` (58 K2 launches in 153 s) and add `menu-linked` (76 in 185 s). **Ten additions on 20 positions**, four retained, six uncredited. The frozen custom adapter compares exact names and distinguishes an unavailable group from a known empty list. A private reified method or extension limits its owner. An annotated public member must remain visible through the child. Adding the two private annotations retained all 11 detections from `menu-choice` (72 in 178 s) and exposed two more. `local-rows` alone detected one change in the constructor count. All 13 registry changes reproduced on `ea345321` (76 in 182 s).
+- Compare `abstract-was` (44 in 119 s) with `abstract-reviewed` (46 in 125 s). The required constructor kept its rejection but the class gained the data modifier. **One addition on ten**, two retained, one compiler error and six changed exceptions without credit. All three detections repeated on `ea345321` (24 in 66 s), where a fourth value change again failed the exception check.
+
+### Off-schedule signature checks
+
+The eight `extra18-*` selections on `b3864986` tried 71 pairs outside the four-input schedule at `c01ffd46`. Reusing verified controls cost 170 additional K2 launches in 503 s. There were 42 survivals, 21 compiler errors, four application errors and three paired value changes. The remaining trial was a **blocking harness error**. On both K2s the marked `archived-annotations` trial at `AnnotationFactory.annotationFactory` printed 14 warnings before its application response. Preserve the logs and failed merge, with zero credit. The hosted schedule chose other inputs for that site.
+
+All three changes concerned enum initialization under dependency replacement. They repeated on `ea345321` (42 launches in 97 s). On `b3864986`, both `sig-was-*` inputs survived all three, but `signature-shelf` detected them. Compare it with `extra18-published-types` plus `signature-replaced`. Across 18 shared positions the replacement retained 11 detections, gained none and lost one to a version disagreement. Six remained uncredited. Keep `shelf` in the four-input schedule. These four follow-up selections used 164 additional launches in 437 s.
