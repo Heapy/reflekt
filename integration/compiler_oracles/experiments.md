@@ -1026,6 +1026,9 @@ at_slots flexible-parents parent-shapes 427 3746 4425
 at_slots flexible-generic generic 1893 3173 3375
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zk-platform platform-types
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zk-arrays java-arrays
+at_slots hubs-old schema-update 450 569 1911 2067 2158 3123 3592 4178 4446
+at_slots hubs-immediate schema-update 168 660 912 1255 1820 2333 2531 3230 3275 3529 4325 4563
+at_slots hubs-indexed indexed-layout 168 660 912 1255 1812 1820 2333 2531 2687 3104 3170 3207 3230 3275 4079 4162 4168 4325 4563
 ```
 
 On `e808b536` run
@@ -1048,4 +1051,13 @@ select_plan c938085ab557f7f3ba84dd44bbf9788a3b1db26426deab8d456f82eea1e02e2f
 at_slots offers-select2 supplier-types 538 625 974 1119 2571 3112 3291 3429 3535 3643 4003 4063 4161 4212 4242 4531
 at_slots offers-variants supplier-types 303 427 1504 1699 2321 2664 3003 3375 3746 3995 4210 4425
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zk-offers supplier-types
+```
+
+On `434951f1` run
+
+```bash
+select_plan c938085ab557f7f3ba84dd44bbf9788a3b1db26426deab8d456f82eea1e02e2f
+at_slots hubs-frozen hub-upgrade 450 569 1911 2067 2158 2687 3104 3123 3207 3592 4168 4178 4446
+at_slots hubs-nested hub-upgrade 168 660 912 1255 1812 1820 2333 2531 3170 3230 3275 3529 4079 4162 4325 4563
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zk-hubs hub-upgrade
 ```
