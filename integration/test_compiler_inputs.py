@@ -153,6 +153,25 @@ class CompilerInputTest(unittest.TestCase):
                        expected.replace("0:[post, gate, seal]", "0:[post]"), expected.replace("two/1", "two/0")):
             self.assertEqual(audit.sample(change, expected), change)
 
+    def test_binary_getter_marker_scans_fields_once_without_exposing_field_annotations(self):
+        name = "batch-fields"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(passes(name), 1)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 9,
+            "REPORT.fallback": [f"{site} {call} (indexed operation may require JVM fallback)"
+                                for site, call in [("23:46", "getter"), ("23:53", "annotations"), ("24:23", "getter"),
+                                                   ("24:30", "annotations"), ("26:31", "annotations"),
+                                                   ("27:31", "getter"), ("27:38", "annotations")]],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "batch|5:0:[]|0:[arrival, shelf]|0:0:6:[arrival, shelf]")
+        for change in (expected.replace("5:0:[]", "5:0:[arrival, shelf]"),
+                       expected.replace("[arrival, shelf]", "[]", 1),
+                       expected.replace("[arrival, shelf]", "[shelf, arrival]"),
+                       expected.replace("0:0:6", "1:0:6")):
+            self.assertEqual(audit.sample(change, expected), change)
+
     def test_bound_accessors_observe_when_related_member_annotations_load(self):
         name = "mail-annotations"
         self.assertNotIn(name, profiles.PARTIAL)

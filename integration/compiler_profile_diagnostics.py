@@ -364,6 +364,12 @@ SOURCE_CONTRACTS = {
         ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (21, 24)),
         ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (27, 28)),
     ]),
+    "batch-fields": source_contract([
+        ("KProperty0", "FUNCTION|get|0||*", (23, 28), (28, 66)),
+    ], [
+        ("KProperty0", "GET|getter|0||kotlin.reflect.KProperty0.Getter", (23, 46), (24, 23), (27, 31)),
+        ("KCallable", "GET|annotations|0||kotlin.collections.List", (23, 53), (24, 30), (26, 31), (27, 38)),
+    ]),
     "mail-annotations": source_contract([
         ("KClass", "GET|constructors|0||kotlin.collections.Collection", (44, 30)),
         ("KClass", "GET|members|0||kotlin.collections.Collection", (46, 29), (47, 30)),

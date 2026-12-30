@@ -49,6 +49,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | post-arguments | A plain call must leave both enum types cold. Read the unannotated last parameter, verify the earlier arguments initialize in order, and invoke the top-level function with omitted values. |
 | manifests | Reject omitted required arguments, then retry with nested maps and lists. Check when type arguments with enum defaults initialize and when the optional count is computed. |
 | admissions | Contrast a typed constructor call, inspection of a binary-only marker and repeated reflective calls. Check the first initialization of annotated parameter classifiers and an erased generic bound. |
+| batch-fields | Compare bound getters with SOURCE and BINARY markers. Check initialization of private and public backing field annotations in declaration order. Check that field annotations stay off the property and a second getter read has no side effects. |
 | mail-annotations | Call two methods before reading bound getter and setter parameter annotations. Check when each owner's method, constructor and input enums initialize, then verify the values and the write. |
 | enum-layers | Override enum-bearing defaults through both an annotation and a nonempty array of annotations. Verify initialization of both hidden enum types before reading the explicitly empty values. |
 | release-parents | Add a superinterface and annotate previously plain binary parents. Compare class flags, transitive parents, member dispatch and the order in which annotations initialize. |
