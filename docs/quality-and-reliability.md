@@ -67,7 +67,7 @@ The [conversion suite](../integration/scenarios/static/ConversionFailures.kt) co
 
 [Mixed callers](../integration/scenarios/ForeignKeys.kt) exchange argument maps with [untransformed Java](../integration/scenarios/java/cases/NativeKeys.java). The previous runtime rejected the constructor keys on both Kotlin versions with Full installed. Also check the [frozen clients](../integration/binary-members.sh) with Full alone. An adapter can change which implementation supplies an incomplete member group.
 
-[Member annotations](../integration/scenarios/MemberAnnotations.kt) used to initialize an unrelated enum on a plain call. Check explicit arguments, omission, constructor and accessor reads, failed initialization and retry. JDK 17 can enumerate identical classes in different orders across processes. Check the order inside each JVM. The [core tests](../core/src/test/kotlin/io/heapy/reflekt/DeferredAnnotationsTest.kt) also exercise overloads, missing signature types and concurrent publication. The [frozen bridge](../integration/binary-members/Bridges.kt) keeps six enum initializers cold during lookup and invocation. Kotlin 2.4 loads five on method access and the property separately. Kotlin 2.5 loads one per read.
+[Member annotations](../integration/scenarios/MemberAnnotations.kt) used to initialize an unrelated enum on a plain call. Check explicit arguments, omission, constructor and accessor reads, argument groups, failed initialization and retry. A bare last argument triggers both preceding readers on constructors and Kotlin 2.5 methods. The instance receiver triggers neither. JDK 17 can enumerate identical classes in different orders across processes. Check the order inside each JVM. The [core tests](../core/src/test/kotlin/io/heapy/reflekt/DeferredAnnotationsTest.kt) also exercise overloads, missing signature types and concurrent publication. The [frozen bridge](../integration/binary-members/Bridges.kt) keeps six enum initializers cold during lookup and invocation. Kotlin 2.4 loads five on method access and the property separately. Kotlin 2.5 loads one per read.
 
 Record [reference-library discrepancies](library-bugs.md) by exact version, fixture and expected result. Fail if an exception stops matching. Never suppress a whole operation for one discrepancy.
 
@@ -106,20 +106,24 @@ At `257244d7` [hosted PIT](https://github.com/Heapy/reflekt/actions/runs/5263627
 
 At `e416abfb` Linux JDK 17 killed 2,364/2,626 core mutations, exactly the required minimum. PIT reported 213 survivors, 33 uncovered sites and 16 timeouts. Binding reached 172/177. Types and resolution were unchanged. All 16 seeds failed their named checks on both compilers.
 
-The core run for `27331d26` with the tests in `b0b7c490` killed 2,501/2,796 mutations on macOS JDK 17. PIT reported 222 survivors, 55 uncovered sites and 18 timeouts. Core needs 2,517. Types reached 371/385, binding 173/178 and resolution 282/296.
+At `f14db7c6` macOS JDK 17 PIT killed 2,538/2,819 core mutations, the exact minimum. It reported 224 survivors, 39 uncovered sites and 18 timeouts. Types reached 371/385, binding 173/178 and resolution 282/296. The [Full boundary tests](../core/src/test/kotlin/io/heapy/reflekt/FullBoundaryTest.kt) load Kotlin reflection in an isolated consumer so ordinary core tests still run without it.
 
 #### Compiler calibration
 
-The [121-input campaign](https://github.com/Heapy/reflekt/actions/runs/52622413753) at `33c60d07` paired 3,773 of 4,000 sites. Linux replay of the [control archive](https://github.com/Heapy/reflekt/actions/runs/52622413753/artifacts/18191718921) reproduced all 48 partitions and plan `67bfd27ed5178f5829a75fee1d4eb19cee6ae4b35e55c086422dcb9a55b8f129`. The gate requires 3,400 observed changes.
+The [121-input campaign](https://github.com/Heapy/reflekt/actions/runs/52622413753) at `33c60d07` paired 3,773 of 4,000 sites. The gate credited 1,001 application changes and 640 REPORT changes, or 1,641/4,000 (41.0%) against 3,400 required. Workers ran 10,039 trials and skipped 3,800 after confirmation. One harness error remains uncredited.
+
+Linux replay of the [controls](https://github.com/Heapy/reflekt/actions/runs/52622413753/artifacts/18191718921) reproduced plan `67bfd27ed5178f5829a75fee1d4eb19cee6ae4b35e55c086422dcb9a55b8f129`. Replaying all 48 [shards](https://github.com/Heapy/reflekt/actions/runs/52622413753/artifacts/18208454444) with `--gate` reproduced the failure and all seven merged files byte for byte.
 
 The [93-input campaign](https://github.com/Heapy/reflekt/actions/runs/52541487089) at `646b0741` credited 872 application changes and 429 REPORT changes, or 1,301/3,793 (34.3%) against 3,225 required. Workers ran 10,259 trials and skipped 2,698 after confirmation. Sixteen timeouts and two harness errors earned no credit. See the [remaining coverage limit](compiler-mutation-progress.md#verified-baselines).
 
 On Linux x64 with Temurin 17.0.21.1+2, the matching checkout restored the frozen compiler plan and replayed all 48 shards from the verified GitHub archive. The gate failed again. Both files matched CI byte for byte.
 
-| Replay output | SHA-256 |
-|---|---|
-| `profile-results.json` | `dedce129fbd4a3f0b96864d1a0632bc1514d79b6df37c47e3d2f2248809ad965` |
-| `summary.json` | `c93a6a5b224dd01ac1a951e05f5e4db55bc5a3b4ed18430b1ae2b671f197bd6c` |
+| Revision | Replay output | SHA-256 |
+|---|---|---|
+| `646b0741` | `profile-results.json` | `dedce129fbd4a3f0b96864d1a0632bc1514d79b6df37c47e3d2f2248809ad965` |
+| `646b0741` | `summary.json` | `c93a6a5b224dd01ac1a951e05f5e4db55bc5a3b4ed18430b1ae2b671f197bd6c` |
+| `33c60d07` | `profile-results.json` | `8f5d58b63035be074043e994406fa69e2fa381d77af0f961bb2518fb60f6a2fc` |
+| `33c60d07` | `summary.json` | `4c4d0876ff56e53afc462c98114f77587f620c5539c598c180a98abad6f8dd5e` |
 
 The [88-input campaign](https://github.com/Heapy/reflekt/actions/runs/52492180597) at `1777b518` failed the gate. Across 48 shards the grader credited 782 application results and 389 public REPORT changes, or 1,171/3,579 (32.7%) against a minimum of 3,043. Each site could use up to three paired inputs. The workers ran 7,802 trials and skipped 1,658 after a confirmed change. Twelve trials timed out.
 
@@ -309,7 +313,7 @@ At `1777b518`, 32 jobs passed in the [first quality run](https://github.com/Heap
 
 For runner shortages, dispatch `gh workflow run compatibility.yml --ref master -f appleImage=xcode-27` while the candidate is still at the branch head. The [quality workflow](../.github/workflows/quality.yml) accepts the same option. Check the two ARM64 rows in `compatibility-plan`. All row indices and JDK checksums must match the default plan. At `9cf0ff11`, all [quality jobs](https://github.com/Heapy/reflekt/actions/runs/52531461470) passed with Xcode 27 after retrying the unassigned ARM64 OpenJ9 job.
 
-Both pinned rows passed locally against the `e416abfb` publications. OpenJ9 21 and GraalVM 17 each produced matching edited, cached and clean JARs. At `257244d7` the [hosted campaign](https://github.com/Heapy/reflekt/actions/runs/52636271864) passed 38 jobs including OpenJ9 on retry. All three GraalVM attempts failed to acquire an Apple runner.
+Both pinned rows passed locally against the `58e4111b` publications. OpenJ9 21 and GraalVM 17 each produced matching edited, cached and clean JARs. At `59820d5b` the [hosted campaign](https://github.com/Heapy/reflekt/actions/runs/52651997327) passed 37 jobs. Neither Apple job acquired a runner in three attempts.
 
 ## P1 · Performance and architecture
 
@@ -472,7 +476,7 @@ Both [JVM release jobs](https://github.com/Heapy/reflekt/actions/runs/5253146704
 
 At `ac2bd371`, both compiler versions reproduced all 79 files, verified 10,988 links per checkout and passed 18 JVM samples, seven portable builds and the format 41 → 42 migration. Both published consumers passed on macOS and the iOS simulator and linked the iOS device test.
 
-At `e416abfb` independent checkouts reproduced 43 JVM files on Linux and 79 files including portable variants on macOS ARM64. Each checkout verified 11,218 links. Both Kotlin versions passed 18 JVM samples and the format 44 → 45 migration. The published consumers compiled for seven portable targets, passed on macOS and the iOS simulator and linked for iOS devices. Both catalog ABI checks passed locally. All 16 checked [Pages](https://github.com/Heapy/reflekt/actions/runs/52658197143) files matched the independent build. Verify hosted [release](../.github/workflows/release-verification.yml) and [catalog](../.github/workflows/portable.yml) jobs on the integrated revision.
+At `58e4111b` independent checkouts reproduced 43 JVM files on Linux and 79 files including portable variants on macOS ARM64. Each checkout verified 11,240 links. Both Kotlin versions passed 18 JVM samples and the format 45 → 46 migration. The published consumers compiled for seven portable targets, passed on macOS and the iOS simulator and linked for iOS devices. Both catalog ABI checks passed locally. The previous [release rehearsal](https://github.com/Heapy/reflekt/actions/runs/52651986615) and [catalog run](https://github.com/Heapy/reflekt/actions/runs/52651991800) each exhausted three attempts to acquire a Kotlin 2.4.21 Apple runner. Verify both jobs and deployed Pages on the integrated revision.
 
 The first local 2.4.21 provider removal check detected Metaspace exhaustion despite a successful build. A fresh run passed. The [provider history](../integration/release/spi.py) now uses one isolated Gradle daemon per run for the initial, incremental and clean builds. Both versions reproduced byte-identical JARs after the last provider disappeared. [Release checks](../integration/release/test_process.py) fail on heap or Metaspace pressure even if Gradle exits successfully.
 
@@ -490,6 +494,7 @@ At [`2ac754f6`](https://github.com/Heapy/reflekt/actions/runs/52590809583) the b
 | [`6b0614a5`](https://github.com/Heapy/reflekt/actions/runs/52628612689) | 3m15s | 4m05s | 8m59s / 8m36s | 7m21s / 9m54s |
 | [`42635edf`](https://github.com/Heapy/reflekt/actions/runs/52632278907) | 1m57s | 3m34s | 10m02s / 7m09s | 6m55s / 6m44s |
 | [`257244d7`](https://github.com/Heapy/reflekt/actions/runs/52636246361) | 3m17s | 2m47s | 11m26s / 10m40s | 7m21s / 10m40s |
+| [`bcc4b9ef`](https://github.com/Heapy/reflekt/actions/runs/52667208571) | 3m19s | 2m44s | 10m07s / 7m41s | 9m35s / 5m49s |
 
 | Lane | Trigger | Target duration |
 |---|---|---:|

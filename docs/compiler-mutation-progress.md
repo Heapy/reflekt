@@ -6,6 +6,7 @@
 | --- | --- | ---: | ---: | ---: | --- |
 | [1777b518](https://github.com/Heapy/reflekt/actions/runs/52492180597) | 88 × 3 | 3,579 | 3,387 | 3,043 | 782 application + 389 REPORT = 1,171 (32.7%) |
 | [646b0741](https://github.com/Heapy/reflekt/actions/runs/52541487089) | 93 × 4 | 3,793 | 3,579 | 3,225 | [Linux replay](quality-and-reliability.md#compiler-calibration) confirmed 872 application + 429 REPORT = 1,301 (34.3%) |
+| [33c60d07](https://github.com/Heapy/reflekt/actions/runs/52622413753) | 121 × 4 | 4,000 | 3,773 | 3,400 | [Linux replay](quality-and-reliability.md#compiler-calibration) confirmed 1,001 application + 640 REPORT = 1,641 (41.0%) |
 | 5b9c8415 | Local targeted pilots | 4,069 | Profile-specific | 3,459 | 3,926 IDs shared with 6b0614a5 after the three-slot dispatch change, 226 branches with a throwing successor |
 | 8727f323 | Local inventory | 4,069 | Profile-specific | 3,459 | Same IDs and compiler inputs as 5b9c8415. The mutation runner changed the plan digest. |
 
@@ -140,4 +141,4 @@ For individual inputs use the [revision-specific pilot commands](../integration/
 
 ## Next campaign
 
-The [integrated run at `33c60d07`](https://github.com/Heapy/reflekt/actions/runs/52622413753) uses fresh `--profiles jvm suite --hybrid 4 --shards 48` controls. Review the paired gaps and runtime budget, then replay the merge with `--gate`. Preserve the 85% threshold and every body. Pilot gains cannot predict the full score.
+The [last merge](quality-and-reliability.md#compiler-calibration) left 2,359 sites uncredited, including one harness error. Use fresh `--profiles jvm suite --hybrid 4 --shards 48` controls for a changed compiler. Preserve the 85% gate and all bodies.
