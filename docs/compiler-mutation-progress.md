@@ -6,6 +6,8 @@
 
 The [four-input campaign at `c01ffd46`](https://github.com/Heapy/reflekt/actions/runs/52775165481) uses the same compiler JAR as `b3864986` (4,741 sites, 1,897 minimum and 4,030 target). The 167 control inputs reproduced 4,293 paired sites, 63 only on 2.4.21, 220 only on 2.5.0 and 165 on neither. The schedule covers all paired sites with 16,015 of 266,501 pairs. Of 1,424 unchanged positions with a witness at `33c60d07`, 1,413 schedule a previous detecting input and 11 omit it. No head trial or score follows from controls.
 
+All 11 omitted detectors [reproduced locally](../integration/compiler_oracles/pilot-results.md#bounded-selection-on-changed-methods) against the same compiler JAR, including the earlier control and mutant values. Check the merged campaign for alternate witnesses before reprioritizing them. No pilot credit.
+
 The 448 unpaired sites include all 244 version-guarded positions and 32 without direct callers. Seven also occur among 237 branches with throwing successors. If all 678 distinct positions stayed uncredited, at most **4,063** detections would remain, 33 above the target. This conditional estimate establishes neither equivalence nor a permanent limit.
 
 | Revision against preceding compiler | Bodies | Shared IDs | Unchanged positions | New | Modified |
@@ -197,7 +199,10 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| ea345321 | Inherited suspend calls with four defaults. All four shared sites lost zero conversion and two further detections came from six newly reached sites. | 4 / 4 |
+| ea345321 | Public fallback warnings for specific member groups. Five retained, 15 uncredited, four further changes outside the original paired set. | 7 / 27 |
 | ea345321 | Reproduced 59 earlier observations (52 application and seven REPORT) and six argument conversion or initialization observations. | Repeat only |
+| 63d2cb69 | An unrelated receiver successfully invoked equality on a derived interface. Eight retained, 18 uncredited. Five older observations remained intact. | 1 / 27 |
 | 63d2cb69 | Object methods with guarded receivers. Two apparent additions were unexpected rejections. Eight detections retained, 16 still uncredited. | 0 / 24 |
 | 6c54511f | Value-class constructor and erased invocation. Retained both earlier detections. | 6 / 36 |
 | 6c54511f | Nine selected reference, annotation and diagnostic observations reproduced. Of five earlier dispatch observations, two involved unexpected rejections. | Repeat only |
@@ -350,9 +355,9 @@ For individual inputs use the [revision-specific pilot commands](../integration/
 
 ## Next campaign
 
-For local follow-ups, [bounded selection](../integration/compiler_oracles/pilot-results.md#bounded-selection-on-changed-methods) found 15 additional changes in 48 previously untested positions on `b3864986`. The two batches used 96 marked K2 passes plus 30 confirmations. These pilots do not establish acceptance.
+For local follow-ups, [bounded selection](../integration/compiler_oracles/pilot-results.md#bounded-selection-on-changed-methods) found 23 additional changes across 85 more tested positions at `b3864986` (192 marked K2 passes plus 46 confirmations). Removing overlap with the frozen hosted schedule yielded two more changes in 15 fresh pairs. These pilots do not establish acceptance.
 
-The primary agent can dispatch a full campaign from the integrated revision. Allow 180 minutes for planning. Job `163349729740` at `c01ffd46` took 116m16s with a 120-minute limit. At `62962a27`, the four controls on two K2s require 1,672 profile passes, up from 1,600, before support libraries and the suite. Check the current count before dispatch.
+The primary agent can dispatch a full campaign from the integrated revision. Allow 180 minutes for planning. Job `163349729740` at `c01ffd46` took 116m16s with a 120-minute limit. At `ea247c15`, the four controls on two K2s require 1,704 profile passes, up from 1,600, before support libraries and the suite. Check the current count before dispatch.
 
 ```bash
 PYTHONPATH=integration python3 -c 'from compiler_profile_grade import REQUIRED

@@ -643,8 +643,14 @@ Use [incremental replay](incremental-score.md) at `93767a29` with `--suggest-pil
 | `breadth-*` | Inventory only | 0 | 17 survivors, 6 compiler errors, 1 application error | 48 | 263 |
 | `signals-platform-types`, `signals-unindexed-members` | Full campaign | 3 application, 6 REPORT | 6 survivors, 7 compiler errors, 2 application errors | 66 | 211 |
 | `signals-next-*` | Full campaign | 6 application | 8 survivors, 7 compiler errors, 2 application errors, 1 version disagreement | 60 | 220 |
+| `signals-third-*` | Full campaign | 8 application | 2 survivors, 8 compiler errors, 4 application errors, 2 version disagreements | 64 | 185 |
+| `signals-four-*` | Full campaign | 0 | 12 survivors, 9 compiler errors, 3 application errors | 48 | 175 |
 
-Raw replay raised the measured count from 50 to 65, retaining all 50. The 15 additional positions were previously untested in this head evidence. Two IDs also had historical credit in changed methods. The samples are sequential and use different positions. This measures selection yield, not a causal comparison or a full score. Of 1,485 positions, 147 were tested and 955 remained paired but untested.
+Raw replay raised the measured count from 50 to 73, retaining all 50. The four signals batches tried 96 pairs on 85 additional positions. Eleven repeats used another input. Three of the 23 additional IDs also had historical credit in changed methods. The third batch exposed six generic token declarations and two inherited argument descriptors. Of 1,485 positions, 184 were tested and 918 remained paired but untested. These sequential samples measure selection yield only.
+
+With the `33c60d07` campaign and `c01ffd46` [frozen controls](incremental-score.md) alone, adding schedule awareness in `83a92ad7` reduced overlap with the hosted plan from 24 of 24 suggested pairs to zero. Reuse nine `signals-four-platform-types` results and run the 15 remaining pairs as `extra-*` (34 launches in 171 s). Two changed `generatePart` results, nine survivors, two compiler errors and two application errors. Both changed IDs had historical credit inside modified methods. With all 44 head pilots, 75 of 197 tested positions have evidence and 939 paired positions still await tests.
+
+Separately, `planned-away-*` replays the 11 unchanged positions missing their original detector from the same plan. All 11 original public pairs repeated exactly (six application, five REPORT, 118 launches in 437 s including controls). Across all 44 pilots 69 of 1,424 previous detections have witnesses. No adjustment to the hosted schedule or its score.
 
 ### Value-class parameters
 
@@ -659,3 +665,11 @@ With the [guarded fixtures](experiments.md#additional-selections-on-macos-arm64)
 - In an exploratory generic array input all eight apparent differences depended on catching an unexpected rejection or a different exception. Repeating those eight with exact checks yielded eight application errors (24 launches in 65 s). Omit the input.
 
 For [unchanged methods](incremental-score.md) compare `ticket-keys-now`, `repeat-text`, `repeat-fixed`, `station-visible`, `revisit-job-more` and the four `signals-` runs through `signals-next-platform-types` on `b3864986` with the first seven `again-` runs at `ea345321` (302 launches in 986 s). All 52 application and seven REPORT observations reproduced. Seven IDs moved.
+
+### Receiver, member-group and inherited binder checks
+
+Use the [macOS selections](experiments.md#additional-selections-on-macos-arm64) with the listed fixture revisions. Times include support and controls once per input.
+
+- At `63d2cb69`, use the first five `entry-` runs plus `entry-safe`, then replace `entry-couriers` with `entry-services` (50 launches in 204 s). On 27 shared sites eight detections remain, one is added and 18 stay uncredited. The derived interface wrongly accepted an unrelated receiver for equality. The new input gave two changes, 13 survivors and two errors each in compilation and application. `entry-services-prior` preserved all five earlier `revisit-couriers` observations from `b3864986` before the added equality suffix (20 launches in 97 s). Mode checks passed in 29 s.
+- At `ea345321` compare the three earlier `shelf-` inputs (92 launches in 347 s with reused controls for the last two) against all four. On 27 common sites five retained, **seven added**, 15 uncredited. Five additions lost warnings in `coversMembers` and two in property or method support. `shelf-read` alone (90 in 362 s) had 13 REPORT changes including four at newly paired sites, 12 survivors and two compiler errors. REPORT and STRICT each flagged the same five calls with passes enabled and six with passes disabled on both K2s (30 s).
+- On the same inventory `bills-masks` reached four of ten inherited argument sites and detected none (18 in 74 s). `bills-wide` reached all ten (40 in 213 s). **All four shared sites** and two newly paired sites passed null instead of zero into the first parameter and its dependent copy. One compilation and three applications failed. REPORT and STRICT each flagged six calls in both modes on both K2s (35 s). The hash comparison distinguishes null and zero. The [separate regression](../../docs/compiler-mutation-progress.md#generic-owner-regressions) checks the wrapper representation.

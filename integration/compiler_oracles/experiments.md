@@ -1335,13 +1335,29 @@ at_slots tickets-binary catalog-keys 333 507 567 666 743 845 1056 2044 2355 2389
 # Add Tickets.kt and its input and diagnostic entries from 871f680f.
 at_slots ticket-keys-now ticket-keys 507 567 743 1056 2044 2546 2600 3583 3682 3732 4202 4283 4471 4564
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-fares ticket-keys
-# Start again at b3864986. These three advisory selections each use two profiles and 48 marked K2 passes.
+# Start again at b3864986. The first five advisory selections each use two profiles and 48 marked K2 passes.
 at_slots breadth-batch-fields batch-fields 2306 2761
 at_slots breadth-binary-arguments binary-arguments 14 165 288 325 662 883 948 1256 1285 1512 1824 2020 2247 2358 2484 2912 2987 3185 3549 3803 4322 4589
 at_slots signals-platform-types platform-types 228 477 595 599 651 694 863 910 1007 1034 1095 1356 1648 2419
 at_slots signals-unindexed-members unindexed-members 784 804 810 929 1627 2334 2746 2963 3167 4025
 at_slots signals-next-binary-arguments binary-arguments 191 196 274 304 1267 1335 1682 2901
 at_slots signals-next-platform-types platform-types 1046 1181 1390 1801 1826 1902 1924 1999 2022 2346 2721 2789 3114 3475 3509 4374
+at_slots signals-third-binary-arguments binary-arguments 1298 2934 2954 3085 3250 4521
+at_slots signals-third-generic-registry generic-registry 68 890 1009 1021 1138 1634 1643 1887 2340 3221 3500 3754 3916 4355 4444 4458 4503 4546
+at_slots signals-four-platform-types platform-types 68 890 1009 1021 1634 1643 1887 1973 2340 2792 3021 3221 3627 3643 3666 3748 3773 4355 4458 4692
+at_slots signals-four-unindexed-members unindexed-members 484 3661 3736 3903
+# Replay the 11 prior detectors omitted by the c01ffd46 schedule.
+at_slots planned-away-annotation-keys annotation-keys 247 251
+at_slots planned-away-compatibility compatibility 1726 3415
+at_slots planned-away-enums enums 4187
+at_slots planned-away-factory-keys factory-keys 3448
+at_slots planned-away-marker-edges marker-edges 4179
+at_slots planned-away-module module 735
+at_slots planned-away-publish-order publish-order 3738 4108
+at_slots planned-away-scope scope 1473
+# Complete the out-of-schedule selection. Nine platform-types pairs already ran in signals-four.
+at_slots extra-platform-types platform-types 1040 3754 4546
+at_slots extra-scope scope 5 500 557 641 1036 1882 1988 2529 2542 3958 4306 4680
 ```
 
 On `ff944698` run
@@ -1398,6 +1414,10 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xc-s
 # Start again at 63d2cb69 with Stamps.kt and its input and diagnostic entries from f1b94664.
 at_slots entry-safe stamp-methods 380 678 1184 1190 1292 1423 1469 1965 2063 2280 2360 2489 2573 2595 2958 3024 3099 3152 3533 3610 4017 4022 4434 4540 4545
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xc-stampsafe stamp-methods
+# Add the updated Couriers.kt and its input and diagnostic entries from cb15bc1e.
+at_slots entry-services courier-calls 380 678 1184 1292 1423 1469 2063 2280 2360 2489 2573 2595 3099 3152 3610 4017 4022 4434 4545
+at_slots entry-services-prior courier-calls 364 980 1616 3335 3450
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xc-couriers3 courier-calls
 ```
 
 On `ea345321` run
@@ -1418,4 +1438,15 @@ at_slots again-ticket-keys ticket-keys 506 566 748 2041
 at_slots again-station-labels station-labels 139 173 179 419 492 505 901 1039 1116 1205 1473 1550 1557 1699 1752 1852 1916 1991 2526 2803 3050 3322 3466 3564 3615 3677 3801 3830 3921 4047 4325 4339 4730
 # Start again at ea345321 with Stamps.kt and its input and diagnostic entries from 8187731b.
 at_slots again-stamp stamp-methods 1423 1965 3099 3610
+# Start again at ea345321.
+at_slots shelf-old related-indexed 38 56 281 475 522 553 558 751 811 957 1444 1548 1559 2014 2213 2293 2627 3002 3117 3144 3153 3205 3657 3692 4188 4240 4338
+at_slots shelf-unindexed unindexed-members 56 281 3144 3205 4338
+at_slots shelf-job job-index 56 281 3144 3205 4338
+at_slots bills-masks masks 129 512 2301 4633
+# Add Shelves.kt, its profile, diagnostics and the two mode contracts from 1e1f6f5e.
+at_slots shelf-read shelf-views 18 38 56 281 475 522 558 751 811 957 1444 1525 1559 1835 2014 2213 2336 3002 3117 3144 3153 3205 3657 3715 4188 4240 4338
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-shelves3 shelf-views
+# Start again at ea345321 with Bills.kt and its input and diagnostic entries from ea247c15.
+at_slots bills-wide bill-totals 129 512 870 878 967 2301 2325 4586 4607 4633
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-wide2 bill-totals
 ```
