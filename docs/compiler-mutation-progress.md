@@ -211,6 +211,8 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| b3864986 | [Class modifiers](../integration/compiler_oracles/pilot-results.md#class-modifiers-and-ordered-parents) with three focused slots. All ten detected in 12 trials. The four prior detections remain. | 6 / 10 |
+| b3864986 | [Two annotation batches](../integration/compiler_oracles/pilot-results.md#two-annotation-batches) retained one detection and reached two new positions. One lost the full list on both reads, also at ea345321. | 0 / 16 and 1 new |
 | ea345321 | [Projected keys and primitive annotations](../integration/compiler_oracles/pilot-results.md#projected-keys-and-primitive-annotations). Retained two and 14 respectively. Repeated all four additions on 6c54511f and b3864986. | 2 / 14 and 2 / 29 |
 | ea345321 | [Defensive annotation reads](../integration/compiler_oracles/pilot-results.md#defensive-annotation-reads). All 24 earlier detections retained across two inputs. Repeated the three getter observations on 6c54511f and b3864986. | 1 / 44 |
 | ea345321 | [Factory warnings and stale inherited properties](../integration/compiler_oracles/pilot-results.md#factory-and-member-specialization). Both reproduced on b3864986. Fourteen comparisons included nine survivors, two more application errors and one compiler error. | 2 / 14 |
@@ -375,7 +377,7 @@ For individual inputs use the [revision-specific pilot commands](../integration/
 
 At `b3864986` [bounded selection](../integration/compiler_oracles/pilot-results.md#bounded-selection-on-changed-methods) found 23 additional changes across 85 more positions. Avoiding the frozen hosted schedule yielded nine more in 135 fresh pairs. Alternate getter and argument descriptor checks exposed nine other positions. Across [77 pilots](../integration/compiler_oracles/pilot-results.md#factory-and-member-specialization), 91 of 354 tested positions have witnesses among 1,485 changed positions. Among unchanged methods, 103 past detections have witnesses and 33 other positions had none in the original `33c60d07` campaign. No pilot credit.
 
-The primary agent can dispatch a full campaign from the integrated revision. Allow 180 minutes for planning. Job `163349729740` at `c01ffd46` took 116m16s with a 120-minute limit. At `f9a573e8`, the four controls on two K2s require 1,736 profile passes, up from 1,600, before support libraries and the suite. Check the current count before dispatch.
+The primary agent can dispatch a full campaign from the integrated revision. Allow 180 minutes for planning. Job `163349729740` at `c01ffd46` took 116m16s with a 120-minute limit. At `0e341727`, the four controls on two K2s require 1,760 profile passes, up from 1,600, before support libraries and the suite. Check the current count before dispatch.
 
 ```bash
 PYTHONPATH=integration python3 -c 'from compiler_profile_grade import REQUIRED

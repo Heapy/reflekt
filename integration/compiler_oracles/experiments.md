@@ -1413,6 +1413,38 @@ at_slots class-query-zw class-queries 813 986 1645 1795 2201 3870
 at_slots projected-zw projected-keys 986 1645
 # Add histogram-keys and its contract from f9a573e8 to b3864986.
 at_slots histogram-zw histogram-keys 2155 3097 3499 4151
+# Start again at b3864986.
+at_slots class-flags-service service-discovery 140 1210 1699 2438 2766 2880 3838 4197 4609
+at_slots class-flags-abi published-types 140 1210 1699 2438 2766 2880 3838 4197 4609
+at_slots class-flags-old class-queries 140 1210 1699 2438 2766 2880 3838 4197 4609
+at_slots keep-replacement replacement 1699 2438 2766 2880 3838 4197 4609
+at_slots chart-previous payload 328 679 2190 2344 2431 2773 2836 3032 3090 3342 3812 3988 3991 4131 4150 4159
+# Add chart-labels from 7aeb5ec9, including its generator, follow-up and report contract.
+at_slots chart-parents chart-labels 328 679 2024 2030 2190 2344 2431 2773 2836 3032 3090 3342 3812 3988 3991 4131 4150 4159
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-charts chart-labels
+# Start again at b3864986. With mutationAdapters, verify the adapter-inclusive digest above.
+at_slots parent-old-base lite 140 226 253 709 1016 1019 1310 1654 1699 1808 2232 2302 2327 2328 2438 2462 2487 2568 2644 2766 2891 3387 3625 3690 3767 3800 3838 3848 4030 4037 4039 4055 4197 4339 4476 4512 4609
+at_slots narrow-base lite 480 976 1684 1939 3112 3901 4026
+# Add LiteParents.kt and the profile and report entries from 23e5a804. Keep the original preferences.
+at_slots parent-split-lite lite-parents 140 356 1019 1210 1654 1699 2232 2327 2438 2462 2766 3838 4037 4039 4055 4197 4609
+at_slots narrow-parents lite-parents 480 976 1684 1939 3112 3901 4026
+# Apply 5e8712f6 to these entries. Use the adapter-aware mode checker from 51d589a6.
+at_slots parents-traits lite-parents 140 356 1019 1210 1654 1699 2232 2327 2438 2462 2766 3838 4037 4039 4055 4197 4609
+at_slots narrow-traits lite-parents 480 976 1684 1939 3112 3901 4026
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-lip lite-parents
+# Hold the five controls, ten sites and three focused slots constant. No suite in either pilot.
+class_flags() (
+  local out=build/"$1" i pin
+  local -a ids=() cmd=(python3 integration/compiler_profile_shards.py --bundle "$out-control")
+  for i in 140 356 1210 1699 2438 2766 2880 3838 4197 4609; do ids+=("${selection[i]}"); done
+  pin=$("${cmd[@]}" pack --fresh --jar "$jar" --shards 1 --hybrid 3 \
+    --profiles class-queries service-discovery published-types lite-parents replacement --pilot-sites "${ids[@]}")
+  "${cmd[@]}" run --id "$pin" --out "$out" --shard 0
+  "${cmd[@]}" merge --id "$pin" --out "$out"
+)
+class_flags flags-three-prior
+# Split IndexScope.classModifiers from the hierarchy rule as in 0e341727, retaining all other b3864986 rules.
+class_flags flags-three-after
 ```
 
 On `ff944698` run
@@ -1458,6 +1490,9 @@ at_slots reference-zy array-roles 1551 2101 2578
 at_slots projected-zy projected-keys 994 1649
 # Add histogram-keys and its contract from f9a573e8 to 6c54511f.
 at_slots histogram-zy histogram-keys 2151 3094 3507 4152
+# Add lite-parents from 23e5a804 to 6c54511f with mutationAdapters.
+# Verify adapter-inclusive digest 83823ec639ea138f1a41504521030306da0a52f5c147176754b1bfc32fdc1518.
+at_slots parents-zy lite-parents 361 1026 1215 1657 2232 2765 4036 4053 4615
 ```
 
 On `63d2cb69` run
@@ -1554,4 +1589,16 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-p
 # Start again at ea345321. Add histogram-keys and its contract from f9a573e8.
 at_slots histogram-probe histogram-keys 99 538 774 914 1450 1545 2098 2148 2227 2581 2615 2813 3097 3518 4163 4363 4620
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-histogram histogram-keys
+# Start again at ea345321. Add chart-labels from 7aeb5ec9 for the first pilot.
+at_slots chart-labels-live chart-labels 2022 2026
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-charts chart-labels
+# Start again at ea345321.
+at_slots live-class-changes replacement 1698 2438 2770 2883 3850 4210 4628
+# With mutationAdapters, verify adapter-inclusive digest a97aa8cc1b6b00002df00bdb8250bd3df1fd73861d13750fb36caa297f1e7456.
+# Add lite-parents from 23e5a804.
+at_slots parents-live lite-parents 356 1024 1213 1652 2230 2770 4046 4063 4628
+# Apply its 5e8712f6 update and the adapter-aware mode checker from 51d589a6.
+at_slots traits-live lite-parents 140 356 1024 1213 1652 2230 2770 4046 4063 4628
+at_slots traits-others lite-parents 2438 3850
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-lip lite-parents
 ```
