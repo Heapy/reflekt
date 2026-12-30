@@ -61,6 +61,8 @@ def _array_bounds(component, dimensions):
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "supplier-types": ("Supply", None, "boundary.SupplyKt",
+                       "supply" + "|[batch=ListString, cells=ArrayString, item=String, lookup=String]" * 3),
     "freight": ("Freight", None, "boundary.FreightQueriesKt", "prices|Shipping:null:[]|2:[zone]|[rate]:[zone, range]|3:2:[zone, range]"),
     "manifests": ("Manifests", None, "boundary.ManifestsKt",
                   "manifests|[false, true]:[]|[label]|1:[label, count, shipment]|"
@@ -472,6 +474,7 @@ LIBRARIES["internal-paths"] = BINARY_MEMBERS / "InternalParent.kt"
 LIBRARIES["java-arrays"] = BINARY_MEMBERS / "KotlinArrays.kt"
 LIBRARIES["projection-views"] = BINARY_MEMBERS / "ProjectionParent.kt"
 LIBRARIES["raw-types"] = BINARY_MEMBERS / "RawParent.java"
+LIBRARIES["supplier-types"] = FIXTURES / "Suppliers.java"
 JAVA_LIBRARIES = {"internal-paths": BINARY_MEMBERS / "InternalPaths.java",
                   "java-arrays": BINARY_MEMBERS / "ArrayParent.java"}
 for profile in ("platform-types", "kotlin-relays", "java-bounds"):
