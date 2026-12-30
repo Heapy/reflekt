@@ -971,3 +971,13 @@ at_slots orders-freight freight 92 152 304 368 549 576 628 634 678 837 845 1026 
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zg-lots published-types
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zg-freight freight
 ```
+
+On `d5010b88` run
+
+```bash
+select_plan c64f92f7e4f2d43587a13d0b93804e707f8b500bff0fb79dabd6e5af1b163084
+at_slots tokens-bounds admissions 125 338 592 679 716 763 1057 1365 1531 1801 2243 2365 2413 2464 2568 2739 2811 2894 2992 2998 3442 3469 3981 4220 4381
+at_slots tokens-missing manifests 192 296 338 466 592 679 716 763 1057 1365 1531 1801 1941 2243 2365 2413 2452 2464 2739 2811 2992 2998 3442 3469 3734 4220 4314 4381
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zh-missing manifests
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zh-entry admissions
+```

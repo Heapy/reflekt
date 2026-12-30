@@ -445,3 +445,12 @@ Replay added **five on 29 shared sites** at `AnnotationAccess.needsCallerHeaders
 Replay with `pickup`, `shelf` and `published-types` retained 13 and added **two on 39 shared sites**. A zero test in `FileAnalyzer.needsHeaderReader` survived `pickup`. A boolean test in `NestedAnnotationReaders.build` failed compilation there. Eight further changes on 11 newly paired positions have no prior comparison. The four measured inputs retain a witness for all 23 detections across 198 changed positions. Of the 148 still unpaired, `OverloadHeaders` accounts for 126. This fixture reached 95 of them only on 2.5.0 and neither K2 reached 31.
 
 The 45 trials cost 262 K2 launches in 1,235 s with 20 survivors, six compiler errors and two disagreements. The earlier inputs used 172, 30 and 68 launches in 375, 154 and 212 s respectively.
+
+### Constructor coverage after the generic bound change
+
+At `d5010b88` the two inputs repeated with clean Full, control, coverage and restored programs. REPORT and STRICT checked five calls on `admissions` and seven on `manifests` in both modes on both K2s. Together they detected **18 of 56 changed positions**. Eleven shared sites had no confirmed change. Of 24 without paired coverage, the version scan flagged 21, including all 18 positions inside the recursive bound check.
+
+- `admissions` detected 13 of 25 (seven survivors, two compiler errors, one application error and two disagreements) in 84 K2 launches and 623 s.
+- Adding `manifests` retained 13 and detected **one more on 25 shared positions**, a null check in `AnnotationAccess.marked` where `admissions` failed compilation. Four further changes were newly paired. The 28 trials included 14 changes, 11 survivors, one compiler error, one application error and one disagreement (92 launches in 647 s).
+
+All earlier changed constructor sites were in modified methods. Compare these results within this revision.
