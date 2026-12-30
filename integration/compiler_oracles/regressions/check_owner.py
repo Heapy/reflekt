@@ -1,4 +1,5 @@
-"""Run the owner-bound regression against Full and the same index with both runtime classpaths."""
+"""Compare generic owner behavior with Full and the same index on both runtime classpaths."""
+from argparse import ArgumentParser
 from pathlib import Path
 import os
 import subprocess
@@ -12,15 +13,19 @@ from compiler_mutation.runner import JVM
 
 
 def main():
-    jar, config = map(Path, sys.argv[1:])
-    paths, _ = inputs(config)
-    source = Path(__file__).with_name("OwnerBound.kt")
+    parser = ArgumentParser(description=__doc__)
+    parser.add_argument("jar", type=Path)
+    parser.add_argument("config", type=Path)
+    parser.add_argument("fixture", nargs="?", choices=("OwnerBound", "OmittedVararg"), default="OwnerBound")
+    args = parser.parse_args()
+    paths, _ = inputs(args.config)
+    source = Path(__file__).with_name(args.fixture + ".kt")
     mismatch = False
     with TemporaryDirectory() as work:
         for version in VERSIONS:
             cp = paths[version]
             samples = {}
-            for name, plugin in [("Full", None), ("index", jar)]:
+            for name, plugin in [("Full", None), ("index", args.jar)]:
                 output = Path(work) / version / name
                 output.parent.mkdir(exist_ok=True)
                 log = output.with_suffix(".log")
@@ -33,7 +38,8 @@ def main():
                     runtime = [str(output), cp["runtime"], cp["dsl"]]
                     if full:
                         runtime.append(cp["full"])
-                    command = [*JVM, "-Xverify:all", "-Xmx512m", "-cp", os.pathsep.join(runtime), "boundary.OwnerBoundKt"]
+                    command = [*JVM, "-Xverify:all", "-Xmx512m", "-cp", os.pathsep.join(runtime),
+                               f"boundary.{args.fixture}Kt"]
                     observed = [subprocess.check_output(command, text=True, timeout=30).strip() for _ in range(2)]
                     if not observed[0] or observed[0] != observed[1]:
                         raise ValueError(f"Unstable {version} {label}: {observed}")
