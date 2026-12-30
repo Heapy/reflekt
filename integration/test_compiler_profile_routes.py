@@ -194,6 +194,8 @@ class ProfileRoutesTest(unittest.TestCase):
             "AnnotationGenerator.overriddenDefaults": "market-local market-refresh live-policy array-roles",
             "AnnotationAccess.mayOmitEnum": "enum-layers market-local array-roles market-refresh",
             "AnnotationAccess.constructor": "class-queries local-rows array-roles defaults",
+            "ClassAnalyzer.isRuntimeAnnotation": "class-queries array-roles defaults spelling",
+            "ClassAnalyzer.annotationConstructor": "nested-defaults array-roles defaults spelling",
             "ClassAnalyzer.hasPrivateOwner": "local-rows related-indexed abstract columns",
             "ClassAnalyzer.hasPrivateOwner$lambda$1": "local-rows related-indexed abstract columns",
             "AnnotationAccess.needsInitialization": "enum-layers market-local array-roles market-refresh",
