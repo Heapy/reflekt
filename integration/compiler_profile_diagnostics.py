@@ -180,7 +180,23 @@ SHEET_READER = source_contract([
     ("KClass", "GET|annotations|0||kotlin.collections.List", (19, 30), (21, 30), (22, 36)),
 ], [])
 
+def callable_views(*derived):
+    # K2 can name an inherited member at the static type or an intermediate owner.
+    # Its actual dispatch receiver, argument types and return type must still match KCallable.call.
+    return frozenset(("KOTLIN", f"kotlin.reflect.{name}", "kotlin.reflect.KCallable")
+                     for name in ("KCallable", *derived))
+
+
 SOURCE_CONTRACTS = {
+    "dispatch-views": source_contract([
+        ("KClass", "GET|objectInstance|0||*", (12, 33), (13, 32)),
+    ], [
+        ("KProperty1", "GET|getter|0||kotlin.reflect.KProperty1.Getter", (14, 65)),
+        (callable_views("KProperty1.Getter", "KProperty.Getter", "KFunction"),
+         "FUNCTION|call|0|kotlin.Array...|*", (17, 22)),
+        (callable_views("KFunction"), "FUNCTION|call|0|kotlin.Array...|*", (18, 27)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (19, 26)),
+    ]),
     "pickup": source_contract([
         ("KClass", "GET|simpleName|0||kotlin.String", (7, 34), (17, 52)),
         ("KClass", "GET|isFinal|0||kotlin.Boolean", (8, 31), (16, 41)),
@@ -1021,6 +1037,8 @@ def source_report(log, profile):
     if log is None:
         return {"REPORT.calls": len(signatures), "REPORT.fallback": expected}
     rows = source_decisions(log, profile)
+    if profile == "dispatch-views" and {(r.line, r.column) for r in rows} != signatures.keys():
+        raise ValueError("Incomplete callable view comparison")
     risks = {}
     for row in rows:
         site = row.line, row.column
@@ -1030,7 +1048,8 @@ def source_report(log, profile):
                 raise ValueError("Unexpected business call or signature")
         else:
             owner, signature = signatures.get(site, (None, None))
-            if not owner or row.operation != source_signature(owner, signature):
+            owners = owner if isinstance(owner, frozenset) else (owner,)
+            if not owner or not any(row.operation == source_signature(o, signature) for o in owners):
                 raise ValueError("Unexpected source call or signature")
         if row.route == "Invalid" or (row.route in {"Unsupported", "Fallback"} and not row.risk):
             raise ValueError("Invalid source decision")

@@ -96,6 +96,59 @@ class PublicReportTest(unittest.TestCase):
             with self.subTest(log=bad):
                 self.assertEqual(observe(bad)["status"], "report_error")
 
+    def test_inherited_calls_keep_their_dispatch_receiver_and_independent_warnings(self):
+        from compiler_profile_diagnostics import observations as expected
+        from compiler_profile_inputs import PARTIAL
+
+        name = "dispatch-views"
+        self.assertIn(name, PARTIAL)
+
+        def observe(text):
+            return observations(name, PROFILES[name][-1], {"Parcel": text}, True)
+
+        header = ("info: reflekt compilation report: calls=6 constants=0 direct=2 standard=0 indexed=4 "
+                  "fallback=0 unsupported=0 supportedCoverage=100.0%")
+        query = "KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|GET|objectInstance|0||*|false Direct risk=false"
+        getter = ("KOTLIN|kotlin.reflect.KProperty1|kotlin.reflect.KProperty1|GET|getter|0||kotlin.reflect.KProperty1.Getter"
+                  "|false Indexed risk=true")
+        call = "KOTLIN|kotlin.reflect.{}|kotlin.reflect.KCallable|FUNCTION|call|0|kotlin.Array...|*|false"
+        indexed = "indexed operation may require JVM fallback"
+        unsupported = "unsupported operation requires JVM reflection"
+
+        def transcript(owners, changed=False):
+            report = header
+            if changed:
+                report = report.replace("indexed=4", "indexed=2").replace("unsupported=0", "unsupported=2")
+                report = report.replace("100.0%", "66.7%")
+            lines = [report, f"Parcel.kt:12:33: info: reflekt decision 1 {query}",
+                     f"Parcel.kt:13:32: info: reflekt decision 2 {query}",
+                     f"Parcel.kt:14:65: info: reflekt decision 3 {getter}",
+                     f"Parcel.kt:14:65: info: reflekt REPORT: getter ({indexed})"]
+            for i, (site, owner) in enumerate(zip(("17:22", "18:27", "19:26"), owners, strict=True), 4):
+                route, warning = ("Unsupported", unsupported) if changed and i < 6 else ("Indexed", indexed)
+                lines += [f"Parcel.kt:{site}: info: reflekt decision {i} {call.format(owner)} {route} risk=true",
+                          f"Parcel.kt:{site}: info: reflekt REPORT: call ({warning})"]
+            return "\n".join(lines)
+
+        base = observe(transcript(["KCallable"] * 3))["values"]
+        self.assertEqual(base, {"application": "parcel|true|true|rush|rush|rush|rush", **expected(name)})
+        derived = ["KProperty1.Getter", "KFunction", "KCallable"]
+        self.assertEqual(observe(transcript(derived))["values"], base)
+        changed = transcript(derived, True)
+        self.assertEqual(observe(changed)["values"]["REPORT.fallback"],
+                         [f"14:65 getter ({indexed})", f"17:22 call ({unsupported})",
+                          f"18:27 call ({unsupported})", f"19:26 call ({indexed})"])
+        incomplete = changed.splitlines()
+        incomplete = "\n".join(incomplete[:-2]).replace("calls=6", "calls=5").replace("indexed=2", "indexed=1")
+        incomplete = incomplete.replace("66.7%", "60.0%")
+        for bad in (incomplete, changed.replace("KFunction|", "KProperty1.Getter|"),
+                    changed.replace("KCallable|kotlin.reflect", "KFunction|kotlin.reflect"),
+                    changed.replace("KCallable|FUNCTION", "KFunction|FUNCTION"),
+                    changed.replace("kotlin.Array...", "kotlin.Array"),
+                    changed.replace("17:22", "18:27"), changed.replace("unsupported operation", "unknown call")):
+            with self.subTest(bad=bad):
+                self.assertEqual(observe(bad)["status"], "report_error")
+
     def test_the_same_property_name_does_not_make_two_reflection_calls(self):
         from compiler_profile_diagnostics import observations as expected
         from compiler_profile_inputs import PARTIAL

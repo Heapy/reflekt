@@ -50,6 +50,7 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "dispatch-views": ("Parcel", None, "boundary.ParcelKt", "parcel|true|true|rush|rush|rush|rush"),
     "portable-filter": ("PortablePublisher", None, "boundary.StockReaderKt",
                         "stock|[CompanionEntry, Blank]|[Box]|[Jar]|[Note]|[Box]|[Blank, CompanionEntry]"),
     "pickup": ("Pickup", None, "boundary.PickupReaderKt",
@@ -423,7 +424,7 @@ INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
 PARTIAL = {*UNINDEXED, *DEPENDENCY_READERS, "factory-keys", "stored", "parent-rows", "local-rows", "foreign-defaults",
            "jvm-factories", "derivations", "packet-edges",
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
-           "revoked-defaults", "product",
+           "revoked-defaults", "product", "dispatch-views",
            "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries", "detached-rows",
            "marker-edges", "unindexed-members", "creator-rows", "nested-defaults", "feature-flags"}
 LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryConstructors.kt"}

@@ -337,3 +337,13 @@ All 11 sites survived `portable`. Seven invalid reports, two compiler failures a
 The macOS costs were 62 K2 invocations in 176 s for the binary reader, 30 in 83 s for the plain catalog, 18 in 50 s for the factory test and 94 in 269 s for the new reader.
 
 The separate STRICT controls reproduced both missing-marker errors at exactly the REPORT sites in both readers. Only `portable-binary` also reported the two JDK lookups. The clean `portable-tags` reader compiled identically under both policies. Each K2 used a separate producer per policy. These checks used 14, 14 and 12 K2 launches in 21, 22 and 19 s for `portable-filter`, `portable-binary` and `portable-tags` respectively. No rejection enters the score.
+
+### Inherited interfaces on ae8420e3
+
+A shipping hierarchy combined class flags with annotation initialization and member lookup through unindexed parents. On both K2s the unmodified compiler now agrees with Full, including the two parents missing on f8f88e33. REPORT and STRICT agreed with optimization on and off. Of 58 paired sites, 21 changed results, 28 survived, four failed compilation and five failed at runtime. All 21 changes already appeared in `service-discovery`, `packet-edges` or `release-parents`. The prototype used 168 K2 launches in 615 s on macOS and stays out of the default set.
+
+### Getter views on b5862c48
+
+Read one parcel label as a property and with `call` on its getter, a function and a callable. Three recognition changes made the derived views warn about unsupported calls while the base kept its indexed warning. Another change incorrectly warned on both objectInstance queries. The measured difference is the public warning text and position. Report validation checks the permitted declaring classes at each site and fixes the dispatch receiver to KCallable. Changing just the declaring class earns nothing.
+
+On macOS, `migration` had 11 invalid reports and one survivor (34 K2 launches in 143 s). `product` covered nine of these sites, with three warnings on ordinary calls, four invalid reports and two survivors (34 in 80 s). `dispatch-views` added **four witnesses on 12 shared sites**, with seven invalid reports and one compiler failure (42 in 130 s). It misses all three `product` witnesses, so keep that input first for surface selection. Replacing a fourth reflective invocation with the direct read avoided a compiler failure in the prototype and recovered one of the four witnesses. Both K2s agreed with Full and gave four matching warnings in REPORT and STRICT under both settings.
