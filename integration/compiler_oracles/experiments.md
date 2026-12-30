@@ -1335,6 +1335,13 @@ at_slots tickets-binary catalog-keys 333 507 567 666 743 845 1056 2044 2355 2389
 # Add Tickets.kt and its input and diagnostic entries from 871f680f.
 at_slots ticket-keys-now ticket-keys 507 567 743 1056 2044 2546 2600 3583 3682 3732 4202 4283 4471 4564
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-fares ticket-keys
+# Start again at b3864986. These three advisory selections each use two profiles and 48 marked K2 passes.
+at_slots breadth-batch-fields batch-fields 2306 2761
+at_slots breadth-binary-arguments binary-arguments 14 165 288 325 662 883 948 1256 1285 1512 1824 2020 2247 2358 2484 2912 2987 3185 3549 3803 4322 4589
+at_slots signals-platform-types platform-types 228 477 595 599 651 694 863 910 1007 1034 1095 1356 1648 2419
+at_slots signals-unindexed-members unindexed-members 784 804 810 929 1627 2334 2746 2963 3167 4025
+at_slots signals-next-binary-arguments binary-arguments 191 196 274 304 1267 1335 1682 2901
+at_slots signals-next-platform-types platform-types 1046 1181 1390 1801 1826 1902 1924 1999 2022 2346 2721 2789 3114 3475 3509 4374
 ```
 
 On `ff944698` run
@@ -1365,4 +1372,18 @@ at_slots ticket-recheck ticket-keys 513 573 751 2045
 at_slots label-recheck station-labels 1758 4327
 # Start again at 6c54511f with Dispatches.kt and its input and diagnostic entries from d6a04708.
 at_slots forward-again dispatch-orders 63 96 169 203 242 504 719 913 1327 1519 1770 2018 2067 2484 2742 3080 3266 3269 3470 3710 3888 3921 4174 4275 4474 4507 4553 4650
+# Start again at 6c54511f.
+at_slots rates-old static-orders 450 611 867 952 1485 1518 1673 1736 1831 1898 1983 2081 2447 2974 3181 3268 3536 3598 3602 3793 3876 3880 3999 4065 4262 4280 4320 4467 4480 4549 4569 4618 4651
+at_slots rates-sales ticket-sales 450 483 611 867 1485 1736 1747 1831 1983 2447 2457 2974 3181 3268 3536 3602 3880 3999 4065 4320 4467 4480 4549 4569 4618 4651
+# Add ParcelRates.kt and its input and diagnostic entries from 9e078dab.
+at_slots rates-checks parcel-rates 450 483 611 867 952 1485 1518 1673 1736 1747 1831 1898 1983 2081 2447 2457 2974 3181 3268 3536 3598 3602 3793 3876 3880 3999 4065 4262 4280 4320 4415 4467 4480 4549 4569 4618 4651
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zy-parcel parcel-rates
+```
+
+On `ea345321` run
+
+```bash
+select_plan 8f07c7979262d370e08b417e23cc420a91bd3bfa5e9dc72f094bd754a2b12f70
+# Add ParcelRates.kt and its input and diagnostic entries from 9e078dab.
+at_slots rates-replay parcel-rates 1481 1824 1891 3803 4479 4631
 ```

@@ -633,3 +633,19 @@ Use the [macOS selections](experiments.md#additional-selections-on-macos-arm64) 
 - At `ff944698` compare the six runs through `forward-bridges` (294 in 1,079 s) with all seven including `forward-bind` (74 in 208 s). Of 28 common sites, 12 retained, one added and 15 remained uncredited. Fully supplied `callBy` admitted a sibling receiver at slot 3266. Slot 3269 also changed but had no earlier pair. The new input alone gave five value changes, four survivors, 12 application errors and seven compiler errors. REPORT and STRICT passed in both settings on both K2s in 21 s.
 - Together those seven inputs detected 14 of 30 changed positions. A separate prototype with inherited varargs and optional defaults reached the last position (`kotlinCall` line 172) but the application failed. Its one value change overlapped two existing inputs (40 launches in 146 s). No credit for the failure.
 - At `6c54511f`, `forward-again` reproduced all five dispatch observations and `forward-depot` added none (106 in 340 s). Compare `ticket-keys-now`, `repeat-text`, `repeat-fixed`, `station-visible` and `revisit-job-more` on `b3864986` with the four `*-recheck` runs (72 in 295 s). All nine selected observations reproduced. The other 35 pairs still need replay.
+
+### Bounded selection on changed methods
+
+Use [incremental replay](incremental-score.md) at `93767a29` with `--suggest-pilots 2 48`. Start with the [24 b3864986 runs through repeat-fixed](experiments.md#additional-selections-on-macos-arm64) and the `33c60d07` base inventory. Add the two preceding pilots to the head evidence before each next selection. Times exclude recreating support and controls. Each group used 48 marked K2 passes.
+
+| Inputs | Base evidence for selection | Confirmed changes | Other outcomes | K2 launches | Seconds |
+| --- | --- | ---: | --- | ---: | ---: |
+| `breadth-*` | Inventory only | 0 | 17 survivors, 6 compiler errors, 1 application error | 48 | 263 |
+| `signals-platform-types`, `signals-unindexed-members` | Full campaign | 3 application, 6 REPORT | 6 survivors, 7 compiler errors, 2 application errors | 66 | 211 |
+| `signals-next-*` | Full campaign | 6 application | 8 survivors, 7 compiler errors, 2 application errors, 1 version disagreement | 60 | 220 |
+
+Raw replay raised the measured count from 50 to 65, retaining all 50. The 15 additional positions were previously untested in this head evidence. Two IDs also had historical credit in changed methods. The samples are sequential and use different positions. This measures selection yield, not a causal comparison or a full score. Of 1,485 positions, 147 were tested and 955 remained paired but untested.
+
+### Value-class parameters
+
+At `6c54511f` compare `rates-old` and `rates-sales` (138 K2 launches in 595 s) with both plus `rates-checks` (94 in 395 s). On 36 shared positions two detections remained, six were added and 28 stayed uncredited. The new input alone gave six changes, 13 survivors, 13 compiler errors and five application errors. Four changes accepted the raw integer and initialized the class too early. Two lost the boxed zero on an erased call. REPORT and STRICT passed with enabled and disabled passes in 40 s. All six observations reproduced at `ea345321` (32 launches in 106 s).

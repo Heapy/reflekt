@@ -2,12 +2,13 @@
 
 ## Current acceptance
 
-**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `63d2cb69`, 4,760 sites require **1,904** and **4,046** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
+**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `ea345321`, 4,760 sites require **1,904** and **4,046** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
 
 The [four-input campaign at `c01ffd46`](https://github.com/Heapy/reflekt/actions/runs/52775165481) uses the same production sources as `b3864986` (4,741 sites, 1,897 minimum and 4,030 target). The previous run at `33fdcbb8` was cancelled during setup. Neither provides a verified score yet.
 
 | Revision against preceding compiler | Bodies | Shared IDs | Unchanged positions | New | Modified |
 | --- | ---: | ---: | ---: | ---: | ---: |
+| `ea345321` index runtime | 4,760 | 4,760 | 4,760 | 0 | 0 |
 | `63d2cb69` source Any dispatch and modality | 4,760 | 4,663 | 4,724 | 4 | 32 |
 | `23d2d181` installed Any dispatch | 4,749 | 4,749 | 4,749 | 0 | 0 |
 | `6c54511f` unbound call runtime | 4,749 | 4,749 | 4,749 | 0 | 0 |
@@ -141,7 +142,7 @@ The callback hint requires a nonpublic final class extending Object with every o
 
 These are triage hints. External calls or reflection can reach a helper. An inlined copy is a different instruction. For production review, consider moving version-specific policy behind the existing `actual` declarations and sharing batch bounds checks outside the inline traversal if benchmarks allow. Keep all sites.
 
-At `ff944698`, 244 guarded sites and 32 without direct callers overlap five of 237 branches with throwing successors. If all 508 distinct sites stayed uncredited, at most 4,241 kills would remain, 204 above target. This conditional bound proves no equivalences. Among throwing branches outside the version scan, `CompilerSymbols` has 67 and `IndexMethods` has 56. Consider sharing signature validation while preserving lazy resolution and error messages.
+At `63d2cb69`, 245 guarded sites and 32 without direct callers overlap five of 237 branches with throwing successors. If all 509 distinct sites stayed uncredited, at most 4,251 kills would remain, 205 above the target. This conditional bound proves no equivalences. Among throwing branches outside the version scan, `CompilerSymbols` has 67 and `IndexMethods` has 56. Consider sharing signature validation while preserving lazy resolution and error messages.
 
 ## Generic owner regressions
 
@@ -188,6 +189,8 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| ea345321 | Reproduced six argument conversions and class initialization observations. | Repeat only |
+| 6c54511f | Value-class constructor and erased invocation. Retained both earlier detections. | 6 / 36 |
 | 6c54511f | Reproduced all five dispatch and nine selected reference, annotation and diagnostic observations. | Repeat only |
 | ff944698 | Inherited interface defaults and fully supplied receivers. Retained 12 and found another outside prior paired coverage. | 1 / 28 |
 | b3864986 | Specialized override and inner constructor keys. Retained 15. | 4 / 29 |
@@ -323,6 +326,8 @@ Independent digests for the original residual archives, which include host-speci
 For individual inputs use the [revision-specific pilot commands](../integration/compiler_oracles/experiments.md) with the same inventory and controls on both arms.
 
 ## Next campaign
+
+For local follow-ups, [bounded selection](../integration/compiler_oracles/pilot-results.md#bounded-selection-on-changed-methods) found 15 additional changes in 48 previously untested positions on `b3864986`. The two batches used 96 marked K2 passes plus 30 confirmations. These pilots do not establish acceptance.
 
 The primary agent can dispatch a full campaign from the integrated revision. Allow 180 minutes for planning. Job `163349729740` at `c01ffd46` took 116m16s with a 120-minute limit. At `62962a27`, the four controls on two K2s require 1,672 profile passes, up from 1,600, before support libraries and the suite. Check the current count before dispatch.
 
