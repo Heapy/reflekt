@@ -6,3 +6,20 @@ c3d74026	revoked-defaults	revoked-defaults	34	118	4	622,1639,1898,2271
 c3d74026	settings	settings	78	243	15	362,727,1118,1146,1375,1513,1621,2626,2690,2965,3056,3625,3697,3825,3886
 c3d74026	commands	commands	40	125	6	2758,3248,3565,3627,3767,3892
 c3d74026	numeric-slots	numeric-slots	44	148	7	115,899,971,2411,2557,2671,3996
+8d94a997	access-grants	access-grants	38	128	2	534,1076,3017,3033,3562,3855	2
+c3d74026	published-defaults	published-defaults	122	364	12	62,116,293,1271,1900,2144,2166,2290,2324,2775,3203,3443
+c3d74026	classes	classes	26	78	2	952,1433	2
+c3d74026	portable-tags	portable-tags	152	421	16	279,308,354,668,1001,1075,1314,1447,1796,1917,2525,2597,3411,3478,3916,3945
+c3d74026	member-contract	member-contract	24	83	2	3086,3802	2
+c3d74026	origin-queries	origin-queries	28	89	2	321,2283	2
+c3d74026	packet-edges	packet-edges	74	216	14	81,444,859,953,1561,1716,2343,2578,2718,2821,3099,3292,3473,3847	2
+c3d74026	archived-annotations	archived-annotations	22	63	1	2031
+c3d74026	bindings	bindings	22	67	1	691
+c3d74026	creation-full	creation-full	24	62	1	1128	2
+c3d74026	generic-key	generic-key	20	58	1	1012
+c3d74026	compatibility	compatibility	48	136	7	1683,1846,1912,1929,2526,2614,3681
+c3d74026	creator-rows	creator-rows	50	134	3	749,779,2540	2
+c3d74026	rejections	rejections	32	94	3	1405,3058,3421
+c3d74026	handles	handles	22	66	1	305
+c3d74026	restricted	restricted	22	67	1	1192
+c3d74026	route-registry	route-registry	22	65	1	3769	2

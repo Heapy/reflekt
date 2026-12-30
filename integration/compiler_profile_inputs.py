@@ -50,6 +50,11 @@ _SUSPEND_ROWS = [
 
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "post-arguments": ("PostArguments", None, "boundary.PostArgumentsKt",
+                       "post|[]|one/4/true:[post]|0:[post, gate, seal]|[OPEN]:[GOLD]|two/1/false:[post, gate, seal, post]"),
+    "mail-annotations": ("MailAnnotations", None, "boundary.MailAnnotationsKt",
+                         "mail|OK:3:[]|[read]:[method, constructor]|[write]:[method, constructor, input]|"
+                         "old:[SEND]:[STAR]:[method, constructor, input]"),
     "delivery-draft": ("DeliveryDraft", None, "boundary.DeliveryDraftKt",
                        "draft|[S/SL/SLT/SLTM, -/-L/-LT/B, S/A/-/-M, -/A/-/B]|CS!LTM.LT.S!M.."),
     "revoked-defaults": ("RevokedDefaults", None, "boundary.RevokedDefaultsKt",

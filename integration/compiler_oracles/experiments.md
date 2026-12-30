@@ -82,6 +82,15 @@ python3 "$branch/integration/compiler_cross_plan.py" --source "${four[@]}" --tar
 
 The tool only proposes inputs. It matches JVM method descriptors and each method's complete set of mutation operators, opcodes, source paths and instruction offsets on both K2s. Of 3,423 shared positions, 3,374 met this condition. It excluded a coincident offset after the Java enhancement checks in `slotType` changed. Another 49 shared IDs refer to different positions. Matching positions cannot prove equivalent behavior. Check paired coverage again and replay every proposed trial on the target.
 
+For the first `33c60d07` selection, rebuild the `three` and `four` arrays with 71 and 61 lines including the headers. Use the original `33c60d07` survivor report as the target. Of 3,629 positions shared with `646b0741`, 3,534 matched the whole method. Another 97 IDs pointed to different positions.
+
+```bash
+# In the same session, after replaying the original 33c60d07 evidence
+five=("$compiler/plan.json" "$archive" "$frozen/gaps.json" "$(sha256sum "$frozen/gaps.json" | cut -d' ' -f1)")
+python3 "$branch/integration/compiler_cross_plan.py" --source "${four[@]}" --target "${five[@]}" --out four-to-five.json
+python3 "$branch/integration/compiler_cross_plan.py" --source "${three[@]}" --target "${five[@]}" --out three-to-five.json
+```
+
 ## 3,822 bodies
 
 Rebuild `bfa9f160` with the [JAR and classpath setup](alternatives.md#dispatcher) and use fresh output directories. IDs select experiments only. For a different compiler rebuild the inventory.
@@ -669,4 +678,29 @@ at_slots delivery-review delivery-draft 103 259 365 497 616 692 1057 1176 1238 1
 at_slots access-observed access-grants 206 585 1153 1200 1225 1652 2451 2658 2886 2946 3026 3238 3243 3264 3276 3758 3786 3811 4106 4166
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-rr-access access-grants
 at_slots access-unframed access-grants 206 585 1153 1200 1225 1652 2451 2658 2886 2946 3026 3238 3243 3264 3276 3758 3786 3811 4106 4166
+```
+
+On `8f5f62db` run
+
+```bash
+select_plan 9b75a13894555ed623b5be86e5df6ea7d016ce2b8022b7a4e89cbcc2e95480af
+at_slots mail-baseline enum-layers 60 146 157 250 469 783 843 891 976 1335 1452 1634 1708 1739 1740 1776 1831 1875 1961 2062 2222 2260 2347 2422 2536 2786 2840 2973 2980 2986 3070 3157 3168 3234 3236 3545 3569 3713 4136
+at_slots mail-members member-contract 14 23 60 146 157 250 261 469 783 843 891 1164 1270 1308 1335 1452 1634 1708 1739 1740 1776 1786 1831 1875 1961 2062 2222 2260 2347 2390 2422 2536 2553 2668 2786 2840 2897 2973 2980 2986 3070 3088 3157 3168 3234 3236 3545 3569 3713 4136
+at_slots mail-values mail-annotations 14 23 60 146 157 250 261 469 783 843 891 976 1164 1270 1308 1335 1452 1634 1708 1739 1740 1776 1786 1831 1875 1961 2062 2222 2260 2347 2390 2422 2536 2553 2668 2786 2840 2897 2973 2980 2986 3070 3088 3157 3168 3234 3236 3545 3569 3713 4136
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ss-mail mail-annotations
+at_slots mail-extra mail-annotations 111 516 658 1989 2239 2407 3196 3583
+at_slots mail-older enum-layers 506 516 606 658 892 988 1189 1460 1989 2239 2411 2715 2757 2941 3012 3196 3556 3583 3963 4040
+at_slots post-reads post-arguments 14 261 516 658 843 1164 1308 1786 1831 2222 2239 2260 2897 3088 3157
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ss-post post-arguments
+```
+
+For `8f5f62db` on Linux x64 and Temurin 17.0.21.1+2, use the same functions.
+
+```bash
+select_plan ba5fe2fefaa5c403bc8de0c4537dc125a344529a1c6c02c04137fa24fb6f42a6
+at_slots mail-prior member-contract 23 146 157 469 891 1335 1634 1708 1740 1786 1961 2222 2260 2390 2536 2553 2668 2840 2897 2980 2986 3088 3569
+at_slots mail-check mail-annotations 23 146 157 469 891 976 1335 1634 1708 1740 1786 1961 2222 2260 2390 2536 2553 2668 2840 2897 2980 2986 3088 3569
+at_slots post-reads post-arguments 14 261 516 658 843 1164 1308 1786 1831 2222 2239 2260 2897 3088 3157
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ss-mail mail-annotations
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ss-post post-arguments
 ```

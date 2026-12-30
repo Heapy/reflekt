@@ -235,6 +235,34 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:4]],
                          [["schema-update"], ["schema-update"], ["indexed-layout"], ["live-policy"]])
 
+    def test_top_level_inputs_complement_bound_accessors_within_the_hybrid_budget(self):
+        names = ["enum-layers", "post-arguments", "mail-annotations", "suite"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["mail-annotations"][VERSIONS[-1]].remove(1)
+        for site, method in zip(self.plan["sites"], ["mayInitializeEnum", "containsEnumArray", "mayOmitEnum"]):
+            for target in site["targets"].values():
+                target["path"] = "AnnotationAccess.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual(table[0]["planned"], ["mail-annotations", "suite", "post-arguments", "enum-layers"])
+        self.assertEqual(table[1]["planned"], ["enum-layers", "suite", "post-arguments"])
+        self.assertEqual(table[2]["planned"][0], "enum-layers")
+
+    def test_member_annotation_timing_requires_paired_coverage(self):
+        names = ["enum-layers", "member-contract", "mail-annotations"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["mail-annotations"][VERSIONS[-1]].remove(4)
+        for site, (owner, method) in zip(self.plan["sites"], [
+            ("AnnotationAccess", "mayInitializeEnum"), ("AnnotationAccess", "needsAnnotationScan$lambda$0$loadsEnum"),
+            ("MemberGenerator", "memberAnnotations"), ("MetadataGenerator", "constructors"),
+            ("AnnotationAccess", "needsAnnotationScan"),
+        ]):
+            for target in site["targets"].values():
+                target["path"] = owner + ".kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual([row["planned"] for row in table[:5]], [["mail-annotations"]] * 4 + [["member-contract"]])
+
     def test_enum_initialization_checks_nested_and_direct_arguments(self):
         names = ["array-roles", "enum-layers"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}

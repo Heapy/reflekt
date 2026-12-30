@@ -245,3 +245,17 @@ Linux ran `omissions` on 35 sites (78 K2 launches, 245 s), then `publish-order` 
 Two setter changes at `InheritedDeclaration.kt:71` removed every mutable property. Joining zero rows emitted an incomplete `settings.access|` record. Printing the sorted list preserves all visibility and grant transitions and makes `[]` observable. On 20 paired sites this **added two application witnesses** and retained 11 value changes and one warning. Five applications still failed and one mutation survived. Linux and macOS independently reproduced both ledgers and every observation. Linux used 72 / 76 K2 launches in 222 / 229 s, macOS 72 / 76 in 250 / 352 s with shared controls. The Linux mode comparison agreed at nine warnings.
 
 On 42 sites after the binding changes, `delivery-draft` again **added seven witnesses** alongside `publish-order`. Three value changes overlapped. Keep both inputs because the draft missed one file initialization change. On Linux the two inputs left 20 / 23 survivors, 10 / 8 compiler failures and 8 / 1 application failures (100 / 112 K2 launches, 285 / 340 s).
+
+### Bound accessor reads on 8f5f62db
+
+`mail-annotations` **added 19 on 51 sites**. All 19 survived earlier paired tests. Eleven initialized enums before the first annotation read, five skipped both sibling scans, two delayed the setter input and one omitted the constructor. The method return values and final property write still agreed with Full. The test uses one enum-bearing method per class so JVM enumeration order cannot reorder the expected effects.
+
+On macOS `enum-layers` reached 39 (35 survivors, four compiler failures, 86 K2 launches in 282 s). `member-contract` reached 50 (45 survivors, four compiler failures, one application failure, 108 in 367 s). The new test left 22 survivors, four compiler failures, one application failure and five version disagreements (148 in 524 s). Four of the disagreements initialized the enums too soon on 2.5.0 alone. REPORT and STRICT matched at 11 warnings with optimization on and off on both targets.
+
+### Top-level arguments on 8f5f62db
+
+`post-arguments` **added five on 15 paired sites**. The first prototype also annotated the function. Full 2.5.0 read that annotation during the call while 2.4.21 waited for an explicit read. Isolating two argument annotations let both versions agree. An explicit call must leave them cold. Reading the bare third parameter initializes the first two in order, and a named call exercises both defaults.
+
+All six observed changes were disagreements under `mail-annotations`. The expanded `enum-layers` control already detected one. That control had 12 value changes, six survivors and two compiler errors on 20 sites (64 additional K2 launches in 187 s). The eight extra mail comparisons repeated three earlier changes, left two survivors, two disagreements and one compiler failure (22 additional launches in 105 s). Keep `enum-layers` first for nested arrays.
+
+The new profile left six survivors, one disagreement and one failure each during compilation and execution. Both hosts reproduced every observation and all three warnings under REPORT and STRICT with optimizations on and off (50 launches per host in 179 / 178 s on macOS / Linux). Linux also repeated all 19 mail value changes and five disagreements (94 launches, 381 s), 23 of those comparisons against `member-contract` (54 launches, 200 s), and the 11 mail warnings under both settings.
