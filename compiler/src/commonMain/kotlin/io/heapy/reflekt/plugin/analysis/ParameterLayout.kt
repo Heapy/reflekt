@@ -84,8 +84,13 @@ internal fun IrValueParameter.isObjectReceiver(): Boolean {
     return owner.kind == ClassKind.OBJECT && !owner.isCompanion && fn.hasAnnotation(jvmStatic)
 }
 
-internal fun IrFunction.invocationTarget(): IrFunction =
-    if (this is IrSimpleFunction && isFakeOverride) resolveFakeOverrideOrSelf() else this
+internal fun IrFunction.invocationTarget(): IrFunction {
+    if (this !is IrSimpleFunction || !isFakeOverride) return this
+    // An abstract fake override has no JVM method of its own. Its declaring
+    // interface still owns the erased receiver and argument descriptors.
+    val target = resolveFakeOverrideOrSelf()
+    return if (target.isFakeOverride) inheritedDeclaration() ?: target else target
+}
 
 // The use of T & Any is non-null, but its JVM signature still follows the original upper bound.
 // Widening and unboxing before the call would hide the null check inside the target.
