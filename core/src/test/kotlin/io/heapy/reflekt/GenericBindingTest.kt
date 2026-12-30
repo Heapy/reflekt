@@ -8,6 +8,34 @@ import kotlin.reflect.*
 import kotlin.test.*
 
 class GenericBindingTest {
+    @Test fun anExactSingletonWritesOnlyItsOwnSlotWithoutConsultingEquality() {
+        val owner = Any()
+        val input = object {
+            override fun equals(other: Any?) = error("key equality")
+            override fun hashCode() = error("key hashing")
+        }
+        val keys = listOf(owner, input)
+        val values = arrayOf<Any?>(1, 2, "continuation")
+        assertEquals(1, NativeArguments.bindSingleton(mapOf(input to null), keys, values))
+        assertContentEquals(arrayOf<Any?>(1, null, "continuation"), values)
+        assertEquals(0, NativeArguments.bindSingleton(mapOf(owner to 7), keys, values))
+        assertContentEquals(arrayOf<Any?>(7, null, "continuation"), values)
+    }
+
+    @Test fun aliasesAndUserMapsStayOnTheNormalLookupPath() {
+        data class Key(val index: Int)
+        val key = Key(0)
+        val keys = listOf(key)
+        val custom = object : Map<Key, Int> by mapOf(key to 19) {
+            override fun forEach(action: java.util.function.BiConsumer<in Key, in Int>) = error("forEach")
+        }
+        val values = arrayOf<Any?>("saved")
+        for (args in listOf(mapOf(key.copy() to 19), mapOf(Key(1) to 19), custom, linkedMapOf(key to 19))) {
+            assertEquals(-1, NativeArguments.bindSingleton(args, keys, values))
+            assertContentEquals(arrayOf<Any?>("saved"), values)
+        }
+    }
+
     private class Target<T, U> {
         fun copy(left: T, right: U? = null) = left to right
         fun collect(vararg values: String) = values.size
