@@ -1,6 +1,7 @@
 package io.heapy.reflekt
 
 import io.heapy.reflekt.invocation.BoundFunction
+import io.heapy.reflekt.invocation.DescriptorVariables
 import io.heapy.reflekt.invocation.GeneratedFunction
 import io.heapy.reflekt.invocation.annotationTable
 import io.heapy.reflekt.invocation.indexedClassifier
@@ -69,7 +70,7 @@ class DescriptorVariablesTest {
 
     @Test fun indexingMethodVariablesNeverResolvesBounds() {
         val classes = HeaderClasses()
-        val variables: List<Any?> = classes.method().variables
+        val variables: List<Any?> = assertIs<DescriptorVariables>(classes.method().variables)
         val (first, second) = variables
         assertNotEquals(first, second)
         assertTrue(first in variables)

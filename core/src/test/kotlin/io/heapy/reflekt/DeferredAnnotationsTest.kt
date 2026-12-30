@@ -16,6 +16,27 @@ import kotlin.test.*
 class DeferredAnnotationsTest {
     private annotation class Note(val value: String)
 
+    @Test fun listSearchOnlyMaterializesRowsForAnnotationKeys() {
+        var loads = 0
+        val annotations: List<Any?> = MetadataBuilder().deferredAnnotations(false, false) {
+            ++loads
+            listOf(Note("first"), Note("second"), Note("second"))
+        }
+        for (invalid in listOf(null, "first")) {
+            assertFalse(invalid in annotations)
+            assertEquals(-1, annotations.indexOf(invalid))
+            assertEquals(-1, annotations.lastIndexOf(invalid))
+        }
+        assertEquals(0, loads)
+        assertTrue(Note("first") in annotations)
+        assertEquals(1, annotations.indexOf(Note("second")))
+        assertEquals(2, annotations.lastIndexOf(Note("second")))
+        assertFalse(Note("absent") in annotations)
+        assertEquals(-1, annotations.indexOf(Note("absent")))
+        assertEquals(-1, annotations.lastIndexOf(Note("absent")))
+        assertEquals(1, loads)
+    }
+
     private class Handlers {
         @Note("property") var text = ""
         var isReady = false
