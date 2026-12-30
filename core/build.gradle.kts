@@ -13,9 +13,25 @@ kotlin {
     sourceSets.test { kotlin.srcDir("../compiler/src/commonMain/kotlin/io/heapy/reflekt/model") }
 }
 
+// Make Full available only to isolated consumer loaders. The core test JVM
+// must keep exercising the standard library's reflection stubs.
+val testMirror = configurations.create("testMirror") {
+    isCanBeConsumed = false
+    isTransitive = false
+}
+configurations.testCompileOnly { extendsFrom(testMirror) }
+
 dependencies {
+    add(testMirror.name, kotlin("reflect"))
     testImplementation(kotlin("test"))
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+}
+
+tasks.processTestResources {
+    from(testMirror) {
+        into("isolated")
+        rename { "kotlin-reflect.jar" }
+    }
 }
 
 java { withSourcesJar() }
