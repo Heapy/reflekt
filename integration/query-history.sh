@@ -123,6 +123,10 @@ package api
 
 val events = mutableListOf<String>()
 enum class Active { YES; init { events += "base" } }
+enum class Early { YES; init { events += "early" } }
+enum class Late { YES; init { events += "late" } }
+annotation class First(val value: Early = Early.YES)
+annotation class Last(val value: Late = Late.YES)
 KOTLIN
         cat > "$src/Parent.kt" <<'KOTLIN'
 package api
@@ -136,24 +140,39 @@ class Catalog {
     class Apple
 }
 KOTLIN
+        # This owner has no index. The JVM enumerates Apple before Zebra.
+        cat > "$src/Order.kt" <<'KOTLIN'
+package api
+class Order {
+    @First private class Zebra
+    companion object
+    @Last class Apple
+}
+KOTLIN
         cat > "$src/Query.kt" <<'KOTLIN'
 package query
 import api.Catalog
+import api.Order
 import api.events
 import kotlin.reflect.full.companionObject
 
 fun main() {
     val companion = Catalog::class.companionObject
     println("state ${companion?.simpleName} $events")
+    events.clear()
+    check(Order::class.companionObject == Order.Companion::class)
+    println("state excluded $events")
 }
 KOTLIN
         echo 'package api; annotation class Header' > "$src/Header.kt"
         compile cold :history:clean
         grep -Fxq 'state Companion []' "$folder/cold.txt"
+        grep -Fxq 'state excluded [early]' "$folder/cold.txt"
         echo 'package api; annotation class Header(val value: Active = Active.YES)' > "$src/Header.kt"
         compile introduced
         compile fresh :history:clean
         grep -Fxq 'state Companion [base]' "$folder/fresh.txt"
+        grep -Fxq 'state excluded [early]' "$folder/fresh.txt"
         diff -u "$folder/"{fresh,introduced}.txt
         echo '// Edit only the call site.' >> "$src/Query.kt"
         compile reread
@@ -162,6 +181,14 @@ KOTLIN
         echo 'package api; annotation class Header' > "$src/Header.kt"
         compile removed
         diff -u "$folder/"{cold,removed}.txt
+        bytecode removed
+        if grep -Fq 'api/Order$Zebra' "$folder/removed.bytecode"; then exit 1; fi
+        echo 'package api; class Order { companion object }' > "$src/Order.kt"
+        compile retired
+        assert_recompiled Order Query
+        grep -Fxq 'state excluded []' "$folder/retired.txt"
+        compile retired-clean :history:clean
+        diff -u "$folder/"{retired,retired-clean}.txt
         ;;
     private|all)
         query 'Changing::class.declaredMemberProperties.map { it.name }.sorted()'
