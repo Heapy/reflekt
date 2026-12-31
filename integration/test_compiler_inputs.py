@@ -1642,6 +1642,29 @@ class CompilerInputTest(unittest.TestCase):
                 changed = expected.replace(wrong, "owner:int")
                 self.assertNotEqual(expected, observe(changed), wrong)
 
+    def test_inherited_dispatch_reports_the_shared_query_and_never_the_launcher(self):
+        name = "binary-arguments"
+        self.assertEqual(reports.report_source(name), profiles.ROOT / "integration/binary-arguments/Query.kt")
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 120)
+        self.assertEqual(len(contract["REPORT.fallback"]), 72)
+        self.assertIn(f"18:69 setter ({reports.INDEXED_REASON})", contract["REPORT.fallback"])
+        site = "integration/binary-arguments/Query.kt:18:69"
+        report = "\n".join([
+            "i: Reflekt compilation report: calls=1 constants=0 direct=0 standard=0 "
+            "indexed=1 fallback=0 unsupported=0 supportedCoverage=100.0%",
+            f"i: {site} Reflekt decision 1 KOTLIN|kotlin.reflect.KMutableProperty|kotlin.reflect.KMutableProperty|"
+            "GET|setter|0||kotlin.reflect.KMutableProperty.Setter|false Indexed risk=true",
+            f"i: {site} Reflekt REPORT: setter ({reports.INDEXED_REASON})",
+        ])
+        self.assertEqual(reports.observations(name, report), {
+            "REPORT.calls": 1, "REPORT.fallback": [f"18:69 setter ({reports.INDEXED_REASON})"],
+        })
+        for bad in (report.replace(site, "BinaryArguments.kt:18:69"), report.replace("18:69", "18:70"),
+                    report.replace("KMutableProperty.Setter", "KCallable"), report.rsplit("\n", 1)[0]):
+            with self.assertRaises(ValueError):
+                reports.observations(name, bad)
+
     def test_inherited_dispatch_matches_only_the_pinned_full_target(self):
         name = "binary-arguments"
         prefix = ("binary.arguments|" + (profiles.ROOT / "integration/binary-arguments/expected.txt").read_text().rstrip("\n")
@@ -2573,8 +2596,7 @@ class CompilerInputTest(unittest.TestCase):
 
     def test_literal_diagnostic_anchors_still_point_at_the_expected_calls(self):
         for profile, (signatures, _) in reports.SOURCE_CONTRACTS.items():
-            filename = reports.report_unit(profile) + ".kt"
-            source = (profiles.FIXTURES / filename).read_text().splitlines()
+            source = reports.report_source(profile).read_text().splitlines()
             for (row, col), (_, signature) in signatures.items():
                 name = signature.split("|")[1]
                 if name == "typeOf":

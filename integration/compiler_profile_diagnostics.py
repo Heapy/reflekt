@@ -3,10 +3,10 @@ from collections import Counter
 import re
 from urllib.parse import unquote
 
-from compiler_mutation.plan import VERSIONS
+from compiler_mutation.plan import ROOT, VERSIONS
 from compiler_mutation.runner import MARKER, normalize
 import compiler_profile_history as history
-from compiler_profile_inputs import FIXTURES, PORTABLE_PROFILES, REPLACEMENTS, units
+from compiler_profile_inputs import ADDITIONAL_SOURCES, FIXTURES, PORTABLE_PROFILES, REPLACEMENTS, units
 from decision_trace import read_trace
 from mode_diagnostics import diagnostics
 
@@ -205,6 +205,41 @@ APPLICATION_EXTENSIONS = {
 }
 
 SOURCE_CONTRACTS = {
+    "binary-arguments": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (15, 34), (16, 36), (18, 30), (31, 42), (35, 42), (41, 42),
+         (68, 38), (82, 39), (92, 38), (95, 40), (96, 38), (98, 38), (99, 47), (101, 33), (103, 38), (104, 40),
+         (108, 29), (118, 29), (120, 29), (121, 30), (125, 42), (127, 78), (134, 38)),
+        ("KParameter", "GET|name|0||kotlin.String", (18, 94), (103, 88)),
+        ("KParameter", "GET|annotations|0||kotlin.collections.List", (21, 62), (22, 64), (32, 68), (37, 88),
+         (107, 78), (123, 44), (126, 63), (131, 45), (135, 59)),
+        ("KProperty1", "FUNCTION|get|0|*|*", (72, 21)),
+        ("KProperty2", "FUNCTION|get|0|*,*|*", (73, 21)),
+        ("KMutableProperty1", "FUNCTION|set|0|*,*|kotlin.Unit", (75, 21), (86, 62)),
+        ("KParameter", "GET|type|0||kotlin.reflect.KType", (97, 30), (101, 73), (105, 42), (110, 49)),
+        ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (97, 35), (101, 78), (111, 28)),
+        ("KType", "GET|arguments|0||kotlin.collections.List", (105, 47)),
+        ("KTypeProjection", "GET|variance|0||kotlin.reflect.KVariance", (105, 66)),
+        ("KType", "GET|isMarkedNullable|0||kotlin.Boolean", (112, 44)),
+    ], [
+        ("KMutableProperty", "GET|setter|0||kotlin.reflect.KMutableProperty.Setter", (18, 69), (22, 14), (22, 39),
+         (36, 29), (130, 74), (131, 20)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (18, 76), (21, 44), (22, 46), (32, 50),
+         (37, 70), (92, 61), (96, 61), (97, 12), (101, 55), (103, 70), (105, 24), (107, 50), (108, 52), (110, 31),
+         (123, 16), (126, 45), (131, 27), (135, 41)),
+        ("KCallable", "GET|annotations|0||kotlin.collections.List", (21, 28), (21, 80), (21, 105), (22, 21),
+         (32, 16), (37, 30), (37, 50), (43, 25), (43, 61), (93, 22), (117, 23), (118, 49), (120, 51), (121, 76),
+         (122, 18), (122, 54), (126, 23), (127, 93), (128, 25), (130, 23), (130, 52), (130, 81), (132, 42),
+         (132, 89), (135, 19)),
+        ("KProperty", "GET|getter|0||kotlin.reflect.KProperty.Getter", (21, 98), (37, 23), (43, 54), (121, 69),
+         (122, 47), (130, 45), (132, 82)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (72, 43), (72, 73), (73, 50), (73, 87), (74, 26),
+         (75, 54), (86, 26), (86, 104), (135, 81)),
+        ("KProperty1", "GET|getter|0||kotlin.reflect.KProperty1.Getter", (72, 66)),
+        ("KProperty2", "GET|getter|0||kotlin.reflect.KProperty2.Getter", (73, 80)),
+        ("KMutableProperty1", "GET|setter|0||kotlin.reflect.KMutableProperty1.Setter", (75, 47), (86, 97)),
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (91, 32), (138, 69)),
+        (FULL_ELEMENT, "FUNCTION|findAnnotations|1||kotlin.collections.List", (119, 16)),
+    ]),
     "actions": source_contract([
         ("KCallable", "GET|name|0||kotlin.String", (54, 64), (55, 39), (58, 69), (60, 22)),
         ("KParameter", "GET|kind|0||kotlin.reflect.KParameter.Kind", (56, 70)),
@@ -1192,10 +1227,17 @@ def report_unit(profile):
     return units(profile)[0 if profile in REPLACEMENTS else -1]
 
 
+def report_source(profile):
+    # The binary-arguments launcher prints the result of a query shared with incremental tests.
+    if profile == "binary-arguments":
+        return ADDITIONAL_SOURCES[profile]
+    return FIXTURES / (report_unit(profile) + ".kt")
+
+
 def source_decisions(log, profile):
-    filename = report_unit(profile) + ".kt"
-    source = (FIXTURES / filename).read_text().splitlines()
-    origins = {filename, f"integration/compiler_oracles/{filename}", (FIXTURES / filename).as_posix()}
+    path = report_source(profile)
+    source = path.read_text().splitlines()
+    origins = {path.name, path.relative_to(ROOT).as_posix(), path.as_posix()}
     rows = read_trace(log)
     seen = set()
     for row in rows:
