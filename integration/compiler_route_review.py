@@ -12,27 +12,34 @@ from compiler_profile_inputs import PROFILE_NAMES
 from compiler_profile_routes import route
 
 
-def review(plan, ledgers, budget):
-    # Use only the historical launcher's verdicts. The current fixture for a name may have changed.
+def coverage_map(plan, ledger, profiles=PROFILE_NAMES):
     ids = plan["selected"]
     sites = {s["id"]: s for s in plan["sites"] if s["scope"] == "body"}
     if (plan["population"] != "full" or plan["versions"] != list(VERSIONS) or not ids
             or sorted(sites) != ids or len(ids) != sum(s["scope"] == "body" for s in plan["sites"])):
         raise ValueError("Expected the complete paired body inventory")
+    if [r["id"] for r in ledger] != ids:
+        raise ValueError("Wrong or incomplete ordered ledger")
+    hits = defaultdict(lambda: {v: [] for v in VERSIONS})
+    for i, row in enumerate(ledger):
+        check_coverage(row, sites[row["id"]], profiles)
+        if row["slot"] != i or not row["observations"].keys() <= set(row["paired"]):
+            raise ValueError("Unexpected slot or unpaired trial")
+        for version, names in row["profiles"].items():
+            for name in names:
+                hits[name][version].append(i)
+    return hits
+
+
+def review(plan, ledgers, budget):
+    # Use only the historical launcher's verdicts. The current fixture for a name may have changed.
+    ids = plan["selected"]
     reach, outcomes = {}, defaultdict(set)
     witnesses = defaultdict(set)
     for ledger in ledgers:
-        if [r["id"] for r in ledger] != ids:
-            raise ValueError("Wrong or incomplete ordered ledger")
-        hits = defaultdict(lambda: {v: [] for v in VERSIONS})
-        for i, row in enumerate(ledger):
+        hits = coverage_map(plan, ledger)
+        for row in ledger:
             key = row["id"]
-            check_coverage(row, sites[key], PROFILE_NAMES)
-            if row["slot"] != i or not row["observations"].keys() <= set(row["paired"]):
-                raise ValueError("Unexpected slot or unpaired trial")
-            for version, names in row["profiles"].items():
-                for name in names:
-                    hits[name][version].append(i)
             credit = row["credit"]
             if credit is not None:
                 name = credit["profile"]

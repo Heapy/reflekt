@@ -61,6 +61,23 @@ Each previous plan maps directly to unchanged head methods on both K2s. Each hea
 
 Use `--compare-routing` before revising priorities. The current planner sees the frozen ordered profiles, paired coverage and budget. `routing.changed` separates reordered inputs from replacements. `restored` and `displaced` list transitions between no planned historical detector and at least one. With results, `head_displaced` also checks every credited head input, including changed methods. Inspect these positions before adopting a change. Fixture edits or newly introduced inputs require fresh controls.
 
+### Preview changed inputs on one compiler
+
+Before a fresh dispatch, [preview the schedule](../compiler_pilot_schedule.py) on a pinned full JVM hybrid campaign. Repeat `--pilot` for current fixtures, with a separate trusted checkout and independent pins for each replay. All plans must match except for host execution details and classpaths. Host and adapter differences can affect coverage.
+
+```bash
+python3 integration/compiler_pilot_schedule.py \
+  --campaign "$base_checkout" "$base_archive" "$base_id" "$base_plan_id" "$base_results" "$base_summary" \
+  --pilot "$checkout" "$archive" "$bundle_id" "$head_plan_id" "$results_sha" "$summary_sha" \
+  --out build/pilot-schedule.json
+```
+
+Each pilot replaces both K2 coverage maps for its input. Conflicting maps fail the preview. The current planner uses the original budget before inspecting results. No pilot earns acceptance credit.
+
+- Inspect `missing` and `stale_frozen` for current inputs without current controls. `pending_repeats` lists historical detections on edited fixtures without a new trial.
+- `at_risk` lists unselected or unconfirmed prior detectors and independently observed alternatives still selected. Repeated trials with different statuses or public values go to `conflicts`.
+- Check `pilot_leads` for new sites with no selected witness. A scheduled input can still be skipped after an earlier detection.
+
 ### Track pilot detections across hosts
 
 For a historical campaign with a separate pilot plan, supply its replayed `gaps.json` in `--history`. Generate one incremental comparison per local plan using just the frozen `--base-campaign` and its independently verified `--head-pilot` runs. Preserve each comparison’s SHA-256. Append these arguments before building `review` above.

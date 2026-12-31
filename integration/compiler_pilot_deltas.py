@@ -72,23 +72,29 @@ def require_current_fixtures(verified):
         raise ValueError("Pilot fixtures differ from current checkout: " + ", ".join(changed))
 
 
-def replay(plan, checkout, archive, bundle, results, summary, *, campaign=False, check_fixtures=False):
+def archived_replay(plan, checkout, archive, bundle, results, summary, *, campaign=False, fixtures=False):
     """The trusted checkout is explicit. Never select Python code from the evidence."""
     root, folder = Path(checkout).resolve(strict=True), Path(archive).resolve(strict=True)
     if root.is_relative_to(folder) or not (root / "integration/recheck_compiler_profiles.py").is_file():
         raise ValueError("Expected a separate trusted dispatcher checkout")
     # Two pilots can have different fixtures and observers on the same compiler. Isolate their imports.
     action = "verify-campaign" if campaign else "verify"
-    if check_fixtures:
-        if campaign:
-            raise ValueError("Current fixture comparison applies only to pilots")
-        action = "verify-fixtures"
+    if fixtures:
+        action += "-fixtures"
     result = subprocess.run([sys.executable, "-I", "-B", Path(__file__).resolve(), action, folder,
                              bundle, plan, results, summary], cwd=root, check=True,
-                            stdout=subprocess.PIPE if check_fixtures else subprocess.DEVNULL)
+                            stdout=subprocess.PIPE if fixtures else subprocess.DEVNULL)
+    return read_ledger(folder, results), json.loads(result.stdout) if fixtures else None
+
+
+def replay(plan, checkout, archive, bundle, results, summary, *, campaign=False, check_fixtures=False):
+    if check_fixtures and campaign:
+        raise ValueError("Current fixture comparison applies only to pilots")
+    rows, signatures = archived_replay(plan, checkout, archive, bundle, results, summary,
+                                       campaign=campaign, fixtures=check_fixtures)
     if check_fixtures:
-        require_current_fixtures(json.loads(result.stdout))
-    return read_ledger(folder, results)
+        require_current_fixtures(signatures)
+    return rows
 
 
 def require_campaign(options, summary):
@@ -197,11 +203,11 @@ def main():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] in (["verify"], ["verify-campaign"], ["verify-fixtures"]):
+    if sys.argv[1:2] in (["verify"], ["verify-campaign"], ["verify-fixtures"], ["verify-campaign-fixtures"]):
         # Older launchers also print a campaign summary. Keep the subprocess protocol unambiguous.
         with redirect_stdout(None):
-            names = verify(*sys.argv[2:], campaign=sys.argv[1] == "verify-campaign")
-        if sys.argv[1] == "verify-fixtures":
+            names = verify(*sys.argv[2:], campaign=sys.argv[1].startswith("verify-campaign"))
+        if sys.argv[1].endswith("-fixtures"):
             print(json.dumps(fixture_signatures(names)))
     else:
         main()
