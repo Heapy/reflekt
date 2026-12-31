@@ -559,22 +559,27 @@ class CompilerInputTest(unittest.TestCase):
         expected = profiles.PROFILES[name][-1]
         self.assertEqual(expected, "couriers|[true:true:[both7, both8]:[rejected, rejected], "
                                    "true:true:[back7, back8]:[rejected, rejected]]|[both7, both8, back7, back8]|"
-                                   "[true:rejected, true:rejected]")
-        changes = [expected.replace("true:rejected]", "true:true]")]
+                                   "[true:rejected, true:rejected]|candidate:false:true/false|key:false:true/false")
+        changes = [
+            expected.replace("true:rejected]", "true:true]"),
+            expected.replace("candidate:", "other:"),
+            expected.replace("key:false", "key:true"),
+        ]
         for marker in ("both8", "back8"):
             result = expected.replace(f"{marker}]:[rejected, rejected]", f"{marker}]:[interface9, interface9]")
-            calls, events, comparisons = result.rsplit("|", 2)
-            changes.append("|".join((calls, events.replace(marker, marker + ", interface9, interface9"), comparisons)))
+            calls, events, *comparisons = result.rsplit("|", 4)
+            changes.append("|".join((calls, events.replace(marker, marker + ", interface9, interface9"), *comparisons)))
         for output in changes:
             response = audit.observations(name, output, {}, False)["values"]["application"]
             self.assertEqual(response, output)
             trial = dict(status="value_change", witnesses={"application": [expected, response]})
             self.assertEqual(witness(name, trial), "application")
         contract = reports.observations(name)
-        self.assertEqual(contract["REPORT.calls"], 14)
+        self.assertEqual(contract["REPORT.calls"], 21)
         self.assertEqual([site.partition(" (")[0] for site in contract["REPORT.fallback"]],
-                         ["31:27 members", "32:32 parameters", "36:31 callBy", "37:24 call",
-                          "63:27 members", "64:36 parameters", "66:26 call", "70:19 callBy"])
+                         sorted(["31:27 members", "32:32 parameters", "36:31 callBy", "37:24 call",
+                                 "66:27 members", "67:36 parameters", "69:26 call", "73:19 callBy",
+                                 "96:23 members", "97:32 parameters", "99:22 callBy", "100:23 call"]))
 
     def test_erased_calls_preserve_the_supplied_boxes_and_the_default_reads_the_setter_value(self):
         from compiler_profile_grade import witness

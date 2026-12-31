@@ -338,14 +338,16 @@ SOURCE_CONTRACTS = {
         ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (33, 23)),
     ]),
     "courier-calls": source_contract([
-        ("KCallable", "GET|name|0||kotlin.String", (31, 53), (63, 47)),
+        ("KCallable", "GET|name|0||kotlin.String", (31, 53), (66, 47), (96, 43)),
+        ("KParameter", "GET|annotations|0||kotlin.collections.List", (98, 23)),
+        ("KParameter", "GET|name|0||kotlin.String", (101, 20)),
         ("KParameter", "GET|type|0||kotlin.reflect.KType", (33, 40), (34, 39)),
         ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (33, 45), (34, 44)),
     ], [
-        ("KClass", "GET|members|0||kotlin.collections.Collection", (31, 27), (63, 27)),
-        ("KCallable", "GET|parameters|0||kotlin.collections.List", (32, 32), (64, 36)),
-        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (36, 31), (70, 19)),
-        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (37, 24), (66, 26)),
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (31, 27), (66, 27), (96, 23)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (32, 32), (67, 36), (97, 32)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (36, 31), (73, 19), (99, 22)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (37, 24), (69, 26), (100, 23)),
     ]),
     "job-index": source_contract([
         ("KCallable", "GET|name|0||kotlin.String", (16, 38), (17, 38)),

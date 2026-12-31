@@ -47,15 +47,18 @@ private fun runRoute(owner: KClass<*>): String {
     return "$ownerType:$valueType:$accepted:$refused"
 }
 
+@Suppress("PARAMETER_NAME_CHANGED_ON_OVERRIDE")
 interface Partner<T> : Dispatch<T> {
-    override fun equals(other: Any?): Boolean
+    override fun equals(candidate: Any?): Boolean
 }
 
 interface Broker : Partner<Int>
 
-class Service : Broker {
+abstract class Supplier : Broker
+
+class Service : Supplier() {
     override fun ship(quantity: Int) = "service$quantity"
-    override fun equals(other: Any?) = this === other
+    override fun equals(candidate: Any?) = this === candidate
     override fun hashCode() = 17
 }
 
@@ -74,8 +77,34 @@ private fun compare(owner: KClass<*>): String {
     return "$same:$other"
 }
 
+@Retention(AnnotationRetention.BINARY)
+@Target(AnnotationTarget.VALUE_PARAMETER)
+annotation class TrackingKey
+
+@Suppress("PARAMETER_NAME_CHANGED_ON_OVERRIDE")
+interface Trace {
+    override fun equals(@TrackingKey key: Any?): Boolean
+}
+
+abstract class Entry : Trace
+class Receipt : Entry() {
+    override fun equals(key: Any?) = this === key
+    override fun hashCode() = 28
+}
+
+private fun key(owner: KClass<*>, receiver: Any): String {
+    val equal = owner.members.single { it.name == "equals" }
+    val (target, item) = equal.parameters
+    val marked = item.annotations.any { it is TrackingKey }
+    val same = equal.callBy(mapOf(item to receiver, target to receiver))
+    val other = equal.call(receiver, null)
+    return "${item.name}:$marked:$same/$other"
+}
+
 fun main() {
     val orders = listOf(Outgoing::class, Incoming::class).map(::runRoute)
     val partners = listOf(Partner::class, Broker::class).map(::compare)
-    println("couriers|$orders|$entries|$partners")
+    val plain = key(Supplier::class, Service())
+    val annotated = key(Entry::class, Receipt())
+    println("couriers|$orders|$entries|$partners|$plain|$annotated")
 }

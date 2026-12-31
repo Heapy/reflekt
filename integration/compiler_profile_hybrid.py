@@ -81,7 +81,9 @@ RULES = (
     # Inspect visibility without invoking a method if the intersection changed its access.
     (r"^CallableMetadataGenerator\.intersectionFlags$", "intersections member-contract actions bridges"),
     (r"^CallableMetadataGenerator\.register$", "static-orders mail-annotations slots defaults bridges"),
-    (r"^CallableMetadataGenerator\.(registrationFlags|emitAnyMethod|generate)$",
+    (r"^CompactMetadata\.hasStandardAnyParameters$", "courier-calls slots defaults bridges"),
+    (r"^CallableMetadataGenerator\.emitAnyMethod$", "member-contract courier-calls intersections route-registry slots"),
+    (r"^CallableMetadataGenerator\.(registrationFlags|generate)$",
      "member-contract intersections route-registry slots defaults"),
     (r"^CallableMetadataGenerator\.emitFull$", "catalog-keys facts platform-types route-registry slots defaults bridges"),
     # Frozen discovery can return an empty member list even when the ordinary caller needs fallback.
