@@ -13,12 +13,12 @@ enum class Phase {
 }
 
 annotation class Flags(val steps: Array<Phase> = [Phase.COLD])
-annotation class Owners(val types: Array<KClass<*>>)
+annotation class Owners(val types: Array<KClass<*>>, val labels: Array<String>)
 
 @Flags(steps = [])
 class Request
 
-@Owners([String::class, Array<Int>::class])
+@Owners([String::class, Array<Int>::class], ["name", "age"])
 class Response
 
 // The declaration scan remains observable when a broken index omits an entire static category.
@@ -35,7 +35,15 @@ fun main() {
     val owners = Response::class.annotations.filterIsInstance<Owners>().single()
     val declared = Owners::class.java.getDeclaredMethod("types")
     val actual = owners.javaClass.getDeclaredMethod("types")
-    val result = actual.returnType
+    val result = actual.getReturnType()
+    val same = result == declared.getReturnType()
+    owners.labels[0] = "changed"
+    val labels = owners.labels.contentToString()
     val inventory = declarations(Phase::class)
-    println("annotation.abi|$before|$after|$count|${result.name}|${result == declared.returnType}|$inventory")
+    val inherited = inheritedMembers(Phase::class)
+    println("annotation.abi|$before|$after|$count|${result.name}|$same|$labels|$inventory|$inherited")
 }
+
+private fun inheritedMembers(type: KClass<*>) = type.members
+    .filter { it.name in setOf("clone", "compareTo", "name", "ordinal", "toString") }
+    .map { "${it.name}:${it.visibility}:${it.isFinal}" }.sorted()

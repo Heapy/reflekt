@@ -48,9 +48,29 @@ private fun submit(method: KFunction<String>): String {
     return "$before:$result:$trace"
 }
 
+class Receipt(val total: Discount) {
+    companion object { init { events += "load" } }
+    init { events += "receipt" }
+}
+
+private fun receipt(): String {
+    val create = Receipt::class.constructors.single()
+    val before = events.toList()
+    val outcome = try {
+        create.call(7)
+        "accepted"
+    } catch (_: IllegalArgumentException) {
+        "rejected"
+    }
+    val rejected = events.toList()
+    val total = create.call(Discount(7)).total.cents
+    return "$before:$outcome:$rejected:$total:$events"
+}
+
 fun main() {
     val item = submit(Cart::item)
     val quote = submit(Orders::quote)
     val next = submit(Depot::reserve)
-    println("orders|$item|$quote|$next")
+    val sale = receipt()
+    println("orders|$item|$quote|$next|$sale")
 }

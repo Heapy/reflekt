@@ -43,11 +43,41 @@ private fun measure(type: KClass<*>, receiver: Any): String {
     return "$primitive:${keys.last().isOptional}:$first:$given:$read:$omitted"
 }
 
-fun main() {
+fun main(args: Array<String>) {
     val observations = listOf(
         measure(Digital::class, Terminal()),
         measure(Meter::class, Terminal()),
         measure(Quantity::class, Quantity()),
     )
-    println("gauge|$observations")
+    // Full 2.5.0 erases the component of an omitted vararg (F15). Direct calls use the projected component.
+    val direct = args.single() == "oracle" && KotlinVersion.CURRENT.toString() == "2.5.0"
+    val counts = Counts()
+    val labels = Labels()
+    val numbers = batch(counts, arrayOf(1, 2), direct) { counts.add() to counts.add("now") }
+    val names = batch(labels, arrayOf("east"), direct) { labels.add() to labels.add("now") }
+    println("gauge|$observations|$numbers|$names")
+}
+
+open class Readings<T> {
+    fun add(key: String = "count", vararg values: T) = describe(key, values)
+}
+open class Channels<T : CharSequence> {
+    fun add(key: String = "label", vararg values: T) = describe(key, values)
+}
+
+class Counts : Readings<Int>()
+class Labels : Channels<String>()
+
+private fun describe(key: String, values: Array<*>) =
+    "$key/${values.javaClass.componentType.simpleName}/${values.size}"
+
+private fun batch(receiver: Any, values: Array<*>, direct: Boolean, empty: () -> Pair<String, String>): String {
+    val add = receiver::class.members.single { it.name == "add" }
+    val (target, key, slot) = add.parameters
+    val (both, omitted) = if (direct) empty() else {
+        add.callBy(mapOf(target to receiver)) to add.callBy(mapOf(key to "now", target to receiver))
+    }
+    val supplied = add.callBy(mapOf(slot to values, target to receiver))
+    val full = add.call(receiver, "now", values)
+    return "${slot.isVararg}:$both,$omitted,$supplied,$full"
 }

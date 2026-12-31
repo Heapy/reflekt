@@ -47,11 +47,15 @@ def inventory(plan, ledger, extra):
     return result
 
 
-def read_campaign(plan_file, archive, report_file, report_sha):
+def pinned_report(report_file, report_sha):
     data = Path(report_file).read_bytes()
     if sha256(data).hexdigest() != report_sha:
         raise ValueError("Replay report differs from its pin")
-    report = json.loads(data)
+    return json.loads(data)
+
+
+def read_campaign(plan_file, archive, report_file, report_sha):
+    report = pinned_report(report_file, report_sha)
     plan = json.loads(Path(plan_file).read_bytes())
     if report["plan"] != digest(plan) or report["denominator"] != len(plan["selected"]):
         raise ValueError("Replay and compiler plan differ")

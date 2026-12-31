@@ -54,19 +54,24 @@ class PublicReportTest(unittest.TestCase):
     def test_library_replacement_cannot_mask_a_missing_or_malformed_caller_report(self):
         empty = ("info: reflekt compilation report: calls=0 constants=0 direct=0 standard=0 "
                  "indexed=0 fallback=0 unsupported=0 supportedCoverage=n/a")
-        query = ("info: reflekt compilation report: calls=1 constants=0 direct=1 standard=0 "
-                 "indexed=0 fallback=0 unsupported=0 supportedCoverage=100.0%\n"
-                 "PolicyReader.kt:14:33: info: reflekt decision 1 KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|"
-                 "GET|annotations|0||kotlin.collections.List|false Direct risk=false")
+        header = ("info: reflekt compilation report: calls=3 constants=0 direct=3 standard=0 "
+                  "indexed=0 fallback=0 unsupported=0 supportedCoverage=100.0%")
+        decision = ("KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|"
+                    "GET|annotations|0||kotlin.collections.List|false Direct risk=false")
+        sites = ("14:33", "17:36", "18:33")
+        query = "\n".join([header] + [f"PolicyReader.kt:{site}: info: reflekt decision {number} {decision}"
+                                     for number, site in enumerate(sites, 1)])
 
         def observe(reader, dependency):
             logs = {"PolicyReader": reader, "CurrentPolicy": dependency}
             return observations("live-policy", PROFILES["live-policy"][-1], logs, True)
 
-        self.assertEqual(observe(query, empty)["values"]["REPORT.calls"], 1)
+        self.assertEqual(observe(query, empty)["values"]["REPORT.calls"], 3)
         self.assertEqual(observe(empty, empty)["values"]["REPORT.calls"], 0)
         for reader, library in [(query, ""), ("", empty), (empty, query), (query, query),
                                 (query.replace("14:33", "15:33"), empty),
+                                (query.replace("17:36", "17:37"), empty),
+                                (query.replace("18:33", "17:36"), empty),
                                 (query.replace("PolicyReader", "CurrentPolicy"), empty)]:
             with self.subTest(reader=reader, library=library):
                 self.assertEqual(observe(reader, library)["status"], "report_error")
@@ -263,7 +268,7 @@ class ParentRowsTest(unittest.TestCase):
             loc = f"{consumer}.kt:{site}: info: reflekt"
             risk = str(label in required).lower()
             route = "Indexed" if producers or label in required else "Direct"
-            signature = class_signature(name) if name == "constructors" else binding_signature(name)
+            signature = class_signature(name) if name in {"annotations", "constructors"} else binding_signature(name)
             lines.append(f"{loc} decision {index} {signature} {route} risk={risk}")
             if label in required:
                 lines.append(f"{loc} REPORT: {name} (indexed operation may require JVM fallback)")
@@ -281,8 +286,11 @@ class ParentRowsTest(unittest.TestCase):
 
     def test_source_rows_distinguish_direct_and_relayed_groups(self):
         required = ["35:31 memberFunctions", "40:34 memberProperties", "42:46 constructors"]
-        self.verify_rows("local-rows", "LocalRows", (), 7, required, (
+        self.assertEqual(PROFILES["local-rows"][-1], "source.parent-rows|[0, 4, 4]|[0, 1, 1]|1|true")
+        self.assertIn("43:39 annotations", SAFE_SITES["local-rows"])
+        self.verify_rows("local-rows", "LocalRows", (), 8, required, (
             ("LocalRows.kt", "RowQueries.kt"),
+            ("annotations|0||kotlin.collections.List", "annotations|0||kotlin.collections.Collection"),
             ("constructors|0", "constructors|1"),
             ("35:31: info: reflekt REPORT", "34:30: info: reflekt REPORT"),
             ("declaredMemberFunctions|0", "memberFunctions|0"),
@@ -430,6 +438,48 @@ def bindings_log(extra=False):
         if warning:
             lines.append(f"{site} REPORT: {name} (indexed operation may require JVM fallback)")
     return "\n".join(lines) + "\n"
+
+
+class ReifiedWarningsTest(unittest.TestCase):
+    def observe(self, text):
+        return observations("reified", PROFILES["reified"][-1], {"GenericAccess": text}, True)
+
+    def test_generic_property_requires_its_own_warning_and_exact_type_parameter_signatures(self):
+        risky = WARNINGS["reified"]
+        self.assertEqual(len(risky), 8)
+        self.assertEqual(risky[0], "23:39 declaredMemberExtensionProperties")
+        sites = risky + SAFE_SITES["reified"]
+        self.assertEqual(len(sites), 17)
+        operations = {
+            "simpleName": class_signature("simpleName"),
+            "isReified": "KOTLIN|kotlin.reflect.KTypeParameter|kotlin.reflect.KTypeParameter|GET|isReified|0||kotlin.Boolean|false",
+            "call": "KOTLIN|kotlin.reflect.KCallable|kotlin.reflect.KCallable|FUNCTION|call|0|kotlin.Array...|*|false",
+        }
+        for name in ("typeParameters", "parameters"):
+            operations[name] = f"KOTLIN|kotlin.reflect.KCallable|kotlin.reflect.KCallable|GET|{name}|0||kotlin.collections.List|false"
+
+        def log(warnings):
+            lines = ["info: reflekt compilation report: calls=17 constants=0 direct=0 standard=0 "
+                     "indexed=17 fallback=0 unsupported=0 supportedCoverage=100.0%"]
+            for number, label in enumerate(sites, 1):
+                position, name = label.split()
+                call = operations.get(name, binding_signature(name))
+                prefix = f"GenericAccess.kt:{position}: info: reflekt"
+                lines.append(f"{prefix} decision {number} {call} Indexed risk={str(label in warnings).lower()}")
+                if label in warnings:
+                    lines.append(f"{prefix} REPORT: {name} (indexed operation may require JVM fallback)")
+            return "\n".join(lines) + "\n"
+
+        text = log(risky)
+        self.assertEqual(self.observe(text)["values"]["REPORT.fallback"], risky)
+        self.assertEqual(self.observe(log(risky[1:]))["values"]["REPORT.fallback"], risky[1:])
+        for before, after in (("23:39: info: reflekt REPORT", "25:36: info: reflekt REPORT"),
+                              ("KTypeParameter|GET|isReified", "KType|GET|isReified"),
+                              ("KCallable|GET|typeParameters", "KClass|GET|typeParameters"),
+                              ("call|0|kotlin.Array...", "call|0|kotlin.Array")):
+            with self.subTest(before=before):
+                self.assertIn(before, text)
+                self.assertEqual(self.observe(text.replace(before, after))["status"], "report_error")
 
 
 class BindingWarningsTest(unittest.TestCase):

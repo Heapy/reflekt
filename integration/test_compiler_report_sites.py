@@ -44,6 +44,26 @@ def facades(fallback=False):
 
 
 class SourceBoundWarnings(TestCase):
+    def test_internal_overload_lookup_binds_warnings_to_the_declared_or_inherited_query(self):
+        baseline = observations("internal-paths")
+        self.assertEqual(baseline["REPORT.calls"], 23)
+        warnings = baseline["REPORT.fallback"]
+        self.assertEqual(len(warnings), 16)
+        self.assertIn(f"41:67 members ({INDEXED})", warnings)
+        self.assertIn(f"43:68 memberProperties ({INDEXED})", warnings)
+        self.assertNotIn(f"42:31 declaredMemberFunctions ({INDEXED})", warnings)
+        summary = "calls=1 constants=0 direct=0 standard=0 indexed=1 fallback=0 unsupported=0 supportedCoverage=100.0%"
+        signature = ("KOTLIN|kotlin.reflect.full|kotlin.reflect.KClass|GET|declaredMemberFunctions|0||"
+                     "kotlin.collections.Collection|false")
+        changed = report("InternalQueries", summary, [("42:31", signature, "Indexed", INDEXED)])
+        self.assertEqual(observations("internal-paths", changed)["REPORT.fallback"],
+                         [f"42:31 declaredMemberFunctions ({INDEXED})"])
+        for invalid in (changed.replace("42:31 Reflekt REPORT", "43:68 Reflekt REPORT"),
+                        changed.replace("declaredMemberFunctions", "memberFunctions"),
+                        changed.rsplit("\n", 1)[0]):
+            with self.assertRaises(ValueError):
+                observations("internal-paths", invalid)
+
     def test_command_help_warning_needs_the_public_message_on_the_enum_query(self):
         summary = ("calls=3 constants=1 direct=0 standard=1 indexed=1 fallback=0 unsupported=0 "
                    "supportedCoverage=100.0%")
@@ -158,6 +178,35 @@ class SourceBoundWarnings(TestCase):
 
 
 class QuerySites(TestCase):
+    def test_projected_keys_distinguish_receiver_fallback_from_indexed_lookup(self):
+        require_class = "class index requires a KClass receiver"
+        star = ("KOTLIN|kotlin.reflect.full|kotlin.reflect.KClassifier|"
+                "GET|starProjectedType|0||kotlin.reflect.KType|false")
+        literal = "KOTLIN|kotlin.reflect||FUNCTION|typeOf|1||kotlin.reflect.KType|false"
+
+        def projected(erased):
+            routes = ("indexed=1 fallback=1 unsupported=0 supportedCoverage=50.0%" if erased else
+                      "indexed=2 fallback=0 unsupported=0 supportedCoverage=100.0%")
+            return report("ProjectedKeys", "calls=4 constants=0 direct=0 standard=2 " + routes, [
+                ("16:22", star, "Indexed", INDEXED),
+                ("17:25", star, "Fallback" if erased else "Indexed", require_class if erased else INDEXED),
+                ("26:39", literal, "Standard", None),
+                ("27:45", literal, "Standard", None),
+            ])
+
+        log = projected(True)
+        expected = observations("projected-keys")
+        self.assertEqual(observations("projected-keys", log), expected)
+        self.assertEqual(expected["REPORT.fallback"], [
+            f"16:22 starProjectedType ({INDEXED})", f"17:25 starProjectedType ({require_class})",
+        ])
+        self.assertEqual(observations("projected-keys", projected(False))["REPORT.fallback"],
+                         [f"{site} starProjectedType ({INDEXED})" for site in ("16:22", "17:25")])
+        for bad in (log.replace(require_class, ABSENT), log.replace("KClassifier", "KClass"),
+                    log.replace("17:25 Reflekt REPORT", "16:22 Reflekt REPORT")):
+            with self.assertRaises(ValueError):
+                observations("projected-keys", bad)
+
     def test_loss_of_lite_bridge_is_observable_even_without_warnings(self):
         expected = {"REPORT.calls": 2, "REPORT.fallback": []}
         self.assertEqual(observations("lite"), expected)

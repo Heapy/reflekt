@@ -18,7 +18,7 @@ fun main() {
             Long::class -> "large"
             else -> "other"
         }
-        "$kind:${it.annotations.format()}:${parameter.annotations.format()}"
+        "$kind:${it.annotations.format()}:${parameter.annotations.format()}:${it.isAbstract}"
     }.sorted()
     println("transfers|$tags")
 }

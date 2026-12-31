@@ -1,10 +1,10 @@
 # Reproduce paired compiler pilots
 
-Use the [frozen evidence](../../docs/compiler-mutation-progress.md#reproduce) for `$frozen/gaps.json`. Set `branch` to the absolute path of this checkout. Run these Bash examples in clean checkouts of the revisions shown. Keep the independent bundle IDs and raw results for [comparison](alternatives.md#compare-targeted-pilots).
+Use the [frozen evidence](campaign-history.md#reproduce) for `$frozen/gaps.json`. Set `branch` to the absolute path of this checkout. Run these Bash examples in clean checkouts of the revisions shown. Keep the independent bundle IDs and raw results for [comparison](alternatives.md#compare-targeted-pilots).
 
 ## Historical controls
 
-Use Linux x64 Temurin 17.0.21.1+2 and the variables from [replay](../../docs/compiler-mutation-progress.md#reproduce). The lists for [1777b518](1777b518.tsv), [646b0741](646b0741.tsv) and [33c60d07](33c60d07.tsv) record the fixture revision, run, requested profile, K2 launches, elapsed seconds, raw credits, zero-based slots and an optional hybrid limit (default 1). Slots only select trials on the pinned inventory. Include `lite` to preserve the adapter classpath. Hybrid routing may select it on a shared hit. The final comparison verifies every raw archive, separates previously earned credit and counts each site once.
+Use Linux x64 Temurin 17.0.21.1+2 and the variables from [replay](campaign-history.md#reproduce). The lists for [1777b518](1777b518.tsv), [646b0741](646b0741.tsv) and [33c60d07](33c60d07.tsv) record the fixture revision, run, requested profile, K2 launches, elapsed seconds, raw credits, zero-based slots and an optional hybrid limit (default 1). Slots only select trials on the pinned inventory. Include `lite` to preserve the adapter classpath. Hybrid routing may select it on a shared hit. The final comparison verifies every raw archive, separates previously earned credit and counts each site once.
 
 ```bash
 set -eo pipefail
@@ -62,7 +62,7 @@ python3 -I -B "$branch/integration/compiler_pilot_deltas.py" --plan-id "${pins[5
 
 ### Check the four-input schedule
 
-For a full campaign alone, use the [archived checkout and pins](../../docs/compiler-mutation-progress.md#reproduce) from the repository root. This verifies every shard before applying the current input priorities. Use the same budget on both sides when comparing schedules. No new score is assigned.
+For a full campaign alone, use the [archived checkout and pins](campaign-history.md#reproduce) from the repository root. This verifies every shard before applying the current input priorities. Use the same budget on both sides when comparing schedules. No new score is assigned.
 
 ```bash
 python3 integration/compiler_route_review.py --hybrid 4 \
@@ -1280,6 +1280,8 @@ at_slots loads-precomp stock-levels 2426 2506
 at_slots recheck-unindexed51 unindexed-members 151 197 265 616 622 1119 1246 1353 1470 2116 2494 2508 2567 2712 3090 3134 3204 3324 3648 3659 3749 3754 3811 4341 4454 4487 4491 4521 4568 4645 4691
 at_slots recheck-orders51 kotlin-relays 67 394 842 1809 1880 2516 2553 2682 2734 3604 4001
 at_slots recheck-hierarchy51 hierarchy 160 185 722 989 1020 1083 1658 1805 2120 2233 2457 2844 3024 3150 3234 3260 3455 3520 3565 3822 4005 4007 4021
+# Add RelayKeys.kt, its profile, shared library settings and diagnostics from 762fd4b3.
+at_slots fixed-precomp text-relays 2682
 ```
 
 On `b3864986` run
@@ -1310,5 +1312,1051 @@ at_slots store-literal reified 1934 3251 3789
 at_slots store-mail mail-annotations 139 178 187 224 268 493 918 1255 1474 1753 1855 1908 1934 2425 2524 2873 3020 3048 3251 3261 3262 3291 3391 3445 3496 3546 3597 3789 3940 4311 4324 4420 4424 4697
 # Add Gates.kt and the input and diagnostic entries from 28d5cffc.
 at_slots gates-phases gate-settings 117 187 224 918 1540 1908 1934 2447 2873 3262 3391 3445 3496 4271 4420 4424 4697
+at_slots gates-remaining gate-settings 3129
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-gates gate-settings
+# Start again at b3864986 with Station.kt and the input and diagnostic entries from f291b97b.
+at_slots station-visible station-labels 117 139 163 172 178 187 224 268 414 493 506 898 918 1033 1113 1202 1255 1474 1540 1554 1561 1700 1753 1855 1908 1919 1934 1991 2425 2447 2524 2526 2802 2873 3020 3048 3129 3251 3261 3262 3291 3316 3391 3445 3452 3496 3546 3597 3659 3789 3819 3905 3940 4040 4144 4265 4271 4311 4324 4420 4424 4697 4708
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-station station-labels
+# Start again at b3864986.
+at_slots emission-old unindexed-members 156 4270 4722
+at_slots replay-platform platform-types 41 195 289 530 537 633 696 1378 1467 1478 1551 1618 1693 2035 2363 2376 2549 2558 2616 3033 3062 3249 3368 3517 3667 3891 4293 4313 4337 4462
+at_slots revisit-print print-registry 314 884 2057 2139 2187 2469 2544 2677 3531 3578 3657 4366 4582 4615
+at_slots repeat-binding kotlin-relays 2685
+at_slots repeat-broad kotlin-relays 289 320 792 1378 1755 2376 2387 2553 2616 2740 3249 3668 4024 4117
+# Add JobIndex.kt and the input and diagnostic entries from 6d4529f2.
+at_slots emission-jobs job-index 156 4722
+at_slots revisit-job-more job-index 82 463 833 986 1014 1661 1909 2236 2565 3306 3680 3725 4158 4270 4298 4428
+# Start again at b3864986 with RelayKeys.kt, its profile, shared library settings and diagnostics from 762fd4b3.
+at_slots repeat-text text-relays 2685
+at_slots repeat-fixed text-relays 289 320 792 1378 1755 2376 2387 2553 2616 2740 3249 3668 4024 4117
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-text text-relays
+# Start again at b3864986.
+at_slots tickets-local keys 94 507 567 743 1056 1190 1357 1945 2044 2546 2600 3583 3682 3732 4101 4202 4240 4246 4283 4340 4471 4564
+at_slots tickets-binary catalog-keys 333 507 567 666 743 845 1056 2044 2355 2389 2546 2600 3583 3682 3694 3732 4202 4283 4471 4564 4565
+# Add Tickets.kt and its input and diagnostic entries from 871f680f.
+at_slots ticket-keys-now ticket-keys 507 567 743 1056 2044 2546 2600 3583 3682 3732 4202 4283 4471 4564
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-fares ticket-keys
+# Start again at b3864986. The first five advisory selections each use two profiles and 48 marked K2 passes.
+at_slots breadth-batch-fields batch-fields 2306 2761
+at_slots breadth-binary-arguments binary-arguments 14 165 288 325 662 883 948 1256 1285 1512 1824 2020 2247 2358 2484 2912 2987 3185 3549 3803 4322 4589
+at_slots signals-platform-types platform-types 228 477 595 599 651 694 863 910 1007 1034 1095 1356 1648 2419
+at_slots signals-unindexed-members unindexed-members 784 804 810 929 1627 2334 2746 2963 3167 4025
+at_slots signals-next-binary-arguments binary-arguments 191 196 274 304 1267 1335 1682 2901
+at_slots signals-next-platform-types platform-types 1046 1181 1390 1801 1826 1902 1924 1999 2022 2346 2721 2789 3114 3475 3509 4374
+at_slots signals-third-binary-arguments binary-arguments 1298 2934 2954 3085 3250 4521
+at_slots signals-third-generic-registry generic-registry 68 890 1009 1021 1138 1634 1643 1887 2340 3221 3500 3754 3916 4355 4444 4458 4503 4546
+at_slots signals-four-platform-types platform-types 68 890 1009 1021 1634 1643 1887 1973 2340 2792 3021 3221 3627 3643 3666 3748 3773 4355 4458 4692
+at_slots signals-four-unindexed-members unindexed-members 484 3661 3736 3903
+# Replay the 11 prior detectors omitted by the c01ffd46 schedule.
+at_slots planned-away-annotation-keys annotation-keys 247 251
+at_slots planned-away-compatibility compatibility 1726 3415
+at_slots planned-away-enums enums 4187
+at_slots planned-away-factory-keys factory-keys 3448
+at_slots planned-away-marker-edges marker-edges 4179
+at_slots planned-away-module module 735
+at_slots planned-away-publish-order publish-order 3738 4108
+at_slots planned-away-scope scope 1473
+# Complete the out-of-schedule selection. Nine platform-types pairs already ran in signals-four.
+at_slots extra-platform-types platform-types 1040 3754 4546
+at_slots extra-scope scope 5 500 557 641 1036 1882 1988 2529 2542 3958 4306 4680
+# Start again at b3864986. Include the two additional leads from the combined histories.
+at_slots prior-creator creation-full 2757
+at_slots prior-inherited unindexed-members 3448
+at_slots elsewhere-compatible compatibility 637 795 906 931 1145 1215 1714 2115 2444 4112 4700
+at_slots elsewhere-mail mail-annotations 25 95 903 1525 2176 2348 3049 3631 3893 3907 4319 4404 4535
+at_slots elsewhere-marker-edges marker-edges 35 87 96 356 933 1142 2582 2990 3388 3426 4453 4727
+at_slots elsewhere-print-registry print-registry 418 462 547 590 774 840 1223 1416 1731 1863 3701 3889
+at_slots replay-owned owned 1385 2886 3093 4262
+at_slots replay-product product 1385 2886 3093 4262
+at_slots elsewhere-batch-fields batch-fields 76 114 367 578 862 979 1228 2047 2150 2457 3015 3576 3595
+at_slots elsewhere-module module 528 790 853 860 1406 2654 2709 3164 3541 3952 4392
+at_slots continue-erased-gauges erased-gauges 64 70 648 675 911 951 1001 1035 1905 2513 3551 4414
+at_slots continue-mail-annotations mail-annotations 379 697 1363 1479 2433 2738 3128 3168 3172 3213 3503 3779
+# Start with mutationAdapters for both arms. Check the adapter-inclusive current-plan.json
+# digest 537346d9a611a3e9460b8e21f60b6796b0eb07d5ad0a610583ce41abed35471b for each Lite pilot.
+at_slots replay-shadow lite-shadow 1612 2560
+at_slots replay-shadow-extra lite-shadow 427 449 805 2326 2625 2884 3057 3875
+# Apply LiteOwners.kt and its profile and diagnostics from 51d589a6.
+at_slots lite-owners-final lite-owners 1612 2560
+at_slots lite-owners-final-extra lite-owners 427 449 805 2326 2625 2884 3057 3875
+# Use the adapter-aware mode checker from 51d589a6.
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-companion lite-owners
+# Start again at b3864986 with mutationAdapters and the same adapter-inclusive pin as above.
+at_slots prior-facade facades 1473 1842
+# Apply Facades.kt and its profile and diagnostics from 4d9e179f.
+at_slots repeat-facade facades 1473 1842
+# Start again at b3864986 without adapters.
+at_slots getters-mail mail-annotations 87 2912 3551
+at_slots getters-before member-contract 87 2912 3551 4535
+# Add Headers.kt and the column-labels profile, binary dependency and diagnostics from 895b5611.
+at_slots getters-external column-labels 87 2912 3551 4535
+# Start again at b3864986.
+at_slots repeat-related-priority related-indexed 286 465 2757
+at_slots repeat-creator-priority creation-full 491
+at_slots repeat-jvm-priority jvm-factories 491 2757
+at_slots repeat-origin-priority origin-queries 607 865 2067 2757 2887 2930 3580 4548
+at_slots signals-archived archived-annotations 14 191 304 2901 2954 3085 3250
+at_slots signals-transfers transfers 14 191 304 2901 2954 3085 3250
+at_slots continue-member-contract member-contract 73 169 335 478 541 1183 1352 1369 2416 2574 3824 4248 4556
+at_slots continue-origin-queries origin-queries 19 255 881 1073 1288 1500 1705 1772 2944 3327 3484
+at_slots optional-present published-types 104 791 895 950 1046 1059 1151 1181 1390 1441 1455 1669 1826 1902 2068 2240 2315 2418 2556 3021 3497 3539 3594 3652 3666 3728 3802 3971 4022 4059 4188 4301 4395 4577
+at_slots mapped-projections projection-views 228 477 595 651 694 1034 1197 1265 1924 1949 1999 2789 2792 2804 2985 3513 3627 3643 3748 3773 4266 4344 4626 4692 4726
+at_slots repeat-factory-stability factory-keys 2104 4596
+at_slots live-earlier-arguments binary-arguments 2392
+at_slots live-earlier-commands commands 4596
+at_slots live-previous-rows derivations 218 374 693 896 1057 1278 2104 2392 2620 4409 4677 4718
+at_slots repeat-live-parents replacement 218 374 693 896 1057 1278 2104 2392 2620 4409 4677 4718
+# Start again at b3864986. Add the array-roles input and observations from 087d89e4.
+at_slots reference-zw array-roles 1549 2103 2577
+# Start again at b3864986.
+at_slots class-query-zw class-queries 813 986 1645 1795 2201 3870
+# Add projected-keys and its contract from 60c64e25 to b3864986.
+at_slots projected-zw projected-keys 986 1645
+at_slots projected-reports projected-keys 825
+# Add histogram-keys and its contract from f9a573e8 to b3864986.
+at_slots histogram-zw histogram-keys 2155 3097 3499 4151
+# Start again at b3864986.
+at_slots class-flags-service service-discovery 140 1210 1699 2438 2766 2880 3838 4197 4609
+at_slots class-flags-abi published-types 140 1210 1699 2438 2766 2880 3838 4197 4609
+at_slots class-flags-old class-queries 140 1210 1699 2438 2766 2880 3838 4197 4609
+at_slots keep-replacement replacement 1699 2438 2766 2880 3838 4197 4609
+at_slots chart-previous payload 328 679 2190 2344 2431 2773 2836 3032 3090 3342 3812 3988 3991 4131 4150 4159
+# Add chart-labels from 7aeb5ec9, including its generator, follow-up and report contract.
+at_slots chart-parents chart-labels 328 679 2024 2030 2190 2344 2431 2773 2836 3032 3090 3342 3812 3988 3991 4131 4150 4159
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-charts chart-labels
+# Start again at b3864986. With mutationAdapters, verify the adapter-inclusive digest above.
+at_slots parent-old-base lite 140 226 253 709 1016 1019 1310 1654 1699 1808 2232 2302 2327 2328 2438 2462 2487 2568 2644 2766 2891 3387 3625 3690 3767 3800 3838 3848 4030 4037 4039 4055 4197 4339 4476 4512 4609
+at_slots narrow-base lite 480 976 1684 1939 3112 3901 4026
+# Add LiteParents.kt and the profile and report entries from 23e5a804. Keep the original preferences.
+at_slots parent-split-lite lite-parents 140 356 1019 1210 1654 1699 2232 2327 2438 2462 2766 3838 4037 4039 4055 4197 4609
+at_slots narrow-parents lite-parents 480 976 1684 1939 3112 3901 4026
+# Apply 5e8712f6 to these entries. Use the adapter-aware mode checker from 51d589a6.
+at_slots parents-traits lite-parents 140 356 1019 1210 1654 1699 2232 2327 2438 2462 2766 3838 4037 4039 4055 4197 4609
+at_slots narrow-traits lite-parents 480 976 1684 1939 3112 3901 4026
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-lip lite-parents
+# Hold the five controls, ten sites and three focused slots constant. No suite in either pilot.
+class_flags() (
+  local out=build/"$1" i pin
+  local -a ids=() cmd=(python3 integration/compiler_profile_shards.py --bundle "$out-control")
+  for i in 140 356 1210 1699 2438 2766 2880 3838 4197 4609; do ids+=("${selection[i]}"); done
+  pin=$("${cmd[@]}" pack --fresh --jar "$jar" --shards 1 --hybrid 3 \
+    --profiles class-queries service-discovery published-types lite-parents replacement --pilot-sites "${ids[@]}")
+  "${cmd[@]}" run --id "$pin" --out "$out" --shard 0
+  "${cmd[@]}" merge --id "$pin" --out "$out"
+)
+class_flags flags-three-prior
+# Split IndexScope.classModifiers from the hierarchy rule as in 0e341727, retaining all other b3864986 rules.
+class_flags flags-three-after
+# Start again at b3864986 without adapters.
+select_plan 9c62d120aa1693f6337c2185e772c19a0016a29976f0cde666a361092d5809f9
+at_slots abstract-was abstract 17 75 384 1086 1843 2647 2896 3896 3949 4215
+at_slots menu-previous local-rows 1757 1862 1899 2036 2057 2107 2139 2187 2497 2592 2745 3133 3239 3423 3531 3641 3739 4166 4336 4360
+at_slots sig-was-discovery service-discovery 361 946 1218
+at_slots sig-was-lookup class-queries 361 946 1218
+at_slots signature-shelf shelf 361 582 944 946 1218 1327 1536 1867 1894 1992 2151 2694 2837 3202 3644 4191 4342 4547
+at_slots extra18-catalog-keys catalog-keys 10 29 150 242 461 538 921 1359 1517 2341 3609 4008
+at_slots extra18-member-contract member-contract 15 202 308 419 608 622 758 859 914 938 1029 1221 1266 1423 1720 1742 2076 2357 2828 3018 3455 3519 4275 4562
+at_slots extra18-binary-arguments binary-arguments 710 1332 1387 2924 3622 4190
+at_slots extra18-annotation-keys annotation-keys 638 643 811 1010
+at_slots extra18-published-types published-types 361 371 677 946 1062 1218 2188 2238 3078
+at_slots extra18-origin-queries origin-queries 130 1383 1548 2144 2222 2753 3241 3744 3937 4406
+at_slots extra18-kotlin-relays kotlin-relays 2816
+at_slots signature-replaced published-types 582 944 1327 1536 1867 1894 1992 2151 2694 2837 3202 3644 4191 4342 4547
+# Apply Abstract.kt and its profile and diagnostic contract from 591235b0.
+at_slots abstract-reviewed abstract 17 75 384 1086 1843 2647 2896 3896 3949 4215
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-abs19 abstract
+# Start again at b3864986. Add the menu-registry files and contracts from eec9c4eb.
+# Omit the private Action declaration and both uses for menu-choice.
+at_slots menu-choice menu-registry 1757 1862 1899 2036 2057 2107 2139 2187 2497 2592 2745 3133 3239 3423 3531 3641 3739 4166 4336 4360
+# Restore all three before menu-linked.
+at_slots menu-linked menu-registry 1757 1862 1899 2036 2057 2107 2139 2187 2497 2592 2745 3133 3239 3423 3531 3641 3739 4166 4336 4360
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-links19 menu-registry
+at_slots factory-bare menu-registry 314 884 2544 3657 4615
+at_slots rows-bare menu-registry 48 279 984 989 1154 1819 2469 2677 3414 3578 4366 4582 4590
+# Upgrade Menus.kt, MenuReader.kt and the menu-registry contract to 89ca5699.
+at_slots factory-rows menu-registry 314 884 1757 1862 1899 2036 2057 2107 2139 2187 2497 2544 2592 2745 3133 3239 3423 3531 3641 3657 3739 4166 4336 4360 4615
+at_slots rows-covered menu-registry 48 279 984 989 1154 1819 2469 2677 3414 3578 4366 4582 4590
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-ctor19 menu-registry
+# Start again at b3864986.
+at_slots labels-keys annotation-keys 454 559 1447 2676 3363
+at_slots labels-unfiltered abstract 31 454 559 1291 1447 2676 3363
+at_slots labels-admissions admissions 454 559 1447 2676 3363
+at_slots labels-registered print-registry 454 559 1447 2676 3363
+at_slots toolbar-previous internal-paths 77 116 160 183 614 688 689 1053 1201 1496 1786 1888 1899 2017 2113 2120 2541 2592 2698 2717 2863 3239 3423 3563 3598 3739 4160 4196 4387 4526 4638 4667 4672
+at_slots rows-prior member-contract 48 279 984 989 1154 1819 2469 2677 3414 3578 4366 4582 4590
+at_slots rows-visible member-contract 1635 2046
+at_slots rows-binary internal-paths 48 279 984 989 1154 1635 1819 2046 2469 2677 3414 3578 4366 4582 4590
+# Add the two menu files, diagnostic contract, expected output and library settings from c7d4dad4.
+at_slots factory-menus menu-registry 77 116 160 183 314 614 688 689 884 1053 1201 1496 1757 1786 1862 1888 1899 2017 2036 2057 2107 2113 2120 2139 2187 2497 2541 2544 2592 2698 2717 2745 2863 3133 3239 3423 3531 3563 3598 3641 3657 3739 4160 4166 4196 4336 4360 4387 4526 4615 4638 4667 4672
+at_slots rows-published menu-registry 48 279 984 989 1154 1635 1819 2046 2469 2677 3414 3578 4366 4582 4590
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-bars19 menu-registry
+# Start again at b3864986.
+at_slots screen-prior abstract 210
+at_slots screen-grants access-grants 31 210 1291
+at_slots screen-access accessors 31 210 1291
+at_slots screen-bindings bindings 39 86 91 155 409 724 747 954 961 1450 1706 1851 2023 2320 2890 2929 2997 3447 3634 4259 4734
+at_slots masks-inventory masks 513 2299 3765 4413
+# Apply ScreenLayout.kt, RouteOrder.kt and the route-order settings and diagnostics from 7344e791.
+# This early variant fails some JDK and JAR combinations. Only the next variant is suitable for dispatch.
+at_slots screen-labels route-order 31 210 1291
+at_slots screen-signatures route-order 28 59 151 293 440 780 830 960 1119 1270 1346 1368 1504 1621 1956 2474 3181 3367 3461 3633 3653 3741 4282 4499 4580 4632
+# Upgrade both Kotlin files and the route-order contract to cb217e39.
+at_slots screen-keys route-order 28 31 59 151 210 293 440 780 830 960 1119 1270 1291 1346 1368 1504 1621 1956 2474 3181 3367 3461 3633 3653 3741 4282 4499 4580 4632
+at_slots screen-modifiers route-order 39 86 91 155 213 237 362 409 724 747 954 961 1384 1450 1640 1701 1706 1851 2023 2026 2054 2265 2320 2338 2632 2890 2929 2997 3447 3550 3634 3647 4259 4423 4734
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zw-routes20 route-order
+# Start again at b3864986 with integration/ from c7d4dad4.
+at_slots bills-inventory bill-totals 513 866 874 963 2299 2324 3765 4413 4567 4587
+# Retain the compiler and replace integration/ with the snapshot from 8a64bc3d.
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/matrix-keys-control20 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
+# Start again at b3864986.
+at_slots head-access21 access-grants 1656 3561 4703
+at_slots head-functions21 compatibility 1145 1215 1714 2444 2949 4700
+at_slots modifier-views21 access-grants 209 355 504 695 1759 2952 3200 3566 3747 4534
+at_slots mail-report21 mail-annotations 276 662 721 1280 1449 1915 2108 2144 2399 2599 2738 2990 3225 4398
+at_slots raw-initial21 raw-types 158 215 234 579 628 799 809 1349 1755 2604 2685 3009 3013 3204 3668 3807 3814 3944 4024 4079 4096 4117 4300 4522 4575 4663
+at_slots enum-was21 enum-layers 1052 1948 2176 2433 2650 2893 2913 2914 2957 3004 3257 3556 3865 3892 3982 4585
+at_slots java-order21 java-arrays 434 1042 1300 1306 1932 1968 2813 3086 3118 3236 3438 3646 3836 3977 4068 4176 4557
+# Retain the compiler and replace integration/ with the snapshot from 8a64bc3d.
+at_slots order-fallback22 shelf-views 3699
+# Retain the compiler and replace integration/ with the snapshot from 7eca40d6.
+at_slots ticket-final22 enum-layers 1052 1948 2176 2433 2650 2893 2913 2914 2957 3004 3257 3556 3865 3892 3982 4585
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ticket-zw22 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" enum-layers
+# Start again at b3864986.
+at_slots orders-initial22 static-orders 648 775 1104 1345 2599 2828 2835 3450 3455 3540 3605
+# Add Gates.kt and the input and diagnostic entries from 28d5cffc.
+at_slots gates-unread22 gate-settings 211 648 2599 2828 2835
+# Retain the compiler and replace integration/ with the snapshot from b65deeac.
+at_slots gates-turn22 gate-settings 117 187 211 648 1347 1908 2599 2828 2835 3262
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-checkin22 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" gate-settings
+# Start again at b3864986.
+at_slots ticket-sales-old22 ticket-sales 859 1829 1978 3876 4466 4641
+at_slots ticket-sign-old23 ticket-sales 365 1482 1705 2622 2776 2805 4192 4611
+# Retain the compiler and replace integration/ with the snapshot from be5b1865.
+at_slots turnstile23 ticket-sales 365 859 948 1482 1515 1671 1705 1829 1892 1978 2083 2622 2776 2805 3592 3599 3791 3872 3876 4192 4260 4276 4466 4611 4641
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-turnstile23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" ticket-sales
+# Start again at b3864986.
+at_slots java-sign-old23 java-arrays 477 694 1046 1181 1390 1826 1902 1924 3021 3643 3670 3773 4726
+# Retain the compiler and replace integration/ with the snapshot from ff6641cc.
+at_slots zones-old23 parcel-rates 365 859 948 1482 1515 1671 1829 1892 1978 2083 2622 2776 2805 3592 3791 3872 3876 4260 4276 4414 4466 4611 4641
+# Replace integration/ with the snapshot from d8753445.
+at_slots kilograms23 parcel-rates 365 859 948 1482 1515 1671 1829 1892 1978 2083 2622 2776 2805 3592 3791 3872 3876 4260 4276 4414 4466 4611 4641
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-kilos23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" parcel-rates
+# Replace integration/ with the snapshot from fa3cd0a3.
+at_slots calendar23 java-arrays 95 434 477 694 1042 1046 1181 1300 1306 1390 1826 1902 1924 1932 1968 2813 3021 3086 3118 3236 3438 3643 3646 3670 3773 3836 3977 4068 4176 4557 4726
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-clock23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" java-arrays
+# Start again at b3864986.
+at_slots class-retention23 class-queries 555 630 1411 1560 1577 1683 1937 2273 2695 2697 2947 3233
+at_slots layer-old23 nested-defaults 630 1577 1683 2695
+# Retain the compiler and replace integration/ with the snapshot from 8a64bc3d.
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-retain23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" class-queries
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-layer23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" nested-defaults
+# Replace integration/ with the snapshot from ff6641cc.
+at_slots tag-previous23 local-rows 18 528 555 630 745 1137 1411 1415 1560 2107 2139 2187 2273 2607 2695 2782 2947 3651 3699 4145 4179
+# Add LocalRows.kt and its input and diagnostic entries from 2e437f52.
+at_slots tag-lookup23 local-rows 745 2607 4145
+at_slots tag-others23 local-rows 18 179 315 528 555 630 981 1137 1411 1415 1560 2107 2139 2187 2273 2695 2782 2947 3651 3699 4133 4179
+at_slots tag-add23 local-rows 851 1727 1916 2045 3474 3863
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-local23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" local-rows
+# Start again at b3864986.
+at_slots counter-erasure23 erased-gauges 55 62 335 680 1563 1614 1720 1821 1957 2348 2582 2931 3015 3070 3230 3241 3264 3338 3693 3785 3842 4000 4184
+at_slots layer-check23 nested-defaults 177 325 376 424 426 466 539 697 710 770 908 1101 1123 1159 2307 2405 2448 2550 2609 2812 3154 3172 3374 3549 3761 3947 3993 4004 4122 4346
+# Use integration/ from a6917b4b and Gauges.kt and its profile and diagnostics from 9018a965.
+at_slots gauge-batches23 erased-gauges 55 62 70 272 335 588 680 1001 1563 1614 1720 1821 1957 2348 2582 2931 3015 3070 3230 3241 3264 3338 3585 3693 3785 3842 4000 4052 4184
+at_slots gauge-others23 erased-gauges 590 881 901 1705 2222 2357 2578 2669 2992 3775 4087
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-gauge23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" erased-gauges
+# Return to the parents-traits snapshot above with mutationAdapters.
+at_slots prior-price23 lite-parents 62 2528 3258 3785
+# Use integration/ from 9018a965 and LiteParents.kt and its profile and diagnostics from d8baccf8.
+at_slots prices-final23 lite-parents 62 70 140 335 356 480 976 1019 1210 1654 1684 1720 1939 2232 2438 2528 2766 3258 3785 3838 4026 4039 4055 4061 4609
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-price23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" lite-parents
+# Keep b3864986. Use integration/ from deec8cc0.
+at_slots withdraw-first23 publish-order 42 798 1129 1196 1774 1941 2305 2569 2832 3058 3604 3711 4049
+at_slots withdraw-more23 publish-order 173 2693 3738 4108
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-withdraw23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" publish-order
+# Restore integration/ from d8baccf8.
+# Add Couriers.kt and its profile and diagnostics from e7efa932.
+at_slots parcel-name23 courier-calls 871 951 1131 1386 1548 1580 1647 1658 1721 1942 2153 2682 2879 2968 3024 3276 3385 3806 4074 4555 4593
+at_slots supply-extra23old courier-calls 975 2025 2671 3329 3437 3934
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-supply23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" courier-calls
+# Start again at b3864986.
+at_slots store-headers00 store-providers 81 321 860 1500 2225 2301 2439 2455 2697 2753 2811 3103 3712 3734 4329 4627
+at_slots store-late00 store-providers 380 514 645 1179 1765 2038 2645 2906 3515 3574
+at_slots store-linked00 store-providers 622 631 754 816 879 914 922 1132 1169 1185 1223 1464 1501 1668 1708 1920 1965 2303 2980 3303 3378 3464 3911 4275 4308 4361
+# Use integration/ from 8a64bc3d for the mode checks.
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-store00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" store-providers
+# Start again at b3864986.
+at_slots external-origins00 internal-paths 127 622 754 858 879 1057 1132 1169 1185 1501 1685 1965 2413 2542 2918 2980 3303 3378 3464 3522 3729 3911 4046 4294 4361
+# Use integration/ from 8a64bc3d.
+at_slots parent-shapes00 parent-shapes 62 217 320 680 792 858 972 1685 1732 1821 1957 1964 2387 2502 2528 2542 2995 3072 3230 3258 3508 3522 3725 3730 4294
+# Restore integration/ from d6af20e3. Add the internal-paths diagnostics from 3b609774.
+at_slots paths-zw00 internal-paths 206 293 531 780 970 1002 1058 1278 1315 1401 1520 1532 1637 1646 1685 2089 2223 2621 2645 2660 2684 2690 2940 2969 3060 3285 3484 3547 3739 3828 3894 4069 4173 4218 4303
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-paths-zw00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" internal-paths
+# Start again at b3864986.
+at_slots external-access00 published-defaults 126 179 315 701 728 751 981 1097 1623 1900 2123 2273 2947 2960 3092 3142 3234 3296 3784 3998 4133
+at_slots external-creators00 creator-rows 338 384 531 858 1097 1340 1401 1646 1843 2534 2660 2690 2896 3638 3784 3832 3896 4294
+# Use integration/ from 8a64bc3d.
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-published00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" published-defaults
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-builders00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" creator-rows
+# Use integration/ from 61147402 with Stock.kt and the stock input and diagnostics from fe5fe38e.
+at_slots stock-full00 stock 207 263 267 587 631 800 903 922 1237 1363 1403 1503 1725 2188 2449 2663 3356 3386 3495 3679 4644
+at_slots stock-callers00 stock 217 313 411 756 816 972 1332 1464 1550 1732 1850 2502 3007 3686 3725 4167 4308 4427
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-stock00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" stock
+# Start again at b3864986 with integration/ from fe5fe38e.
+# Add Channels.kt and the channels input and diagnostics from 24cdf6b2. For channel-reads00 only, leave channels out of PARTIAL.
+at_slots channel-reads00 channels 217 292 389 572 972 982 1065 1066 1182 1370 1452 1543 1732 1776 1848 2095 2281 2502 2587 2733 2765 3242 3725 3727 4002 4525 4622
+at_slots channel-classes00 channels 292 572 972 982 1066 1182 1370 1452 1543 1776 2095 2281 2502 2733 3242 3725 3727 4002
+at_slots channel-edges00 channels 811 1148 1265 1274 1301 1409 1460 1463 2028 2180 2327 2411 2618 2759 2796 2875 2985 3038 3080 3144 3280 3438 4446 4598 4728
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-channels00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" channels
+# Restore integration/ from fe5fe38e and add Owner.kt, Lookup.kt and the hidden input and diagnostics from 70929fa0.
+at_slots entry-call00 hidden 5 126 303 358 390 500 525 551 568 851 1036 1262 1287 1307 1432 1623 1697 1954 2159 2184 2339 2368 2423 2619 2993 3092 3142 3223 3294 3410 3434 3486 3512 3619 3920 3948 3985 4375 4646
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-entry00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" hidden
+# Use the b3864986 compiler and start with its integration/ for actions-original01.
+at_slots actions-original01 actions 62 209 355 504 695 1759 1832 2528 2761 2952 3200 3258 3561 3566 3747 4534
+# Replace integration/ with c036d4a7 and apply Actions.kt, the input and diagnostics from 1be1dc50.
+at_slots actions-flags01 actions 62 209 355 504 695 1630 1759 1832 2528 2761 2952 3185 3200 3258 3561 3566 3747 4061 4534
+at_slots actions-kept01 actions 72 119 144 331 955 1085 1247 1438 1469 1602 1864 2027 2062 2209 2274 2482 2611 2874 3000 3100 3150 3158 3351 3510 3655 3759 3938 4010 4205 4256 4267 4396 4426 4475 4520
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-actions01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" actions
+# Restore integration/ from 8a64bc3d for shelf-views and reified. For column-labels use b3864986 with the input from 895b5611 as above.
+at_slots shelf-prior01 shelf-views 58 558 1562 2998 3119 4228
+at_slots shapes-earlier01 reified 4367
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-shapes-earlier01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" reified
+at_slots columns-prior01 column-labels 4724
+# Start again at b3864986.
+at_slots decoder-prior01 generic-registry 1151 1441 1455 1507 2179 3776 4087
+# Use integration/ from c036d4a7 with Decoders.kt and its profile from 8acde3b0.
+at_slots decoder-both01 generic-registry 1151 1441 1455 1507 2179 3776 4087
+at_slots decoder-kept01 generic-registry 137 319 462 1030 1138 1263 1841 2058 3500 3565 3754 3904 4344 4546 4664
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-decoder01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" generic-registry
+# Restore b3864986 before measuring the original directory reader.
+at_slots typeflags-before01 release-parents 146 321 816 1464 2645 2697 2811 2883 3712 4190 4308
+# Use integration/ from 1be1dc50 plus CourierReader.kt, input and diagnostics from 4e633d44.
+at_slots typeflags-new01 release-parents 146 321 816 1464 2645 2697 2811 2883 3712 4190 4308
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-typeflags01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" release-parents
+# Use integration/ from 8acde3b0 plus TransferQueue.kt, input and diagnostics from 4fa9694a.
+at_slots send-form01 transfers 304 1168 1766 2901 3713
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-send-form01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" transfers
+# Restore b3864986. For runtime checks use compiler_oracle_modes.py from 8a64bc3d.
+at_slots pick-exact01 exact-lookup 82 1909 2236 3680 4158
+at_slots pick-permits01 access-grants 1119 1395
+at_slots pick-raw01 raw-types 320 972 2387 3072 3238 3725
+at_slots pick-providers01 store-providers 1073 1408 1423 1604 2306 2321 2322 2413 2640 3297 3317 4046 4319
+at_slots pick-static-calls01 static-receiver 62 1119 1395 2528 3258 3930 4442
+at_slots pick-ledger-calls01 ledger-totals 62 1119 1395 2528 3258 3930 4442
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-pick-exact01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" exact-lookup
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-permits01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" access-grants
+# Use the same snapshots as actions-flags01, orders-list22 and tag-lookup23 respectively.
+at_slots pick-flags01 actions 680 1119 1395 1821 1957 3230
+at_slots pick-static01 static-orders 680 1821 1957 3230
+at_slots pick-local01 local-rows 754 1132 1501 1604 1623 2322 2640 2980 3297 3303 3378
+# Use integration/ from 4fa9694a plus AccessGrants.kt, its input, library and diagnostics from 3a4d2a6f.
+at_slots card-read06 access-grants 242 243 655 847 1334 1395 1828 1834 1860 1973 2115 2442 2540 2725 2950 3069 3192 3256 3331 3487 3609 3614 3637 4221 4650 4703
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-card-read06 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" access-grants
+# Use the same snapshot as reference-zw.
+at_slots enum-prior03 array-roles 723 830 1118 1297 1593 1698 2074 2168 2833 4172
+# Use integration/ from ebb50ffa plus ArrayRoles.kt, its input and diagnostics from 4240cfdf.
+at_slots enum-read03 array-roles 723 830 1118 1297 1593 1698 2074 2168 2833 4172
+at_slots enum-kept03 array-roles 797 827 842 1250 1418 1549 1660 1679 1680 1813 1884 1943 2103 2178 2577 2614 2870 3232 3429 3554 3908 3981 4113
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-enum03 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" array-roles
+# Start with b3864986.
+at_slots invoice-prior02 invoice-defaults 25 1416 1479 2574 2654 3519 3851 4363 4584
+at_slots depot-shape02 binary-arguments 680 1821 1957 2387 2415 3072 3230 4087
+# Use integration/ from ebb50ffa with the invoice sources, input and diagnostics from 95d8a39d.
+at_slots invoice-change02 invoice-defaults 25 73 677 754 1132 1416 1479 1501 2047 2574 2654 2980 3303 3378 3519 3851 4363 4584
+at_slots invoice-extra02 invoice-defaults 1001 1174 1772 2053 2152 2365 2370 3678 4067 4652
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-invoice02 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" invoice-defaults
+# Start again with integration/ from ebb50ffa and only BinaryArguments.kt from 37555bb1.
+at_slots foreign-guard02 binary-arguments 124 471 591 680
+at_slots foreign-rest02 binary-arguments 698 793 1633 1788 1917 2019 2041 2244 2492 2530 2551 2814 2920 3091 3193 3332 3377 3579 3811 3900 3943 3954 4140 4213 4386 4402 4721
+# Use integration/ from 018a534a with BinaryArguments.kt from 37555bb1 and its diagnostic contract from 6193143a.
+at_slots query-reports02 binary-arguments 82 124 471 591 680 1909 2236 2703 2897 3390 3460 3921 4158 4225
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-binary02 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" binary-arguments
+# Use the same input as screen-keys.
+at_slots schema-before02 route-order 1132 1501 3303 3378
+# Use integration/ from 018a534a with both route-order sources and the response from b88b1642.
+at_slots schema-paired02 route-order 31 151 210 754 914 1132 1223 1291 1501 1668 1708 1920 1956 2303 2980 3181 3303 3378 4632
+at_slots schema-parents02 route-order 292 389 1021 1151 1265 1409 1441 1455 1634 1792 1848 2028 2095 2413 2587 2765 2875 2889 2985 3529 3776 4046 4525 4622 4699
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-schema02 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
+# Use the same input as invoice-change02.
+at_slots invoice-convert02 invoice-defaults 254 308 365 443 526 608 1027 1235 1336 1705 1749 1799 2003 2216 2622 2776 2818 2938 2974 3184 3596 4001 4326 4445 4479 4562
+# Use the same input as schema-paired02.
+at_slots screen-roles-before02 route-order 2502
+# Use integration/ from b88b1642 plus ScreenLayout.kt, RouteOrder.kt and compiler_profile_inputs.py from cd99d974.
+at_slots screen-roles02 route-order 217 972 1265 1266 1455 1732 2095 2220 2413 2502 2985 3378 3725 3792 3942 4046
+at_slots screen-roles-keep02 route-order 31 151 210 1132 1291 1501 1956 3181 3303 4632
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-screen-mark02 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
+# Use the current fixtures at c6b937aa for these three inputs.
+at_slots parent-edges03 parent-rows 126 147 851 1623 1840 1895 2050 3092 3142
+at_slots loads-guard03 stock-levels 591 1119 3930
+at_slots depots-guard03 depot-routes 591 1119 3930
+# Use the same input as screen-roles02.
+at_slots form-tags-before03 route-order 972 3258 3725
+# Use integration/ from 5f3c0e0c plus ScreenLayout.kt, RouteOrder.kt and compiler_profile_inputs.py from c6b937aa.
+at_slots form-extras03 route-order 144 972 1040 1864 2482 2502 2874 3158 3258 3725
+at_slots form-extras-keep03 route-order 31 151 210 1132 1291 1501 1956 3181 3303 3378 4632
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-form-extras03 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
+# Use integration/ from ff6667f4 plus PrivateOwner.kt, PrivateQueries.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from 6641f75c.
+at_slots tables-paired03 private-table 34 189 500 551 568 613 703 1622 1712 1782 2939 3294 3721 3987 4354 4418 4676
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-tables03 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" private-table
+# Use the same input snapshots as query-reports02, abstract-reviewed and shapes-earlier01 respectively.
+at_slots replay-binary-arguments03 binary-arguments 698 793 1633 1788 1917 2019 2041 2244 2492 2530 2551 2814 2920 3091 3193 3332 3377 3579 3811 3900 3943 3954 4140 4213 4386 4402 4721
+at_slots replay-abstract03 abstract 448 1241 1542 1605 2008 2380 2708 2719 3416 3451 3823
+at_slots replay-reified03 reified 1037 2888 4606 4723
+# Use the repeat-facade checkout with mutationAdapters and the adapter-inclusive pin.
+at_slots replay-facades03 facades 52 1199 3347 4026 4571
+# Return to the ordinary plan without adapters for subsequent trials.
+# Use the tables-paired03 checkout for the original defaults fixture.
+at_slots delivery-before03 defaults 76 1129 1941 3056 3373 3402 3695 4155 4279
+at_slots delivery-wrap-before03 defaults 608
+# Use integration/ from 9b84411b plus Defaults.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from 3807b46f.
+at_slots delivery-values03 defaults 76 1129 1941 3056 3373 3402 3695 4155 4279
+at_slots delivery-wrap03 defaults 254 308 365 526 553 608 755 1027 1570 1799 1878 2003 2622 2776 2938 2971 2999 3184 3345 4326 4562 4735
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-delivery03 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" defaults
+# Use the parcel-name23 checkout for the next two selections.
+at_slots ship-methods04 courier-calls 444 603 2420 3983
+at_slots ship-dispatch04 courier-calls 451 673 1110 1305 1636 1979 2441 2605 2926 3025 4143 4186 4434
+# Use the bills-inventory, form-extras-keep03 and gates-turn22 checkouts respectively.
+at_slots bill-shapes04 bill-totals 229 301 359 373 606 787 815 1226 1238 1329 2902 2982 3187 3490 3740 3815 3856 3995 4047 4154
+at_slots labels-reader04 route-order 434 1009 1148 1460 2077 2213 2327 2537 3038 3166 3438 3618 3671 4087 4242 4273 4446 4557 4598
+at_slots field-loads04 gate-settings 313 453 756 1332 1850 4144 4265
+# Use the station-visible checkout.
+at_slots station-static04 station-labels 313 392 453 714 756 1118 1236 1299 1850 2092 2168 2912 3138 3238 4172
+# Use the factory-menus checkout.
+at_slots registry-metadata04 menu-registry 126 147 224 736 918 1182 1623 1840 2873 2912 3142 3445 3496 4013 4132
+at_slots registry-record04 menu-registry 1031 1736 1895 2050 4157
+# Use the query-reports02 checkout.
+at_slots reopen-binary-arguments04 binary-arguments 110 1407 2724 2966 3532 4138 4620
+# Use the tables-paired03 checkout.
+at_slots reopen-private-table04 private-table 358 4738
+# Use the tag-lookup23 checkout.
+at_slots reopen-local-rows04 local-rows 0 736 1269 4132
+# Use the entry-call00 checkout.
+at_slots reopen-hidden04 hidden 1782
+# Use the paths-zw00 checkout.
+at_slots reopen-internal-paths04 internal-paths 77 116 688 689 1053 1128 1786 1888 2017 2113 2541 2717 2727 2788 2863 3588 4013 4146 4160 4196 4268 4638 4667
+# Use the invoice-change02 checkout.
+at_slots reopen-invoice-defaults04 invoice-defaults 2704
+# Use the repeat-text checkout.
+at_slots reopen-text-relays04 text-relays 3059
+# Use the delivery-values03 checkout.
+at_slots reopen-defaults04 defaults 826 1208 1261 1666 1822 1847 2173 2512 2714 2850 3126 3275 3362 3364 3371 3783 4689
+# Use the typeflags-new01 checkout.
+at_slots reopen-release-parents04 release-parents 2658 3006 3376 3533 4247
+# Use the ticket-keys-now checkout.
+at_slots reopen-ticket-keys04 ticket-keys 2658 3006 3376 3533 4247
+# Use the chart-parents checkout.
+at_slots reopen-chart-labels04 chart-labels 405 715 2710 3408 4243 4550
+# Use the calendar23 checkout.
+at_slots reopen-java-arrays04 java-arrays 1148 3038 3059
+# Use the gates-turn22 checkout.
+at_slots reopen-gate-settings04 gate-settings 1540 2447 3129 4271
+# Use the columns-prior01 checkout.
+at_slots reopen-column-labels04 column-labels 2953
+# Use the ticket-final22 checkout.
+at_slots reopen-enum-layers04 enum-layers 453 826 1666 2850 4689
+# Use the form-extras03 checkout.
+at_slots reopen-route-order04 route-order 86
+# Use the bills-inventory checkout.
+at_slots reopen-bill-totals04 bill-totals 4540
+# With mutationAdapters, use repeat-facade, lite-owners-final and prices-final23 respectively.
+at_slots reopen-facades04 facades 3901
+at_slots reopen-lite-owners04 lite-owners 3112 3901
+at_slots reopen-lite-parents04 lite-parents 3112 3901
+# Return to the ordinary plan without adapters for subsequent trials.
+# Use b3864986 for these three selections.
+at_slots groups-markers04 marker-edges 126 816 1623 3092 3142 4308
+at_slots marker-publish04 marker-edges 358 500 1036 1287 2253 2368 2453 2652 2993 3191 3294 3453 4038 4214 4502
+at_slots orders-shape04 static-orders 28 440 960 1706 3461 3653 4580
+# Use the tables-paired03 checkout.
+at_slots tables-publish04 private-table 126 500 1036 2993 3294
+# Use integration/ from d312ae31 with PrivateQueries.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from 06c66f9d.
+at_slots routes-ambiguous04 private-table 34 126 189 500 551 568 613 703 1036 1622 1712 1782 2939 2993 3294 3721 3987 4354 4418 4676
+at_slots routes-remaining04 private-table 358 4738
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ambiguous-zw04 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" private-table
+# Use integration/ from fa8728f3 with ScreenLayout.kt, RouteOrder.kt and compiler_profile_inputs.py from 9907bebc.
+at_slots screen-statics04 route-order 31 144 151 210 972 1040 1118 1132 1291 1501 1864 1956 2168 2482 2502 2754 2874 3158 3181 3258 3303 3378 3725 4172 4485 4632
+at_slots screen-extra04 route-order 86 1148 1460 2077 2213 2537 3038 3166 3618 3671 4273 4598
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-views-zw04 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
+# Use b3864986 unchanged.
+at_slots schedule-static-orders04 static-orders 276 662 721 1449 2108 2144 2399 2738 2990
+at_slots next-static-orders05 static-orders 1280 1915 3225 4398
+at_slots next-exact-lookup05 exact-lookup 63 1746 1758 2631 3390 3869
+# For these seven inputs use the matching reopen-<profile>04 checkout.
+at_slots schedule-bill-totals04 bill-totals 162 1402 2973 2987 3018 3890 4198
+at_slots schedule-gate-settings04 gate-settings 846 909 1379 1743 1890 1893 3252 3723 3860
+at_slots schedule-column-labels04 column-labels 3549 4589
+at_slots schedule-chart-labels04 chart-labels 1149 1283 1348 1901 2698 3425 3563 3950 4706
+at_slots schedule-binary-arguments04 binary-arguments 1119 2118 3246 3506
+at_slots schedule-defaults04 defaults 199 227 908 1592 3094 4545
+at_slots schedule-java-arrays04 java-arrays 792 1265 1543 1675 1964 2733 4626 4693
+# Use card-read06, channel-classes00, enum-read03 and decoder-both01 respectively.
+at_slots schedule-access-grants04 access-grants 463 681 1166 1174 1270 1368 1552 1621 1669 2053 2202 2365 2370 2556 3539 3652 3852 4067 4188
+at_slots schedule-channels04 channels 1145
+at_slots schedule-array-roles04 array-roles 112 239 350 869 1424 1571 2333 2907 3094 3407 3442 3493 3793 3818 4322 4334 4544
+at_slots schedule-generic-registry04 generic-registry 4626
+# Use gauge-others23 and actions-flags01 respectively.
+at_slots schedule-erased-gauges04 erased-gauges 2816
+at_slots schedule-actions04 actions 2545 3355
+# Use invoice-change02 for both.
+at_slots next-invoice-defaults05 invoice-defaults 199 678 1228 3543 4412
+at_slots invoice-rest05 invoice-defaults 472 541 979 1659 2049 3213 3817 3990 4572
+# Use station-static04, histogram-zw, screen-statics04 and kilograms23 respectively.
+at_slots next-station-labels05 station-labels 1332 4206 4365
+at_slots next-histogram-keys05 histogram-keys 123 3312
+at_slots next-route-order05 route-order 62 1066 2528 2949 3242
+at_slots parcel-entry05 parcel-rates 62 209 504 680 695 967 1119 1821 1957 2263 2474 2528 3200 3230 3930
+# Use b3864986 with mutationAdapters and verify the adapter-inclusive digest.
+at_slots serialize-layout04 serialization 28 59 62 440 960 1706 2474 2528 2559 2738 2798 3461 3653 4423 4580
+at_slots serialize-keep05 serialization 731 2114 3456 3798
+# Return to the ordinary plan for subsequent trials.
+# Use b3864986 unchanged.
+at_slots receipt-prior05 static-orders 62 2528 3785 4442
+at_slots shelf-plain05 collection-views 111 615 1151 1189 1265 1441 1455 1670 1921 2387 2589 2985 3035 3072 3725 4255
+at_slots shelf-older05 collection-views 1197 1949 3513 4266 4344 4626
+# Use integration/ from b0d2a4cc with StaticOrders.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from d6baac56.
+at_slots receipt-read05 static-orders 62 662 721 775 1104 1345 2144 2528 2599 2990 3450 3455 3540 3605 3785 4442
+at_slots receipt-more05 static-orders 81 96 276 514 1280 1369 1449 1577 1769 1915 2108 2399 2738 2906 3225 3234 3324 3846 4398
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-receipt-zw05 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" static-orders
+# Start again from b0d2a4cc. Apply only the changes from d6baac56..e246e189 to CollectionViews.kt,
+# compiler_profile_diagnostics.py and compiler_profile_inputs.py.
+at_slots shelf-equals05 collection-views 1197 1265 2985 3725 4266 4344
+at_slots shelf-equal-rest05 collection-views 111 615 1151 1189 1441 1455 1670 1921 1949 2387 2589 3035 3072 3513 4255 4626
+at_slots shelf-2537-05 collection-views 2537
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-equals-zw05 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" collection-views
+# Use the same checkout as the indicated selection for each input.
+# schedule-gate-settings04
+at_slots trial-gate-settings05 gate-settings 268 2425 2524 3020 3251 4560
+# schedule-bill-totals04
+at_slots trial-bill-totals05 bill-totals 165 838 1762 2357 2408 2484 2578 2742 3824 4284 4407
+# registry-record04
+at_slots trial-menu-registry05 menu-registry 1772 2111 2230 2962 3701 3933
+# schedule-column-labels04
+at_slots trial-column-labels05 column-labels 385 2246
+# schedule-access-grants04
+at_slots trial-access-grants05 access-grants 752 1731 2446 2775 4441
+# class-retention23
+at_slots trial-class-queries05 class-queries 849 3527
+# stock-full00
+at_slots trial-stock05 stock 1777 1905 2122 2515
+# schedule-erased-gauges04
+at_slots trial-erased-gauges05 erased-gauges 1023 2001 3795
+# ship-dispatch04
+at_slots trial-courier-calls05 courier-calls 2647 4215
+# schedule-binary-arguments04
+at_slots trial-binary-arguments05 binary-arguments 3248 3930
+# schedule-defaults04
+at_slots trial-defaults05 defaults 3271
+# invoice-change02
+at_slots invoice-factory05 invoice-defaults 81 177 224 325 376 424 466 697 862 918 1381 2448 2464 2550 2787 2873 2906 3154 3172 3445 3496 3761 3774 3993 4075 4122 4333
+# Use b3864986 unchanged. Slot 3172 was not paired on this input.
+at_slots policy-before05 live-policy 177 325 376 424 466 697 2550 3154 3993 4637
+# Use integration/ from e9bd2fa6 with PolicyReader.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from 511f8ca2.
+at_slots policy-read05 live-policy 177 325 376 424 466 697 2550 3154 3172 3993 4637
+at_slots policy-extra05 live-policy 826 862 1073 1408 1423 1666 2321 2388 2448 2850 3317 3774 4122 4689
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-policy-zw05 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" live-policy
+# Use b3864986 unchanged.
+at_slots outer-base05 outer-local 209 504 1139 1500 1604 2322 2640 3297 4534
+at_slots class-sizes05 class-queries 209 504 911 1021 1604 1634 1772 1965 2322 2640 3094 3114 3297 3454 3776 4503 4534
+at_slots class-emit05 class-queries 863 910 1007 1967 2022 2124 2346 2721 3475 3509 3893 4100
+at_slots transit-fields05 transit-labels 66 100 188 280 426 635 770 908 983 1123 1142 1631 1761 1963 2307 2405 2465 2538 2609 2675 2946 3094 3365 3374 3436 3534 3615 3947 4004 4088 4325 4346 4600 4619
+# Use integration/ from 511f8ca2 with OuterLocal.kt, compiler_oracle_modes.py,
+# compiler_profile_diagnostics.py and compiler_profile_inputs.py from 3a57cc00.
+at_slots outer-rows05 outer-local 209 504 1139 1500 1604 2322 2640 3297 4534
+at_slots outer-reopen05 outer-local 1662 3383 4687
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-rows-zw05 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" outer-local
+# Use integration/ from a25fc3c7 with RouteContract.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from 47ba26bb.
+at_slots route-values05 route-contract 1408 1423 2321 2388 3094 3317
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-route-mirror-zw05 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-contract
+```
+
+Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
+
+```bash
+select_plan 9c62d120aa1693f6337c2185e772c19a0016a29976f0cde666a361092d5809f9
+at_slots extra18-archived-annotations archived-annotations 775 1104 1105 3154 4450
+```
+
+On `ff944698` run
+
+```bash
+select_plan abc53d135a240d2f8f1e27cd768c1f43f989c387f6a5b21eb16993df6d197e81
+at_slots forward-slots slots 63 169 203 242 504 719 1327 1519 1770 2018 2067 2484 2742 3080 3266 3470 3710 3888 3921 4275 4507 4553
+at_slots forward-omissions omissions 63 169 203 242 504 719 1327 1519 1770 2018 2067 2484 2742 3080 3266 3470 3710 3888 3921 4275 4507 4553
+at_slots forward-masks masks 63 169 203 242 504 719 1327 1519 1770 2018 2067 2484 2742 3080 3266 3470 3710 3888 3921 4275 4507 4544 4553
+at_slots forward-old binary-arguments 63 96 169 203 242 504 719 913 1327 1519 1770 2018 2067 2484 2742 3080 3266 3470 3710 3888 3921 4174 4275 4474 4507 4553 4650
+at_slots forward-defaults defaults 719 1770 2018 2067 3470 4275 4553
+at_slots forward-bridges bridges 719 1770 2018 2067 2484 3470 4275 4553
+# Add Dispatches.kt and its input and diagnostic entries from d6a04708.
+at_slots forward-bind dispatch-orders 63 96 169 203 242 504 719 913 1327 1519 1770 2018 2067 2484 2742 3080 3266 3269 3470 3710 3888 3921 4174 4275 4474 4507 4553 4650
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zx-dispatch dispatch-orders
+# Start again at ff944698 with Dispatches.kt and its input and diagnostic entries from f1b94664.
+at_slots forward-safe dispatch-orders 63 96 169 203 242 504 719 913 1327 1519 1770 2018 2067 2484 2742 3080 3266 3269 3470 3710 3888 3921 4174 4275 4474 4507 4553 4650
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zx-dispatchsafe dispatch-orders
+```
+
+On `6c54511f` run
+
+```bash
+select_plan 85124085b938e7f8188ff15d1e89def937c75656d54bfc7d7dfdcc6751627e34
+at_slots forward-depot depot-routes 96 719 913 1770 2018 2067 3470 4174 4275 4474 4553 4650
+at_slots relay-recheck text-relays 2686 4022
+at_slots warning-recheck job-index 4273
+# Add Tickets.kt and its input and diagnostic entries from 871f680f.
+at_slots ticket-recheck ticket-keys 513 573 751 2045
+# Start again at 6c54511f with Station.kt and its input and diagnostic entries from f291b97b.
+at_slots label-recheck station-labels 1758 4327
+# Start again at 6c54511f with Dispatches.kt and its input and diagnostic entries from d6a04708.
+at_slots forward-again dispatch-orders 63 96 169 203 242 504 719 913 1327 1519 1770 2018 2067 2484 2742 3080 3266 3269 3470 3710 3888 3921 4174 4275 4474 4507 4553 4650
+# Start again at 6c54511f.
+at_slots rates-old static-orders 450 611 867 952 1485 1518 1673 1736 1831 1898 1983 2081 2447 2974 3181 3268 3536 3598 3602 3793 3876 3880 3999 4065 4262 4280 4320 4467 4480 4549 4569 4618 4651
+at_slots rates-sales ticket-sales 450 483 611 867 1485 1736 1747 1831 1983 2447 2457 2974 3181 3268 3536 3602 3880 3999 4065 4320 4467 4480 4549 4569 4618 4651
+# Add ParcelRates.kt and its input and diagnostic entries from 9e078dab.
+at_slots rates-checks parcel-rates 450 483 611 867 952 1485 1518 1673 1736 1747 1831 1898 1983 2081 2447 2457 2974 3181 3268 3536 3598 3602 3793 3876 3880 3999 4065 4262 4280 4320 4415 4467 4480 4549 4569 4618 4651
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-zy-parcel parcel-rates
+# Start again at 6c54511f. Add the array-roles input and observations from 087d89e4.
+at_slots reference-zy array-roles 1551 2101 2578
+# Add projected-keys and its contract from 60c64e25 to 6c54511f.
+at_slots projected-zy projected-keys 994 1649
+# Add histogram-keys and its contract from f9a573e8 to 6c54511f.
+at_slots histogram-zy histogram-keys 2151 3094 3507 4152
+# Add lite-parents from 23e5a804 to 6c54511f with mutationAdapters.
+# Verify adapter-inclusive digest 83823ec639ea138f1a41504521030306da0a52f5c147176754b1bfc32fdc1518.
+at_slots parents-zy lite-parents 361 1026 1215 1657 2232 2765 4036 4053 4615
+```
+
+On `63d2cb69` run
+
+```bash
+select_plan 3db7af89783f94e3a88d8bf8a541516560cfb60f9e130d5733f29af188050c48
+at_slots entry-actions actions 380 678 1184 2063 2389 2573 3099 3152 3610 4017 4022 4545
+at_slots entry-owners method-owners 119 380 678 1184 1190 1292 1423 1469 1965 2063 2280 2360 2489 2573 2595 2958 3099 3152 3610 4017 4022 4434 4545
+at_slots entry-couriers courier-calls 380 678 1184 1292 2063 2360 2573 3099 3152 3610 4017 4022 4545
+at_slots entry-arguments binary-arguments 380 678 1184 2063 2389 3099 3152 3610 4017 4022 4545
+at_slots entry-gauges erased-gauges 380 678 1184 1292 1423 1469 2063 2280 2489 2573 2595 3099 3152 3610 4017 4022 4434 4545
+# Add Stamps.kt and its input and diagnostic entries from 8187731b.
+at_slots entry-stamp stamp-methods 380 678 1184 1190 1292 1423 1469 1965 2063 2280 2360 2489 2573 2595 2958 3024 3099 3152 3533 3610 4017 4022 4434 4540 4545
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xc-stamp2 stamp-methods
+# Start again at 63d2cb69 with Stamps.kt and its input and diagnostic entries from f1b94664.
+at_slots entry-safe stamp-methods 380 678 1184 1190 1292 1423 1469 1965 2063 2280 2360 2489 2573 2595 2958 3024 3099 3152 3533 3610 4017 4022 4434 4540 4545
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xc-stampsafe stamp-methods
+# Add the updated Couriers.kt and its input and diagnostic entries from cb15bc1e.
+at_slots entry-services courier-calls 380 678 1184 1292 1423 1469 2063 2280 2360 2489 2573 2595 3099 3152 3610 4017 4022 4434 4545
+at_slots entry-services-prior courier-calls 364 980 1616 3335 3450
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xc-couriers3 courier-calls
+```
+
+On `ea345321` run
+
+```bash
+select_plan 8f07c7979262d370e08b417e23cc420a91bd3bfa5e9dc72f094bd754a2b12f70
+# Add ParcelRates.kt and its input and diagnostic entries from 9e078dab.
+at_slots rates-replay parcel-rates 1481 1824 1891 3803 4479 4631
+# Start again at ea345321.
+at_slots again-unindexed-members unindexed-members 789 809 815 1626 2749 2967
+at_slots again-text-relays text-relays 285 1381 2618 2690 3248 4032
+at_slots again-job-index job-index 4284
+at_slots again-binary-arguments binary-arguments 2023 2973 3916 4114 4635
+at_slots again-platform-types platform-types 1358 2420 3630 3661
+# Add Tickets.kt and its input and diagnostic entries from 871f680f.
+at_slots again-ticket-keys ticket-keys 506 566 748 2041
+# Start again at ea345321 with Station.kt and its input and diagnostic entries from f291b97b.
+at_slots again-station-labels station-labels 139 173 179 419 492 505 901 1039 1116 1205 1473 1550 1557 1699 1752 1852 1916 1991 2526 2803 3050 3322 3466 3564 3615 3677 3801 3830 3921 4047 4325 4339 4730
+# Start again at ea345321 with Stamps.kt and its input and diagnostic entries from 8187731b.
+at_slots again-stamp stamp-methods 1423 1965 3099 3610
+# Start again at ea345321.
+at_slots shelf-old related-indexed 38 56 281 475 522 553 558 751 811 957 1444 1548 1559 2014 2213 2293 2627 3002 3117 3144 3153 3205 3657 3692 4188 4240 4338
+at_slots shelf-unindexed unindexed-members 56 281 3144 3205 4338
+at_slots shelf-job job-index 56 281 3144 3205 4338
+at_slots bills-masks masks 129 512 2301 4633
+# Add Shelves.kt, its profile, diagnostics and the two mode contracts from 1e1f6f5e.
+at_slots shelf-read shelf-views 18 38 56 281 475 522 558 751 811 957 1444 1525 1559 1835 2014 2213 2336 3002 3117 3144 3153 3205 3657 3715 4188 4240 4338
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-shelves3 shelf-views
+# Start again at ea345321 with Bills.kt and its input and diagnostic entries from ea247c15.
+at_slots bills-wide bill-totals 129 512 870 878 967 2301 2325 4586 4607 4633
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-wide2 bill-totals
+# Start again at ea345321. Use the original reified contract through shapes-token.
+at_slots shapes-prior bindings 443 963 1705 3180 3476 4382 4599 4652
+at_slots shapes-ordinary bindings 1849 1851 3397
+at_slots shapes-access accessors 443 963 1705 1849 1851 3180 3397 3476 4382 4599 4652
+at_slots shapes-token reified 443 963 1705 3180 3476 4382 4599 4652
+# Apply the reified diagnostic contract from fa84cd0b.
+at_slots shapes-reified reified 443 963 1705 3180 3476 4382 4599 4652
+at_slots shapes-history reified 1041 1849 1851 2892 3397 4627 4746
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-reified reified
+# Start again at ea345321.
+at_slots headers-previous binary-labels 30 54 102 138 230 542 653 1167 1208 1413 1868 1915 2229 2317 2346 2683 2693 2858 2936 3042 3388 3932 4252 4301 4729
+at_slots headers-early abstract 851 915 1892 3252 3740 3873 4580 4747
+at_slots headers-contract member-contract 1175 2176 3446 4551
+# Add Headers.kt and the column-labels profile, binary dependency and diagnostics from 895b5611.
+at_slots headers-lookup column-labels 30 102 138 542 653 851 915 1167 1413 1868 1892 1915 2229 2317 2683 2693 2858 2936 3042 3252 3388 3740 3873 3932 4301 4580 4729 4747
+at_slots headers-getters column-labels 1175 2176 3446 4551
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-header2 column-labels
+# Start again at ea345321.
+at_slots lineage-old internal-paths 114 691 692 1887 2015 2108 2544 2720 2729 2793 2864 4020 4157 4172 4282 4658 4691
+at_slots shift-transfers transfers 2020 2039 2241 2747 3259 3331 4161
+at_slots query-links links 82 1907 2235 2350 2394 2695 2793 3398 3697 4169 4265 4282 4616 4757
+at_slots query-factories factory-keys 82 2235 2350 2695 3398 3697 4169 4616
+at_slots live-retained replacement 806 835 1060 1284 2394 3697 3793 4308
+# Start again at ea345321.
+at_slots copy-plain array-roles 538 774 914 2308 2581 2813 4363
+at_slots copy-old-24 array-roles 833 847 1001 1254 1419 1545 1657 1677 1678 1809 1883 1941 2098 2173 2237 2616 2872 3232 3440 3570 3923 3990 4124 4141
+at_slots copy-old-lookup array-roles 162 568 630 837 992 1387 1658 1681 2568 2890 3093 3200 4312
+at_slots copy-market market-local 1001 2237 4141
+# Add the array-roles input and observations from 087d89e4.
+at_slots copy-references array-roles 162 538 568 630 774 833 837 847 914 992 1001 1254 1387 1419 1545 1657 1658 1677 1678 1681 1809 1883 1941 2098 2173 2237 2308 2568 2581 2616 2813 2872 2890 3093 3200 3232 3440 3570 3923 3990 4124 4141 4312 4363
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-array-roles array-roles
+# Start again at ea345321.
+at_slots class-key-base class-queries 378 686 876 992 1644 1658 1794 1888 1905 2844 3200 3885 3936 4324
+at_slots class-key-history class-queries 112 131 817 818 1245 2196 2711 3498 3723
+at_slots copy-old-keys annotation-keys 220 246 250 538 708 774 914 1012 1048 1450 1545 1790 1966 2098 2148 2260 2308 2581 2813 2851 3027 3097 4363
+at_slots copy-standard defaults 774 2581 3518 4363
+at_slots histogram-base annotation-keys 99 2227 2615 4163 4620
+# Add projected-keys and its report contract from 60c64e25.
+at_slots class-key-views projected-keys 378 686 876 992 1644 1658 1794 1888 1905 2844 3200 3885 3936 4324
+at_slots projected-reports-current projected-keys 831
+at_slots class-key-old projected-keys 112 131 817 818 1245 2711 3498 3723
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-projected projected-keys
+# Start again at ea345321. Add histogram-keys and its contract from f9a573e8.
+at_slots histogram-probe histogram-keys 99 538 774 914 1450 1545 2098 2148 2227 2581 2615 2813 3097 3518 4163 4363 4620
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-histogram histogram-keys
+# Start again at ea345321. Add chart-labels from 7aeb5ec9 for the first pilot.
+at_slots chart-labels-live chart-labels 2022 2026
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-charts chart-labels
+# Start again at ea345321.
+at_slots live-class-changes replacement 1698 2438 2770 2883 3850 4210 4628
+# With mutationAdapters, verify adapter-inclusive digest a97aa8cc1b6b00002df00bdb8250bd3df1fd73861d13750fb36caa297f1e7456.
+# Add lite-parents from 23e5a804.
+at_slots parents-live lite-parents 356 1024 1213 1652 2230 2770 4046 4063 4628
+# Apply its 5e8712f6 update and the adapter-aware mode checker from 51d589a6.
+at_slots traits-live lite-parents 140 356 1024 1213 1652 2230 2770 4046 4063 4628
+at_slots traits-others lite-parents 2438 3850
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-lip lite-parents
+# Start again at ea345321 without adapters.
+select_plan 8f07c7979262d370e08b417e23cc420a91bd3bfa5e9dc72f094bd754a2b12f70
+at_slots sig-now-binary published-types 361 948 1221
+# Apply Abstract.kt and its profile and diagnostic contract from 591235b0.
+at_slots traits-abstract abstract 17 75 388 3959
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-abs19 abstract
+# Start again at ea345321. Add the menu-registry files and contracts from eec9c4eb.
+at_slots menu-live-linked menu-registry 1756 1859 1898 2033 2055 2102 2133 2182 2498 2597 2745 3130 3239 3435 3550 3659 3757 4178 4353 4375
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-links19 menu-registry
+# Upgrade Menus.kt, MenuReader.kt and the menu-registry contract to 89ca5699.
+at_slots factory-live menu-registry 309 888 1756 1859 1898 2033 2055 2102 2133 2182 2498 2547 2597 2745 3130 3239 3435 3550 3659 3675 3757 4178 4353 4375 4636
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-ctor19 menu-registry
+# Start again at ea345321.
+at_slots labels-live print-registry 455 559 1447 2681 3373
+# Add the two menu files, diagnostic contract, expected output and library settings from c7d4dad4.
+at_slots menus-published menu-registry 77 114 162 185 309 610 691 692 888 1056 1204 1494 1756 1786 1859 1887 1898 2015 2033 2055 2102 2108 2115 2133 2182 2498 2544 2547 2597 2702 2720 2745 2864 3130 3239 3435 3550 3579 3616 3659 3675 3757 4172 4178 4209 4353 4375 4400 4538 4636 4658 4691 4696
+at_slots menus-published-rows menu-registry 46 275 989 995 1156 1635 1816 2043 2470 2682 3424 3595 4381 4601 4611
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-bars19 menu-registry
+# Start again at ea345321.
+# Apply ScreenLayout.kt, RouteOrder.kt and the route-order settings and diagnostics from 7344e791.
+# This early variant fails some JDK and JAR combinations. Only the next variant is suitable for dispatch.
+at_slots screen-published route-order 31 210 1297
+# Upgrade both Kotlin files and the route-order contract to cb217e39.
+at_slots screen-keys-current route-order 28 31 57 153 210 289 443 784 963 1276 1297 1349 1371 1620 1954 2476 3180 3476 3651 3671 3759 4512 4599 4652
+at_slots screen-access-current route-order 38 84 88 157 414 726 751 957 964 1449 1705 1848 2021 2321 2894 2931 3001 3461 3652 4272 4755
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-xd-routes20 route-order
+# Retain the compiler and replace integration/ with the snapshot from 8a64bc3d.
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/matrix-keys-current20 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/matrix-projection-current20 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" projection-views
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/matrix-schema-current20 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" schema-update
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/matrix-menus-current20 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" menu-registry
+# Start again at ea345321.
+at_slots access-live21 access-grants 209 354 503 697 1654 1758 2955 3199 3577 3582 4549 4725
+at_slots mail-flags21 mail-annotations 592 664 952 1286 1761 2137 2225 2985 3426 3879 3907 4088 4347 4422 4467
+at_slots repeat-factory22 factory-keys 3462
+at_slots repeat-static22 publish-order 3756 4118
+at_slots repeat-companions22 compatibility 1725 3425
+# Retain the compiler and replace integration/ with the snapshot from 7eca40d6.
+at_slots ticket-current22 enum-layers 1055 1946 2171 2433 2656 2896 2913 2914 2960 3008 3257 3572 3878 3909 3991 4605
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ticket-xd22 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" enum-layers
+# Retain the compiler and replace integration/ with the snapshot from b65deeac.
+at_slots gates-turn-now22 gate-settings 115 189 211 649 1350 1906 2830 2835 3264 4347
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-checkin-now22 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" gate-settings
+# Retain the compiler and replace integration/ with the snapshot from be5b1865.
+at_slots turnstile-now23 ticket-sales 367 864 950 1481 1513 1668 1704 1824 1891 1978 2078 2626 2780 2806 3609 3617 3803 3887 3891 4205 4273 4291 4479 4631 4664
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-turnstile-now23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" ticket-sales
+# Retain the compiler and replace integration/ with the snapshot from d8753445.
+at_slots kilograms-now23 parcel-rates 367 864 950 1481 1513 1668 1824 1891 1978 2078 2626 2780 2806 3609 3803 3887 3891 4273 4291 4426 4479 4631 4664
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-kilos-now23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" parcel-rates
+# Replace integration/ with the snapshot from fa3cd0a3.
+at_slots calendar-now23 java-arrays 69 437 500 652 1027 1046 1305 1311 1393 1607 1930 1968 2556 2814 3086 3116 3236 3434 3451 3588 3664 3687 3763 3848 3986 4062 4076 4186 4189 4577 4602
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-clock-now23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" java-arrays
+# Start again at ea345321.
+at_slots class-retention-now23 class-queries 554 630 1412 1556 1573 1681 1935 2276 2699 2701 2950 3233
+at_slots layer-old-now23 nested-defaults 630 1573 1681 2699
+# Retain the compiler and replace integration/ with the snapshot from 8a64bc3d.
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-retain-now23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" class-queries
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-layer-now23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" nested-defaults
+# Replace integration/ with the snapshot from ff6641cc and add LocalRows.kt and its input and diagnostic entries from 2e437f52.
+at_slots tag-now23 local-rows 18 180 310 527 554 630 749 986 1140 1412 1416 1556 2102 2133 2182 2276 2610 2699 2787 2950 3669 3715 4145 4156 4192
+at_slots tag-add-now23 local-rows 856 1726 1913 2042 3491 3876
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-local-now23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" local-rows
+# Keep ea345321. Use integration/ from a6917b4b and Gauges.kt and its profile and diagnostics from 9018a965.
+at_slots gauge-batches-now23 erased-gauges 53 60 70 93 270 332 473 587 684 848 1388 1537 1558 1612 1721 1818 1955 2933 3230 3346 3591 3602 3798 4059 4133 4245 4541 4643 4662
+at_slots gauge-others-now23 erased-gauges 589 885 904 1704 2218 2676 2944 2996 3880 4096 4126
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-gauge-now23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" erased-gauges
+# Return to the traits-live snapshot above with mutationAdapters.
+at_slots prior-price-now23 lite-parents 60 2530 3258 3798
+# Use integration/ from 9018a965 and LiteParents.kt and its profile and diagnostics from d8baccf8.
+at_slots prices-final-now23 lite-parents 60 70 140 332 356 480 981 1024 1213 1652 1682 1721 1937 2230 2438 2530 2770 3258 3798 3850 4034 4046 4063 4069 4628
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-price-now23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" lite-parents
+# Keep ea345321. Use integration/ from deec8cc0.
+at_slots withdraw-first-now23 publish-order 42 802 1131 1200 1773 1939 2306 2572 2833 3059 3622 3728 4056
+at_slots withdraw-more-now23 publish-order 174 3756 4118 4342
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-withdraw-now23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" publish-order
+# Restore integration/ from d8baccf8.
+at_slots prior-supply23 courier-calls 364 732 875 980 1133 1389 1423 1576 1616 1646 1776 1940 2146 2360 2687 2843 2868 2972 3335 3450 3817 4082 4384 4436 4550 4574 4575 4613
+# Add Couriers.kt and its profile and diagnostics from e7efa932.
+at_slots parcel-name-now23 courier-calls 732 875 1106 1133 1389 1576 1646 1776 1940 2146 2687 2843 2868 2972 3817 4082 4384 4436 4550 4574 4575 4613
+at_slots supply-extra23 courier-calls 364 980 1190 1423 1616 2360 3024 3335 3450 3533 4540
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-supply-now23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" courier-calls
+# Start again at ea345321.
+at_slots store-headers-now00 store-providers 81 316 384 513 645 865 1182 1499 1764 2035 2221 2302 2439 2455 2651 2701 2756 2812 2907 3102 3532 3590 3729 3752 4345 4648
+# Use integration/ from 8a64bc3d for the mode checks.
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-store-now00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" store-providers
+# Start again at ea345321.
+at_slots external-origins-now00 internal-paths 126 619 758 863 883 1060 1135 1170 1188 1500 1683 1964 2413 2545 2918 2984 3307 3387 3481 3541 3746 3926 4053 4308 4376
+# Use integration/ from d8baccf8.
+at_slots again-omissions00 omissions 63 170 202 240 497 1323 1514 2746 3084 3270 3722 3899 3934 4519
+at_slots again-freight00 dispatch-orders 63 95 170 202 240 497 715 911 1323 1514 1765 2012 2064 2484 2746 3084 3270 3273 3480 3722 3899 3934 4185 4286 4486 4519 4566 4663
+# Restore integration/ from d6af20e3. Add the internal-paths diagnostics from 3b609774.
+at_slots paths-xd00 internal-paths 206 289 530 784 975 1007 1061 1284 1319 1403 1518 1529 1636 1645 1683 2084 2219 2625 2651 2667 2689 2695 2942 2974 3061 3288 3502 3565 3757 3840 3910 4077 4184 4230 4317
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-paths-xd00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" internal-paths
+# Start again at ea345321.
+at_slots external-access-now00 published-defaults 125 180 310 703 730 755 986 1101 1622 1899 2118 2276 2950 2964 3092 3139 3234 3299 3797 4006 4145
+at_slots external-creators-now00 creator-rows 335 388 530 863 1101 1343 1403 1645 1839 2536 2667 2695 2898 3656 3797 3844 3912 4308
+# Use integration/ from 8a64bc3d.
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-published-now00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" published-defaults
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-builders-now00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" creator-rows
+# Use integration/ from 61147402 with Stock.kt and the stock input and diagnostics from fe5fe38e.
+at_slots stock-full-now00 stock 207 261 265 585 631 804 908 925 1242 1365 1404 1502 1724 2183 2448 2670 3364 3394 3514 3696 4667
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-stock-now00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" stock
+# Start again at ea345321 with integration/ from fe5fe38e.
+# Add Channels.kt and the channels input and diagnostics from 24cdf6b2.
+at_slots channel-classes-now00 channels 288 571 977 987 1069 1185 1373 1451 1540 1775 2090 2284 2502 2734 3241 3742 3744 4009
+at_slots channel-edges-now00 channels 1306 2799 3141
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-channels-now00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" channels
+# Restore integration/ from fe5fe38e and add Owner.kt, Lookup.kt and the hidden input and diagnostics from 70929fa0.
+at_slots entry-call-now00 hidden 6 125 299 358 394 498 524 550 567 856 1040 1267 1293 1312 1433 1622 1697 1952 2153 2179 2339 2368 2423 2622 2997 3092 3139 3224 3297 3420 3447 3504 3529 3638 3935 3958 3993 4389 4669
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-entry-now00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" hidden
+# Start again at ea345321. Use the same adapters as above for recheck-facades01 and recheck-lite-owners01.
+at_slots recheck-batch-fields01 batch-fields 179 1260 1473 3615 4325
+at_slots recheck-depot-routes01 depot-routes 295 371 1002
+at_slots recheck-generic-registry01 generic-registry 137 314 1837 2056 3920 4688
+at_slots recheck-job-index01 job-index 2372 2409 3321 3520 3739
+at_slots recheck-raw-types01 raw-types 2690
+at_slots recheck-scope01 scope 1472
+at_slots recheck-stock-levels01 stock-levels 295 371 1002 2426 2509
+at_slots recheck-unindexed-members01 unindexed-members 3462
+at_slots recheck-facades01 facades 1472
+# Use integration/ from 8a64bc3d.
+at_slots recheck-lite-owners01 lite-owners 1610 2563
+# Use the ea345321 compiler and integration/ from c036d4a7. Apply Actions.kt, the input and diagnostics from 1be1dc50.
+at_slots actions-now01 actions 60 72 144 209 354 380 503 602 678 697 906 958 1087 1184 1599 1630 1758 1762 1827 1861 2060 2063 2205 2389 2453 2459 2483 2530 2573 2614 2764 2878 2924 2955 3004 3099 3152 3156 3185 3199 3258 3496 3577 3582 3610 3673 3682 3732 3773 4017 4022 4069 4218 4269 4281 4440 4532 4545 4549
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-actions-now01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" actions
+# Start again at ea345321.
+at_slots repeat-batch-fields01 batch-fields 492 1852 3050 3466 3801
+# Use integration/ from c036d4a7 with Decoders.kt and its profile from 8acde3b0.
+at_slots decoder-now01 generic-registry 137 314 463 1035 1141 1153 1269 1441 1454 1505 1837 2056 2174 3519 3581 3768 3787 3920 4096 4361 4563 4688
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-decoder-now01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" generic-registry
+# Use integration/ from 1be1dc50 plus CourierReader.kt, input and diagnostics from 4e633d44.
+at_slots typeflags-now01 release-parents 147 316 821 1464 2651 2701 2812 2887 3729 4203 4322
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-typeflags-now01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" release-parents
+# Restore ea345321. For runtime checks use compiler_oracle_modes.py from 8a64bc3d.
+at_slots packages-arrays platform-types 53 684 715 1612 1765 1818 1955 2012 2064 2415 2562 2740 2933 3107 3230 3247 3346 3480 3602 4251 4286 4566
+at_slots owners-each01 method-owners 119 1190 2360
+at_slots send-inline01 transfers 119
+at_slots send-prior01 transfers 380 678 1184 2063 2573 2747 3099 3152 3610 4017 4022 4161 4545
+at_slots pick-exact-now01 exact-lookup 82 1907 2235 3697 4169
+at_slots pick-permits-now01 access-grants 1397
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-pick-exact-now01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" exact-lookup
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-permits-now01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" access-grants
+# Use integration/ from 8acde3b0 plus TransferQueue.kt, input and diagnostics from 4fa9694a.
+at_slots send-kind01 transfers 119 380 678 1184 2063 2573 3099 3152 3610 4017 4022 4545
+at_slots send-kept01 transfers 2747 4161
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-send-kind01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" transfers
+# Use integration/ from 8a64bc3d including guarded Stamps.kt.
+at_slots stamps-safe01 stamp-methods 1423 1965 3099 3610
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-stamps-safe01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" stamp-methods
+# Use the same snapshots as supply-extra23, bills-wide and actions-now01 respectively.
+at_slots bridge-body01 courier-calls 1292 1469 2280 2489 2595 2958 4434
+at_slots bills-slot01 bill-totals 4557
+at_slots pick-flags-now01 actions 684 1397 1818 1955 3230
+# Use integration/ from 4fa9694a plus AccessGrants.kt, its input, library and diagnostics from 3a4d2a6f.
+at_slots card-read-now06 access-grants 242 243 657 852 1338 1397 1823 1829 1857 1973 2110 2441 2542 2727 2953 3070 3192 3256 3338 3505 3627 3633 3655 4233 4673 4725
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-card-read-now06 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" access-grants
+# Use the same snapshots as actions-now01, recheck-stock-levels01 and recheck-depot-routes01 respectively.
+at_slots emit-actions02 actions 95 715 911 1765 2012 3480 4185 4286 4486 4663
+at_slots emit-stock02 stock-levels 95 715 911 1765 2012 3480 4185 4286 4486 4663
+at_slots emit-depots02 depot-routes 95 715 911 1765 2012 3480 4185 4286 4486 4663
+# Use integration/ from ebb50ffa plus ArrayRoles.kt, its input and diagnostics from 4240cfdf.
+at_slots enum-read-now03 array-roles 94 946 1121 1193 1426 2163 2506 2658 3279 4183
+at_slots enum-kept-now03 array-roles 801 833 847 1254 1419 1545 1657 1677 1678 1809 1883 1941 2098 2173 2581 2616 2872 3232 3440 3570 3923 3990 4124
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-enum-now03 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" array-roles
+# Start with ea345321 and the original binary-arguments launcher.
+at_slots foreign-original02 binary-arguments 95 684 715 911 1765 2012 3480 4185 4286 4486 4663
+# Use integration/ from ebb50ffa with the invoice sources, input and diagnostics from 95d8a39d.
+at_slots invoice-change-now02 invoice-defaults 25 73 681 758 1135 1417 1478 1500 2044 2578 2661 2984 3307 3387 3538 3864 4378 4604
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-invoice-now02 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" invoice-defaults
+# Start again with integration/ from ebb50ffa and only BinaryArguments.kt from 37555bb1.
+at_slots foreign-guard-now02 binary-arguments 95 684 715 911 1765 2012 3480 4185 4286 4486 4663
+at_slots foreign-rest-now02 binary-arguments 124 471 700 797 1633 1788 1914 2017 2037 2247 2492 2532 2554 2815 2920 3091 3193 3339 3386 3596 3822 3917 3954 3964 4152 4225 4399 4413 4744
+# Use integration/ from 018a534a with BinaryArguments.kt from 37555bb1 and its diagnostic contract from 6193143a.
+at_slots query-reports-now02 binary-arguments 82 95 124 471 684 715 911 1765 1907 2012 2235 2707 2899 3398 3475 3480 3936 4169 4185 4237 4286 4486 4663
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-binary-now02 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" binary-arguments
+# Use integration/ from 018a534a with both route-order sources and the response from b88b1642.
+at_slots schema-paired-now02 route-order 31 153 210 758 918 1135 1226 1297 1500 1665 1708 1917 1954 2304 2984 3180 3307 3387 4652
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-schema-now02 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
+# Match emit-actions02, headers-contract, enum-read-now03 and mail-flags21 respectively.
+at_slots bits-actions02 actions 380 2063 2573 4017
+at_slots bits-member-contract02 member-contract 380 2063 4017
+at_slots bits-array-roles02 array-roles 380 2063 4017
+at_slots bits-mail-annotations02 mail-annotations 380 2063 4017
+# Start again with ea345321.
+at_slots bits-archived-annotations02 archived-annotations 380 2063 2573
+at_slots bits-extension-annotations02 extension-annotations 380 2063 2573
+# Use integration/ from b88b1642 plus ScreenLayout.kt, RouteOrder.kt and compiler_profile_inputs.py from cd99d974.
+at_slots screen-roles-now02 route-order 31 153 210 217 977 1135 1271 1272 1297 1454 1500 1731 1954 2090 2216 2413 2502 2990 3180 3307 3387 3742 3804 3953 4053 4652
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-screen-mark-now02 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
+# Use integration/ from 5f3c0e0c plus ScreenLayout.kt, RouteOrder.kt and compiler_profile_inputs.py from c6b937aa.
+at_slots form-extras-now03 route-order 31 144 153 210 977 1044 1135 1297 1500 1861 1954 2483 2502 2878 3156 3180 3258 3307 3387 3742 4652
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-form-extras-now03 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
+# Use integration/ from ff6667f4 plus PrivateOwner.kt, PrivateQueries.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from 6641f75c.
+at_slots tables-now03 private-table 33 191 498 550 567 609 705 1621 1713 1782 2941 3297 3738 3995 4369 4430 4700
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-tables-now03 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" private-table
+# Use integration/ from 9b84411b plus Defaults.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from 3807b46f.
+at_slots delivery-values-now03 defaults 76 1131 1939 3057 3382 3412 3712 4166 4294
+at_slots delivery-wrap-now03 defaults 604
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-delivery-now03 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" defaults
+# Use the parcel-name-now23 checkout for the next two selections.
+at_slots ship-methods-now04 courier-calls 130 1460 2543 2963
+at_slots ship-dispatch-now04 courier-calls 672 1336
+# Use chart-labels-live and menus-published respectively.
+at_slots charts-batches-now04 chart-labels 410 717 2714 3418 4256 4569
+at_slots registry-metadata-now04 menu-registry 125 148 223 741 921 1185 1622 1836 2176 2877 3139 3459 3515 4020 4144
+# Use ea345321 for this selection.
+at_slots groups-markers-now04 marker-edges 125 821 1622 3092 3139 4322
+# Use integration/ from d312ae31 with PrivateQueries.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from 06c66f9d.
+at_slots routes-ambiguous-now04 private-table 33 125 191 498 550 567 609 705 1040 1621 1713 1782 2941 2997 3297 3738 3995 4369 4430 4700
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ambiguous-xd04 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" private-table
+# Use integration/ from fa8728f3 with ScreenLayout.kt, RouteOrder.kt and compiler_profile_inputs.py from 9907bebc.
+at_slots screen-statics-now04 route-order 31 144 153 210 977 1044 1121 1135 1297 1500 1861 1954 2163 2483 2502 2757 2878 3156 3180 3258 3307 3387 3742 4183 4497 4652
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-views-xd04 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
+# Use ea345321 unchanged.
+at_slots orders-recheck04 static-orders 2225 3426 3907 4467
+# Use invoice-change-now02 and kilograms-now23 respectively.
+at_slots invoice-reader-now05 invoice-defaults 1232
+at_slots parcel-entry-now05 parcel-rates 60
+# Use ea345321 with mutationAdapters and verify the adapter-inclusive digest.
+at_slots serialize-layout-now05 serialization 28 735 2109 3471 3671 3809 4438
+# Return to the ordinary plan for subsequent trials.
+# Use integration/ from b0d2a4cc with StaticOrders.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from d6baac56.
+at_slots receipt-read-now05 static-orders 60 779 1108 2225 2530 3426 3464 3470 3559 3623 3791 3798 3907 4347 4455 4467
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-receipt-xd05 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" static-orders
+# Start again from b0d2a4cc. Apply only the changes from d6baac56..e246e189 to CollectionViews.kt,
+# compiler_profile_diagnostics.py and compiler_profile_inputs.py.
+at_slots shelf-both-now05 collection-views 110 611 1153 1194 1201 1271 1441 1454 1667 1918 1947 2388 2592 2990 3037 3072 3530 3742 4268 4280 4361 4647
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-equals-xd05 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" collection-views
+# Use integration/ from e9bd2fa6 with PolicyReader.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from 511f8ca2.
+at_slots policy-now05 live-policy 178 321 379 428 467 699 2553 3150 3171 4001 4657
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-policy-xd05 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" live-policy
+# Use ea345321 unchanged.
+at_slots class-size-now05 class-queries 3535
+# Use integration/ from 511f8ca2 with OuterLocal.kt, compiler_oracle_modes.py,
+# compiler_profile_diagnostics.py and compiler_profile_inputs.py from 3a57cc00.
+at_slots outer-rows-now05 outer-local 209 503 1142 1499 1601 2323 2645 3300 4549
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-outer-xd05 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" outer-local
+# Use integration/ from a25fc3c7 with RouteContract.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from 47ba26bb.
+at_slots route-values-now05 route-contract 1409 1424 2322 2390 3094 3323
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-route-mirror-xd05 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-contract
 ```

@@ -21,5 +21,16 @@ fun main() {
     val path = State.events.toList()
     val route = Courier::class.members.single { it.name == "send" }.call(item)
     val format = Format::class.isFinal
-    println("directory|$name:$cold|$closed:$header|$inherited:$path|$route:$format:${State.events}")
+    val loaded = State.events.toList()
+    val kinds = listOf(item::class, Quantity::class, Parcel::class, Route::class).map {
+        "${it.isData}:${it.isFinal}:${it.isAbstract}"
+    }
+    println("directory|$name:$cold|$closed:$header|$inherited:$path|$route:$format:$loaded|$kinds")
+}
+
+abstract class Quantity : Number()
+data class Parcel(val units: Int)
+enum class Route {
+    LOCAL { override val days = 1 };
+    abstract val days: Int
 }

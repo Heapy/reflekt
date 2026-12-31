@@ -231,6 +231,14 @@ class CurrentScoreTest(unittest.TestCase):
         effects = value("rejections", PROFILES["rejections"][-1].replace("[]", "[initialize, default, constructed-19]"))
         self.assertEqual(witness("rejections", effects), "application")
 
+    def test_changed_abstract_flags_need_the_same_constructor_outcomes(self):
+        expected = PROFILES["abstract"][-1]
+        wrong_flag = expected.replace("abstract, sealed", "abstract data, sealed")
+        self.assertNotEqual(wrong_flag, expected)
+        self.assertEqual(witness("abstract", value("abstract", wrong_flag)), "application")
+        wrong_outcome = wrong_flag.replace("required", "abstract")
+        self.assertIsNone(witness("abstract", value("abstract", wrong_outcome)))
+
     def test_traces_exceptions_disagreements_and_failures_are_not_evidence(self):
         from compiler_profile_diagnostics import WIRE
         trace = dict(status="diagnostic_change", witnesses={"REPORT.encodedNames": [WIRE, []]})

@@ -3,9 +3,11 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
 
-from compiler_incremental_score import VERSIONS, measured_profiles, report
+from compiler_control_review import load_dispatch, verify
+from compiler_incremental_score import VERSIONS, bounded_followups, measured_profiles, report
 from compiler_mutation.plan import digest
-from compiler_observability import source_locations
+from compiler_observability import map_sites, source_locations
+from compiler_witness_review import review
 
 
 def inventory(*methods):
@@ -46,10 +48,153 @@ def inspect(base, head, before=(), after=(), **options):
     return report(base, head, ledgers(base, before), ledgers(head, after), **options)
 
 
+class WitnessHistoryTest(unittest.TestCase):
+    def setUp(self):
+        self.head = inventory(("read", "a", "AB"), ("move", "bcde", "CD"), ("target", "f", "EF"))
+        first = inventory(("read", "r", "AB"), ("move", "stuv", "CD"), ("target", "w", "EZ"))
+        second = inventory(("read", "a", "AB"), ("move", "lmno", "CD"), ("target", "p", "XF"))
+        self.sources = [
+            (first, [dict(id=key, witnesses={"reader"}) for key in "rstuvw"], "first"),
+            (second, [dict(id=key, witnesses={"other"}) for key in "alop"], "second"),
+        ]
+        reach = {"reader": {v: [0, 1, 2, 4, 5] for v in VERSIONS}, "other": {v: [0, 1, 2, 3, 5] for v in VERSIONS}}
+        reach["reader"][VERSIONS[-1]].append(3)
+        self.routes = [dict(row, planned=["reader" if row["id"] == "e" else "other"])
+                       for row in map_sites(self.head[0], reach)]
+        self.dispatch = set(reach), self.routes
+
+    def test_schedule_unions_detectors_by_method_on_both_versions_without_credit(self):
+        result = review(self.head, self.sources, self.dispatch)
+        self.assertEqual(result, review(self.head, reversed(self.sources), self.dispatch))
+        self.assertEqual((result["denominator"], result["tracked"]), (6, 5))
+        self.assertEqual(result["schedule"]["counts"], {"scheduled": 3, "omitted": 1, "unavailable": 1})
+        self.assertEqual([row["head"] for row in result["schedule"]["missing"]], ["c", "d"])
+        self.assertNotIn("comparisons", result)
+        self.assertNotIn("score", result)
+        with self.assertRaisesRegex(ValueError, "one combined replay"):
+            review(self.head, self.sources * 2, self.dispatch)
+        with self.assertRaisesRegex(ValueError, "inventory"):
+            review(self.head, self.sources, (self.dispatch[0], self.routes[:-1]))
+
+    def test_candidate_uses_the_frozen_budget_without_changing_merged_outcomes(self):
+        head = inventory(("read", "abcde", "AB"))
+        base = inventory(("read", "rstuv", "AB"))
+        names = ["scope", "abstract"]
+        history = [(base, [dict(id="r", witnesses={"scope"}), dict(id="s", witnesses={"abstract"}),
+                           dict(id="t", witnesses=set(names))], "earlier")]
+        coverage = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        coverage["scope"][VERSIONS[-1]].remove(2)
+        coverage["abstract"][VERSIONS[0]].remove(4)
+        routes = [dict(row, slot=i, planned=["scope" if i == 4 else "abstract"])
+                  for i, row in enumerate(map_sites(head[0], coverage))]
+        dispatch = set(names), routes
+        ledger = []
+        for row in routes:
+            sample = trial(row["id"], "value_change", True, row["planned"][0])
+            ledger.append(dict(row, observations=sample["observations"], credit=sample["credit"]))
+        frozen = review(head, history, dispatch, ledger)
+        compared = review(head, history, dispatch, ledger, planner=(names, 1))
+        routing = compared.pop("routing")
+        self.assertEqual(frozen, compared)
+        self.assertEqual(routing["changed"], {"different_inputs": 3})
+        self.assertEqual([r["id"] for r in routing["restored"]], ["a"])
+        self.assertEqual([r["id"] for r in routing["displaced"]], ["b"])
+        self.assertEqual([r["id"] for r in routing["head_displaced"]], ["a", "b", "d"])
+        self.assertEqual([r["planned"] for r in routes], [["abstract"]] * 4 + [["scope"]])
+        controls = review(head, history, dispatch, planner=(names, 1))
+        self.assertNotIn("head_displaced", controls["routing"])
+        self.assertNotIn("comparisons", controls)
+        with self.assertRaisesRegex(ValueError, "budget"):
+            review(head, history, dispatch, planner=(names, 2))
+        with self.assertRaisesRegex(ValueError, "profiles"):
+            review(head, history, dispatch, planner=(names[:1], 1))
+        with self.assertRaisesRegex(ValueError, "input order"):
+            review(head, history, dispatch, planner=([*names, names[0]], 1))
+        both = [dict(row, planned=[n for n in reversed(names) if n in row["paired"]]) for row in routes]
+        ordered = review(head, history, (set(names), both), planner=(names, 2))["routing"]
+        self.assertEqual(ordered, dict(hybrid=2, changed={"reordered": 3}, restored=[], displaced=[]))
+
+    def test_full_replay_separates_alternatives_errors_and_untested_previous_inputs(self):
+        ledger = []
+        for route, status in zip(self.routes, ["value_change", "compiler_error", "value_change",
+                                               "survived", "survived", "survived"]):
+            profile, = route["planned"]
+            sample = trial(route["id"], status, status == "value_change", profile)
+            ledger.append(dict(route, observations=sample["observations"], credit=sample["credit"]))
+        result = review(self.head, self.sources, self.dispatch, ledger)
+        self.assertEqual(result["comparisons"], {"same_profile": 1, "different_profile": 1,
+                                                "partial_repeat": 2, "not_retried": 1})
+        self.assertEqual([r["head"] for r in result["outstanding"]], ["b", "d", "e"])
+        first = result["outstanding"][0]
+        self.assertEqual(first["trials"], {"other": ["compiler_error"]})
+        self.assertEqual(first["untried"], ["reader"])
+        self.assertEqual(len(first["base"]), 2)
+        with self.assertRaisesRegex(ValueError, "inventory"):
+            review(self.head, self.sources, self.dispatch, ledger[:-1])
+        first_only = review(self.head, self.sources[:1], self.dispatch, ledger)
+        self.assertEqual(first_only["comparisons"]["survived"], 1)
+        ledger[4]["observations"]["reader"]["status"] = "report_error"
+        error = review(self.head, self.sources[:1], self.dispatch, ledger)
+        self.assertEqual(error["comparisons"]["unconfirmed"], 1)
+        self.assertNotIn("survived", error["comparisons"])
+        with self.assertRaisesRegex(ValueError, "schedule"):
+            review(self.head, self.sources, self.dispatch, [dict(ledger[0], planned=[]), *ledger[1:]])
+
+
 class IncrementalScoreTest(unittest.TestCase):
     def setUp(self):
         self.base = inventory(("read", "a", "AB"), ("removed", "b", "CD"))
         self.head = inventory(("read", "a", "AC"), ("added", "cd", "EF"))
+
+    def test_schedule_matches_unchanged_positions_without_transferring_results(self):
+        base = inventory(("read", "abc", "AB"))
+        head = inventory(("read", "def", "AB"), ("extra", "g", "XY"))
+        before = [[trial(key, "value_change", True) for key in "abc"]]
+        # A second detector for the first site is sufficient to keep it on the schedule.
+        before.append([trial("a", "value_change", True, profile="second"), trial("b"), trial("c")])
+        reach = {"reader": {VERSIONS[0]: [0, 1, 2, 3], VERSIONS[1]: [0, 1, 3]},
+                 "second": {v: [0, 1, 2, 3] for v in VERSIONS}}
+        rows = [dict(row, planned=["second"]) for row in map_sites(head[0], reach)]
+        result = inspect(base, head, before, dispatch=(set(reach), rows))
+        self.assertEqual(result["schedule"]["counts"], {"scheduled": 1, "omitted": 1, "unavailable": 1})
+        self.assertEqual(result["schedule"]["missing"], [
+            dict(base="b", head="e", state="omitted", previous=["reader"], paired=["reader"], planned=["second"]),
+            dict(base="c", head="f", state="unavailable", previous=["reader"], paired=[], planned=["second"]),
+        ])
+        self.assertEqual(result["coverage_counts"], {"paired": 3, "one_version": 1})
+        self.assertEqual(result["previous_counts"], {"needs_replay": 3})
+        self.assertEqual(result["paired_pending"], ["g"])
+        self.assertEqual((result["tested"], result["confirmed"], result["score_percent"]), (0, 0, None))
+
+    def test_schedule_disagreement_is_preserved_and_only_replayed_trials_supply_credit(self):
+        reach = {"reader": {v: [0, 1] for v in VERSIONS}}
+        rows = [dict(row, planned=row["paired"]) for row in map_sites(self.head[0], reach)]
+        after = [[trial("a", "value_change", True), trial("c"), trial("d")]]
+        result = inspect(self.base, self.head, after=after, dispatch=(set(reach), rows))
+        self.assertEqual((result["confirmed"], result["tested"]), (1, 1))
+        self.assertEqual(result["changed_coverage_counts"], {"paired": 1, "mixed": 1, "no_hits": 1})
+        self.assertEqual(result["sites"][1]["coverage"]["mixed_profiles"], ["reader"])
+        with self.assertRaisesRegex(ValueError, "inventory mismatch"):
+            inspect(self.base, self.head, dispatch=(set(reach), rows[:-1]))
+        rows[0]["paired"] = []
+        with self.assertRaisesRegex(ValueError, "two K2 controls"):
+            inspect(self.base, self.head, dispatch=(set(reach), rows))
+
+    def test_dispatch_requires_a_separate_checkout_and_pinned_full_hybrid_manifest(self):
+        with TemporaryDirectory() as temp:
+            folder = Path(temp)
+            with self.assertRaisesRegex(ValueError, "separate trusted"):
+                load_dispatch("plan", folder, folder, "bundle")
+            request = dict(schema=1, purpose="current-hybrid", options={"hybrid": 4}, original=None)
+            path = folder / "manifest.json"
+            path.write_text(json.dumps(request))
+            with self.assertRaisesRegex(ValueError, "pinned"):
+                verify(folder, "different", "plan")
+            for key, value in [("pilot_sites", ["a"]), ("pilot", 4), ("max_sites", 1), ("per_site", 1)]:
+                data = dict(request, options={"hybrid": 4, key: value})
+                path.write_text(json.dumps(data))
+                with self.assertRaisesRegex(ValueError, "full hybrid"):
+                    verify(folder, digest(data), "plan")
 
     def test_one_changed_version_includes_the_entire_method_despite_matching_id(self):
         result = inspect(self.base, self.head)
@@ -142,6 +287,110 @@ class IncrementalScoreTest(unittest.TestCase):
         ])
         self.assertEqual((result["denominator"], result["confirmed"], result["tested"]), (3, 1, 2))
         self.assertIsNone(result["score_percent"])
+
+    def test_pilots_never_retest_a_pair_or_suggest_a_witness_or_conflicting_control(self):
+        first = [trial("a", "value_change", True), trial("c", "compiler_error"), trial("d", reached=VERSIONS)]
+        keys = [trial(k, profile="keys", reached=VERSIONS) for k in "acd"]
+        second = [trial("a"), trial("c"), trial("d", reached=VERSIONS[:1])]
+        result = inspect(self.base, self.head, after=[first, keys, second])
+        original = json.dumps(result)
+        proposal = bounded_followups(result["sites"], 2, 20)
+        self.assertEqual(proposal["pilots"], [dict(profile="keys", pilot_sites=["d", "c"])])
+        self.assertEqual(proposal["methods"], 1)
+        self.assertEqual(json.dumps(result), original)
+
+    def test_pilots_require_stable_paired_controls_and_positive_limits(self):
+        left = [trial(k, profile="keys", reached=VERSIONS[:1]) for k in "acd"]
+        right = [trial("a", profile="keys", reached=VERSIONS[1:]), trial("c", profile="keys"),
+                 trial("d", profile="keys")]
+        slots = [trial("a", profile="slots"), trial("c", profile="slots", reached=VERSIONS[1:]),
+                 trial("d", profile="slots")]
+        rows = inspect(self.base, self.head, after=[left, right, slots])["sites"]
+        self.assertEqual(bounded_followups(rows, 1, 6)["pilots"], [])
+        for limits in [(0, 1), (2, -1)]:
+            with self.assertRaises(ValueError):
+                bounded_followups(rows, *limits)
+
+    def test_pilots_select_distinct_methods_then_scarce_pairs_independent_of_row_order(self):
+        full = [trial(k, profile="keys", reached=VERSIONS) for k in "acd"]
+        extra = [trial(k, profile="slots", reached=VERSIONS if k == "c" else ()) for k in "acd"]
+        rows = inspect(self.base, self.head, after=[full, extra])["sites"]
+        proposal = bounded_followups(rows, 1, 5)
+        self.assertEqual(proposal, bounded_followups(rows[::-1], 1, 5))
+        self.assertEqual(proposal, dict(profile_limit=1, marked_limit=5, eligible=3, selected=2, methods=2,
+                                        unavailable_profiles=[],
+                                        marked_passes=4, pilots=[dict(profile="keys", pilot_sites=["a", "d"])]))
+        rows[2]["method"] = (*rows[1]["method"][:2], "(I)Z")
+        self.assertEqual(bounded_followups(rows, 1, 6)["methods"], 3)
+
+    def test_pilot_pass_limits_include_both_k2s_history_edits_and_multi_unit_inputs(self):
+        samples = [[trial(k, profile=name, reached=VERSIONS if k == key else ()) for k in "acd"]
+                   for name, key in [("header-history", "a"), ("parent-rows", "c")]]
+        rows = inspect(self.base, self.head, after=samples)["sites"]
+        self.assertEqual(bounded_followups(rows, 2, 5)["eligible"], 0)
+        self.assertEqual(bounded_followups(rows, 1, 14)["pilots"], [dict(profile="parent-rows", pilot_sites=["c"])])
+        self.assertEqual(bounded_followups(rows, 2, 13)["selected"], 1)
+        self.assertEqual(bounded_followups(rows, 2, 14)["marked_passes"], 14)
+
+    def test_pilots_reuse_hybrid_preferences_once_per_site(self):
+        head = inventory(("dispatchBridge", "ab", "AA"))
+        for site in head[0]["sites"]:
+            for target in site["targets"].values():
+                target["path"] = "InterfaceBridge.kt"
+        suite = [trial(k, profile="suite", reached=VERSIONS) for k in "ab"]
+        args = [trial("a", profile="binary-arguments", reached=VERSIONS),
+                trial("b", "survived", profile="binary-arguments")]
+        rows = inspect(self.base, head, after=[suite, args])["sites"]
+        self.assertEqual(bounded_followups(rows, 2, 8)["pilots"], [
+            dict(profile="binary-arguments", pilot_sites=["a"]), dict(profile="suite", pilot_sites=["b"])])
+
+    def test_pilots_avoid_dispatch_pairs_without_removing_them_from_the_inventory(self):
+        reach = {"slots": {v: [0, 1, 2] for v in VERSIONS}, "keys": {v: [0, 1] for v in VERSIONS}}
+        rows = [dict(row, planned=["slots"]) for row in map_sites(self.head[0], reach)]
+        rows[1]["planned"] = ["keys"]
+        before = [[trial("a", "value_change", True, profile="slots"), trial("b")]]
+        dispatch = set(reach), rows
+        result = inspect(self.base, self.head, before, dispatch=dispatch, suggest_pilots=(2, 4))
+        suggestion = result.pop("suggestion")
+        self.assertEqual(result, inspect(self.base, self.head, before, dispatch=dispatch))
+        self.assertEqual(result["paired_pending"], list("acd"))
+        self.assertEqual(suggestion["scheduled_pairs_skipped"], 3)
+        self.assertEqual(suggestion["pilots"], [
+            dict(profile="keys", pilot_sites=["a"]), dict(profile="slots", pilot_sites=["c"])])
+        for row in rows:
+            row["planned"] = row["paired"]
+        exhausted = inspect(self.base, self.head, before, dispatch=dispatch, suggest_pilots=(2, 4))
+        self.assertEqual(exhausted["suggestion"]["pilots"], [])
+        self.assertEqual(exhausted["suggestion"]["scheduled_pairs_skipped"], 5)
+
+    def test_retired_inputs_remain_in_followups_but_cannot_be_scheduled(self):
+        samples = [[trial(k, profile="retired", reached=VERSIONS) for k in "acd"]]
+        result = inspect(self.base, self.head, after=samples)
+        proposal = bounded_followups(result["sites"], 2, 10)
+        self.assertEqual(proposal["unavailable_profiles"], ["retired"])
+        self.assertEqual(proposal["pilots"], [])
+        self.assertEqual(result["followups"], [dict(profile="retired", pending=list("acd"), alternatives=[])])
+
+    def test_base_credit_only_guides_selection_in_the_same_method_and_operator(self):
+        base = inventory(("read", "a", "AB"))
+        head = inventory(("read", "z", "CB"))
+        credited = [trial("a", "value_change", True, profile="slots")]
+        conflict = [trial("a", "survived", profile="slots")]
+        controls = [[trial("z", profile=name, reached=VERSIONS)] for name in ("keys", "slots")]
+
+        def choice(before):
+            report = inspect(base, head, before, controls, suggest_pilots=(1, 2))
+            suggestion = report.pop("suggestion")
+            self.assertEqual(report, inspect(base, head, before, controls))
+            self.assertEqual((report["tested"], report["confirmed"]), (0, 0))
+            return suggestion["pilots"]
+
+        default = [dict(profile="keys", pilot_sites=["z"])]
+        self.assertEqual(choice([]), default)
+        self.assertEqual(choice([credited]), [dict(profile="slots", pilot_sites=["z"])])
+        self.assertEqual(choice([credited, conflict]), default)
+        head[0]["sites"][0]["operation"] = "boolean-test"
+        self.assertEqual(choice([credited]), default)
 
     def test_changed_coverage_distinguishes_unmeasured_disjoint_single_and_empty_inputs(self):
         empty = inspect(self.base, self.head)

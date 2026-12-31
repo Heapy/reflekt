@@ -139,31 +139,62 @@ class ProfileRoutesTest(unittest.TestCase):
             "QuerySpecialization.specialize": "compatibility exact-lookup hidden links",
             "QuerySpecialization.creation": "rejections jvm-factories hidden creation-full",
             "ReflectionLowering.visitCall": "compatibility migration handles links",
+            "ReflectionLowering.analyzeLiteral": "compatibility migration compound handles",
+            "MemberGenerator.callerFlags": "admissions manifests actions access-grants",
             "ReflectionOperation.getMayFallback": "access-grants accessors lite-shadow revoked-defaults",
             "IncrementalFacts.blocks": "stored private-table local-rows scope",
+            "IncrementalFacts.blockedQueries": "stored private-table parent-rows local-rows",
             "IncrementalFacts.publish": "creator-rows binary-slots parent-rows scope",
-            "GenericTokens.classToken": "java-arrays generic definite receiver-types",
+            "IncrementalFacts.record": "menu-registry binary-slots marker-edges parent-rows",
+            "MetadataBatches.batchHelpers": "chart-labels payload wide-signature partitions",
+            "MetadataGenerator.emitEnumStatics": "array-roles route-order member-contract defaults",
+            "GenericTokens.classToken": "generic collection-views generic-registry java-arrays",
             "GenericTokens.declare": "generic generic-registry generic-key definite",
             "GenericTokens.signatureToken": "generic generic-registry generic-key definite",
+            "SharedReferences.supported": "keys catalog-keys ticket-keys handles",
+            "SharedReferences.isSimpleOwner": "keys catalog-keys ticket-keys handles",
             "ParentGenerator.lower": "packet-edges job-index hierarchy compatibility",
             "CallableAnalyzer.getSingle": "job-index unindexed-members exact-lookup related",
             "CallableAnalyzer.analyzeCallables": "unindexed-members job-index related-indexed hidden",
             "ClassEmission.getEmittedByMembers": "unindexed-members job-index exact-lookup accessors",
-            "CallableMetadataGenerator.registrationFlags": "member-contract intersections route-registry slots",
-            "CallableMetadataGenerator.emitAnyMethod": "member-contract intersections route-registry slots",
-            "CallableMetadataGenerator.emitFull": "catalog-keys facts platform-types route-registry",
+            "CallableMetadataGenerator.registrationFlags": "member-contract intersections route-registry array-roles",
+            "CallableMetadataGenerator.generate": "member-contract intersections route-registry slots",
+            "CallableMetadataGenerator.emitAnyMethod": "member-contract courier-calls intersections route-registry",
+            "CompactMetadata.hasStandardAnyParameters": "courier-calls slots defaults bridges",
+            "CallableMetadataGenerator.emitFull": "catalog-keys facts class-queries platform-types",
+            "CallableMetadataGenerator.emitParameters$lambda$2": "binary-arguments dispatch-orders slots defaults",
+            "CallableMetadataGenerator.emitParameter": "member-contract erased-gauges slots defaults",
+            "ParameterLayout.differentErasure": "erased-gauges numeric-slots platform-types kotlin-relays",
+            "ParameterLayout.modifierBits": "route-order static-orders lite-parents actions",
+            "ParameterLayout.hasPropertyShape": "bindings reified route-order restricted",
+            "ParameterLayout.unboxesValue": "ticket-sales parcel-rates slots reified",
+            "ParameterLayout.hasContextSlots": "slots reified route-order bridges",
+            "ParameterLayout.isStaticObjectProperty": "gate-settings serialization slots binary-arguments",
+            "ParameterLayout.getImplicitDispatchReceiver": "serialization slots reified bridges",
+            "ParameterLayout.getReflectionParameters": "serialization slots reified bridges",
+            "AnnotationGenerator.defaultValue": "invoice-defaults spelling defaults binary-arrays",
+            "InvokerGenerator.kotlinCall": "omissions dispatch-orders masks slots",
             "MetadataGenerator.generate": "generic-registry local-rows array-roles slots",
             "MetadataGenerator.generate$lambda$0": "generic-registry local-rows array-roles slots",
             "MemberGenerator.annotations": "release-marks post-arguments archived-annotations member-contract",
             "MemberGenerator.memberAnnotations": "mail-annotations batch-fields release-marks static-orders",
-            "AnnotationAccess.needsAnnotationScan": "mail-annotations gate-settings batch-fields release-marks",
-            "AnnotationAccess.needsAnnotationScan$lambda$0$loadsEnum": "mail-annotations gate-settings batch-fields release-marks",
-            "AnnotationAccess.loadsEnum": "mail-annotations gate-settings batch-fields release-marks",
-            "MetadataGenerator.emitFieldAnnotations": "mail-annotations batch-fields release-marks static-orders",
-            "MetadataGenerator.emitFieldAnnotations$lambda$1": "mail-annotations batch-fields release-marks static-orders",
+            "AnnotationAccess.needsAnnotationScan": "mail-annotations station-labels gate-settings batch-fields",
+            "AnnotationAccess.needsAnnotationScan$lambda$0$loadsEnum": "mail-annotations station-labels gate-settings batch-fields",
+            "AnnotationAccess.loadsEnum": "mail-annotations station-labels gate-settings batch-fields",
+            "AnnotationAccess.annotationFields$lambda$0$collect": "station-labels batch-fields mail-annotations static-orders",
+            "AnnotationAccess.hasNestedHeaders": "store-providers service-discovery creator-rows defaults",
+            "AnnotationAccess.mayInitializeEnum": "mail-annotations store-providers static-orders release-marks",
+            "AnnotationAccess.hasStaticAnnotations$copied": "station-labels batch-fields mail-annotations static-orders",
+            "MetadataGenerator.emitFieldAnnotations": "mail-annotations batch-fields station-labels release-marks",
+            "MetadataGenerator.emitFieldAnnotations$lambda$1": "mail-annotations batch-fields station-labels release-marks",
             "MemberGenerator.callables": "unindexed-members exact-lookup bindings accessors",
             "CallableAnalyzer.constructorsFor": "unindexed-members related-indexed restricted hidden",
             "TypeAnalyzer.branches": "packet-edges compatibility links hierarchy",
+            "ParentGenerator.live": "compatibility channels inherited links",
+            "ParentGenerator.erased": "hierarchy channels generic inherited",
+            "TypeAnalyzer.hasTypeMarkers": "receiver-types route-order hierarchy generic",
+            "ParentGenerator.typeToken": "receiver-types channels hierarchy generic",
+            "ParentGenerator.markedEdge$lambda$0": "receiver-types channels hierarchy generic",
             "TypeAnalyzer.hasFlexibleArrayElements": "java-arrays generic platform-types receiver-types",
             "TypeAnalyzer.containsFlexibleArray": "java-arrays generic platform-types receiver-types",
             "AnnotationGenerator.instance": "live-policy hub-upgrade schema-update array-roles",
@@ -172,7 +203,8 @@ class ProfileRoutesTest(unittest.TestCase):
             "InterfaceBridge.dispatchBridge": "binary-arguments depot-routes stock-levels actions",
             "InterfaceBridge.dispatchBridge$lambda$1$0": "binary-arguments depot-routes stock-levels actions",
             "InheritedDeclaration.classDeclaration": "method-owners courier-calls binary-arguments erased-gauges",
-            "InheritedDeclaration.physicalDeclaration": "method-owners courier-calls binary-arguments erased-gauges",
+            "InheritedDeclaration.matchesDescriptor": "courier-calls method-owners archived-annotations erased-gauges",
+            "InheritedDeclaration.physicalDeclaration": "method-owners courier-calls stamp-methods binary-arguments",
             "ParameterLayout.invocationTarget": "erased-gauges method-owners numeric-slots kotlin-relays",
             "InheritedDeclaration.descriptor": "archived-annotations binary-arguments flag-board extension-annotations",
             "InheritedDeclaration.argumentDescriptor": "archived-annotations binary-arguments transfers extension-annotations",
@@ -182,17 +214,46 @@ class ProfileRoutesTest(unittest.TestCase):
             "AnnotationGenerator.initialize": "market-local market-refresh live-policy array-roles",
             "AnnotationGenerator.overriddenDefaults": "market-local market-refresh live-policy array-roles",
             "AnnotationAccess.mayOmitEnum": "enum-layers market-local array-roles market-refresh",
+            "AnnotationAccess.constructor": "class-queries local-rows array-roles defaults",
+            "ClassAnalyzer.isRuntimeAnnotation": "class-queries array-roles defaults spelling",
+            "ClassAnalyzer.annotationConstructor": "nested-defaults array-roles defaults spelling",
+            "ClassAnalyzer.hasPrivateOwner": "local-rows related-indexed abstract columns",
+            "ClassAnalyzer.hasPrivateOwner$lambda$1": "local-rows related-indexed abstract columns",
             "AnnotationAccess.needsInitialization": "enum-layers market-local array-roles market-refresh",
             "AnnotationGenerator.visitExpression": "hub-upgrade indexed-layout spelling binary-arrays",
             "AnnotationAccess.hasAnnotationFactory": "schema-update indexed-layout hub-upgrade defaults",
             "AnnotationFactory.annotationFactory": "schema-update indexed-layout hub-upgrade defaults",
+            "MetadataGenerator.emitDefaults": "live-policy defaults route-contract array-roles",
+            "AnnotationFactory.orderedDefaults$lambda$0": "live-policy defaults route-contract array-roles",
+            "AnnotationInstance.generate": "array-roles spelling route-contract defaults",
             "AnnotationFactory.elementReader": "indexed-layout hub-upgrade invoice-defaults schema-update",
             "AnnotationFactory.prepareDefaults": "indexed-layout hub-upgrade invoice-defaults schema-update",
+            "IndexScope.missingInternals": "internal-paths menu-registry related-indexed inherited",
+            "IndexScope.overridingDeclarations": "internal-paths menu-registry related-indexed inherited",
+            "MetadataGenerator.emitRows": "menu-registry slots defaults bridges",
+            "MetadataGenerator.emitClassFacts": "route-order slots defaults bridges",
+            "MetadataGenerator.emitRows$lambda$1": "menu-registry slots defaults bridges",
+            "MetadataGenerator.emitValueArguments": "invoice-defaults defaults store-providers batch-fields",
+            "MetadataGenerator.emitProperty": "member-contract menu-registry slots reified",
+            "IndexGenerator.annotationNames": "print-registry partitions scope settings",
             "IndexGenerator.generatePart": "partitions settings scope catalog-keys",
             "Discovery.generate": "partitions scope settings catalog-keys",
             "LiteralAnalyzer.analyze": "jvm-factories creation-full rejections feature-flags",
+            "LiteralAnalyzer.indexCovers": "related-indexed bindings factory-keys unindexed-members",
+            "MemberGenerator.companion": "compatibility pickup class-queries serialization",
+            "CallableMetadataGenerator.register": "static-orders mail-annotations slots defaults",
+            "FileInitialization.initializationEntry": "publish-order defaults compound abstract",
+            "FileInitialization.prepareStaticArguments": "defaults publish-order static-orders post-arguments",
+            "FileInitialization.inInitializedFile": "publish-order post-arguments abstract compound",
+            "ReferenceGenerator.checkValueArguments": "defaults ticket-sales parcel-rates handles",
+            "CompilerSymbols.arrayHashes_delegate$lambda$0": "annotation-keys histogram-keys transit-labels array-roles",
+            "CompilerSymbols.arrayHashes_delegate$lambda$0$0": "annotation-keys histogram-keys transit-labels array-roles",
         }
         additional = [
+            ("CallableMetadataGenerator.emitFull", "catalog-keys facts platform-types route-registry"),
+            ("IncrementalFacts.publish", "creator-rows marker-edges private-table binary-slots"),
+            ("ReflectionLowering.visitCall", "compatibility migration exact-lookup compound"),
+            ("TypeAnalyzer.branches", "packet-edges channels compatibility links"),
             ("AnnotationGenerator.argumentsOf", "live-policy parcel-order offer-page schema-update"),
             ("AnnotationGenerator.instance", "live-policy hub-upgrade offer-page schema-update"),
             ("IndexGenerator.generatePart", "partitions settings print-registry scope"),
@@ -214,6 +275,32 @@ class ProfileRoutesTest(unittest.TestCase):
                 self.assertEqual([row["planned"] for row in rows],
                                  [[first, "suite", second, last] for last in (third, alternate, alternate)])
 
+    def test_prefer_specific_binary_inputs_only_when_reached_on_both_versions(self):
+        for source, method, preferred, other in [
+            ("ReflectionOrder.kt", "sortMembers", "route-order", "abstract"),
+            ("MemberOrder.kt", "getMembersByMetadataName", "route-order", "accessors"),
+            ("IndexScope.kt", "hiddenMember", "menu-registry", "actions"),
+            ("IndexGenerator.kt", "annotationNames", "print-registry", "annotation-keys"),
+            ("ParameterLayout.kt", "getImplicitDispatchReceiver", "serialization", "actions"),
+            ("ParameterLayout.kt", "getReflectionParameters", "serialization", "binary-arguments"),
+            ("AnnotationGenerator.kt", "defaultValue", "invoice-defaults", "indexed-layout"),
+            ("MemberGenerator.kt", "optionalValue", "column-labels", "abstract"),
+            ("QuerySpecialization.kt", "stable", "factory-keys", "links"),
+            ("QuerySpecialization.kt", "guardedMembers", "replacement", "links"),
+        ]:
+            with self.subTest(method=method):
+                names = [other, preferred, "suite"]
+                hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+                for i, v in enumerate(VERSIONS, 1):
+                    hits[preferred][v].remove(i)
+                for site in self.plan["sites"][:3]:
+                    site["method"] = method
+                    for target in site["targets"].values():
+                        target["path"] = source
+                rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
+                self.assertEqual([r["planned"] for r in rows[:3]],
+                                 [[preferred, "suite"], ["suite", other], ["suite", other]])
+
     def test_member_coverage_checks_constructor_completeness_with_source_and_binary_parents(self):
         names = ["actions", "internal-paths", "parent-rows", "local-rows", "slots", "defaults", "bridges"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
@@ -226,10 +313,44 @@ class ProfileRoutesTest(unittest.TestCase):
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
         self.assertEqual([row["planned"] for row in table[:3]], [
-            ["slots", "defaults", "bridges"], ["internal-paths", "parent-rows", "local-rows"],
+            ["local-rows", "slots", "defaults"], ["local-rows", "internal-paths", "parent-rows"],
             ["internal-paths", "parent-rows", "actions"],
         ])
         self.assertEqual(table[3]["planned"][0], "actions")
+
+    def test_partial_provider_queries_keep_the_constructor_and_declared_member_controls(self):
+        names = ["slots", "defaults", "menu-registry", "local-rows", "route-registry", "member-contract", "suite"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["menu-registry"][VERSIONS[-1]].remove(4)
+        for site, method in zip(self.plan["sites"], ["mask", "emitMembers", "record", "markComplete", "mask"]):
+            for target in site["targets"].values():
+                target["path"] = "MetadataGenerator.kt"
+            site["method"] = method
+        rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in rows[:5]], [
+            ["menu-registry", "suite", "local-rows", "slots"],
+            ["member-contract", "suite", "menu-registry", "route-registry"],
+            ["menu-registry", "suite", "slots", "defaults"],
+            ["menu-registry", "suite", "slots", "defaults"],
+            ["local-rows", "suite", "slots", "defaults"],
+        ])
+
+    def test_primary_and_secondary_constructor_selection_precedes_invocation_on_paired_hits(self):
+        names = ["slots", "menu-registry", "defaults", "member-contract", "suite"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["menu-registry"][VERSIONS[0]].remove(2)
+        methods = ["emitConstructors", "emitConstructors$lambda$0", "emitConstructors", "emitProperty"]
+        for site, method in zip(self.plan["sites"], methods):
+            for target in site["targets"].values():
+                target["path"] = "MetadataGenerator.kt"
+            site["method"] = method
+        rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in rows[:4]], [
+            ["menu-registry", "suite", "member-contract", "slots"],
+            ["menu-registry", "suite", "member-contract", "slots"],
+            ["member-contract", "suite", "slots", "defaults"],
+            ["member-contract", "suite", "menu-registry", "slots"],
+        ])
 
     def test_incomplete_inherited_groups_require_both_versions_to_read_parent_rows(self):
         names = ["hidden", "stored", "parent-rows"]
@@ -258,10 +379,13 @@ class ProfileRoutesTest(unittest.TestCase):
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
         self.assertEqual([row["planned"] for row in table], [
-            ["creator-rows", "suite", "binary-slots"], ["creator-rows", "suite", "binary-slots"],
-            ["creator-rows", "suite", "stored"], ["binary-slots", "suite", "private-table"],
+            ["creator-rows", "suite", "binary-slots"], ["creator-rows", "suite", "private-table"],
+            ["creator-rows", "suite", "stored"], ["private-table", "suite", "binary-slots"],
             ["stored", "suite", "private-table"],
         ])
+        hits["private-table"][VERSIONS[0]].remove(1)
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual(table[1]["planned"], ["creator-rows", "suite", "binary-slots"])
 
     def test_indexed_hidden_members_still_check_unindexed_queries(self):
         names = ["hidden", "private-table", "stored", "binary-slots"]
@@ -273,7 +397,10 @@ class ProfileRoutesTest(unittest.TestCase):
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:4]],
-                         [["stored"], ["stored"], ["private-table"], ["binary-slots"]])
+                         [["stored"], ["stored"], ["private-table"], ["private-table"]])
+        hits["private-table"][VERSIONS[-1]].remove(3)
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual(table[3]["planned"], ["binary-slots"])
 
     def test_literal_class_checks_dsl_owners_and_binary_array_literals_separately(self):
         names = ["related-indexed", "binary-layout", "dsl-owners"]
@@ -343,10 +470,20 @@ class ProfileRoutesTest(unittest.TestCase):
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
         self.assertEqual([row["planned"] for row in table[:3]], [
-            ["actions", "suite", "receiver-types", "static-orders"],
+            ["static-orders", "suite", "actions", "receiver-types"],
             ["mail-annotations", "suite", "release-marks", "static-orders"],
             ["actions", "suite", "receiver-types", "slots"],
         ])
+        hits["lite-parents"] = {v: [0, 2] for v in VERSIONS}
+        hits["lite-parents"][VERSIONS[-1]].remove(2)
+        updated = route(self.plan, hits, self.previous, [*names, "lite-parents"], shards=1, hybrid=4)
+        self.assertEqual(updated[0]["planned"], ["static-orders", "suite", "lite-parents", "actions"])
+        self.assertEqual(updated[2]["planned"], table[2]["planned"])
+        hits["route-order"] = {v: [0, 2] for v in VERSIONS}
+        hits["route-order"][VERSIONS[-1]].remove(2)
+        forms = route(self.plan, hits, self.previous, [*names, "lite-parents", "route-order"], shards=1, hybrid=4)
+        self.assertEqual(forms[0]["planned"], ["route-order", "suite", "static-orders", "lite-parents"])
+        self.assertEqual(forms[2]["planned"], table[2]["planned"])
 
     def test_four_inputs_cover_constructor_and_operation_diagnostics(self):
         names = ["suite", "links", "enums", "dispatch", "compound", "origin-queries", "packet-edges",
@@ -365,14 +502,14 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in rows], [
             ["abstract", "suite", "creator-rows", "related-indexed"],
             ["compatibility", "suite", "creator-rows", "links"],
-            ["related-indexed", "suite", "hidden", "rejections"],
+            ["hidden", "suite", "rejections", "creator-rows"],
             ["dispatch", "suite", "packet-edges", "enums"],
             ["origin-queries", "suite", "compound", "links"],
         ])
         self.plan["sites"][3]["method"] = "extension"
         hits["rejections"][VERSIONS[-1]].remove(2)
         rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
-        self.assertEqual(rows[2]["planned"], ["related-indexed", "suite", "hidden", "creation"])
+        self.assertEqual(rows[2]["planned"], ["hidden", "suite", "creator-rows", "related-indexed"])
         self.assertEqual(rows[3]["planned"], ["dispatch", "suite", "packet-edges", "enums"])
 
     def test_nested_arguments_complement_direct_constructor_calls_with_paired_coverage(self):
@@ -425,8 +562,11 @@ class ProfileRoutesTest(unittest.TestCase):
             site["method"] = method
         rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
         self.assertEqual([row["planned"] for row in rows], [
-            ["service-discovery", "suite", "class-queries", last]
-            for last in ("published-types", "release-parents", "shelf", "published-types", "shelf")
+            ["service-discovery", "suite", "release-parents", "published-types"],
+            ["service-discovery", "suite", "release-parents", "class-queries"],
+            ["service-discovery", "suite", "class-queries", "shelf"],
+            ["service-discovery", "suite", "class-queries", "published-types"],
+            ["service-discovery", "suite", "class-queries", "shelf"],
         ])
 
     def test_release_parents_only_join_class_queries_with_two_sided_coverage(self):
@@ -441,12 +581,28 @@ class ProfileRoutesTest(unittest.TestCase):
                 target["path"] = owner + ".kt"
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
-        self.assertEqual([row["planned"] for row in table[:3]],
-                         [["service-discovery", "suite", "class-queries", "release-parents"]] * 2
-                         + [["service-discovery", "suite", "class-queries", "replacement"]])
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["service-discovery", "suite", "release-parents", "class-queries"],
+            ["replacement", "suite", "class-queries", "service-discovery"],
+            ["service-discovery", "suite", "class-queries", "replacement"],
+        ])
+
+    def test_dynamic_class_flags_complement_creation_only_for_paired_hierarchies(self):
+        names = ["creator-rows", "related-indexed", "release-parents", "abstract", "suite"]
+        hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
+        hits["release-parents"][VERSIONS[0]].remove(1)
+        for site in self.plan["sites"][:2]:
+            for target in site["targets"].values():
+                target["path"] = "ClassAnalyzer.kt"
+            site["method"] = "modifierBits"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:2]], [
+            ["abstract", "suite", "creator-rows", "release-parents"],
+            ["abstract", "suite", "creator-rows", "related-indexed"],
+        ])
 
     def test_excluded_companions_are_exercised_from_a_separate_module_when_paired(self):
-        names = ["classes", "compatibility", "pickup", "suite", "published-defaults"]
+        names = ["classes", "compatibility", "pickup", "suite", "published-defaults", "creator-rows"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
         hits["pickup"][VERSIONS[-1]].remove(4)
         for site, (owner, method) in zip(self.plan["sites"], [
@@ -457,9 +613,18 @@ class ProfileRoutesTest(unittest.TestCase):
                 target["path"] = owner + ".kt"
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
-        self.assertEqual([row["planned"] for row in table[:5]],
-                         [["pickup", "suite", "compatibility", "classes"]] * 4
-                         + [["compatibility", "suite", "classes", "published-defaults"]])
+        self.assertEqual([row["planned"] for row in table[:5]], [
+            ["pickup", "suite", "compatibility", "classes"],
+            ["pickup", "suite", "compatibility", "classes"],
+            ["pickup", "suite", "published-defaults", "creator-rows"],
+            ["pickup", "suite", "compatibility", "classes"],
+            ["compatibility", "suite", "classes", "published-defaults"],
+        ])
+        self.plan["sites"][1]["method"] = "getAnnotationAccessor"
+        hits["published-defaults"][VERSIONS[-1]].remove(2)
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual(table[1]["planned"][0], "published-defaults")
+        self.assertEqual(table[2]["planned"], ["pickup", "suite", "creator-rows", "compatibility"])
 
     def test_overload_headers_only_select_the_excluded_query_with_paired_hits(self):
         names = ["pickup", "shelf", "freight", "suite", "published-types"]
@@ -527,8 +692,9 @@ class ProfileRoutesTest(unittest.TestCase):
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
         self.assertEqual([row["planned"] for row in table[:5]],
-                         [["service-discovery", "suite", "class-queries", "replacement"]] * 4
-                         + [["class-queries", "suite", "replacement"]])
+                         [["service-discovery", "suite", "class-queries", "replacement"]] * 3
+                         + [["replacement", "suite", "class-queries", "service-discovery"],
+                            ["class-queries", "suite", "replacement"]])
 
     def test_changed_binary_markers_complement_local_annotation_reads(self):
         names = ["post-arguments", "release-marks", "enum-layers", "mail-annotations", "suite"]
@@ -602,6 +768,18 @@ class ProfileRoutesTest(unittest.TestCase):
             ["delivery-draft", "suite", "publish-order"], ["delivery-draft", "suite", "publish-order"],
             ["publish-order", "suite", "masks"], ["omissions", "suite", "masks"],
         ])
+
+    def test_wide_inherited_defaults_use_value_class_projection_only_on_paired_hits(self):
+        names = ["masks", "suite", "bill-totals"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["bill-totals"][VERSIONS[-1]].remove(1)
+        for site, method in zip(self.plan["sites"], ["inheritedArguments", "inheritedArguments", "continuation"]):
+            for target in site["targets"].values():
+                target["path"] = "InvokerGenerator.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:3]],
+                         [["bill-totals", "suite", "masks"], ["masks", "suite"], ["masks", "suite", "bill-totals"]])
 
     def test_default_dispatch_retains_the_suspend_boundary_when_only_masks_hits(self):
         names = ["masks", "omissions", "suite"]
@@ -866,6 +1044,14 @@ class ProfileRoutesTest(unittest.TestCase):
             ["java-history", "suite", "origin-queries"], ["suite", "origin-queries", "module"],
             ["scope", "suite", "hidden"],
         ])
+        # A factory fallback can also reach the member checks. Preserve their earlier witnesses.
+        names.append("factory-keys")
+        hits["factory-keys"] = {v: [0, 1, 2] for v in VERSIONS}
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["java-history", "suite", "factory-keys"], ["factory-keys", "suite", "origin-queries"],
+            ["scope", "suite", "hidden"],
+        ])
 
     def test_only_a_second_compilation_can_observe_a_replaced_parent(self):
         names = ["scope", "replacement", "derivations", "suite"]
@@ -877,6 +1063,21 @@ class ProfileRoutesTest(unittest.TestCase):
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:3]], [["replacement"], ["scope"], ["replacement"]])
+
+    def test_lite_parents_complement_class_queries_only_for_paired_class_flags(self):
+        names = ["lite-parents", "suite", "published-types", "class-queries", "service-discovery", "replacement"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["lite-parents"][VERSIONS[-1]].remove(1)
+        for i, site in enumerate(self.plan["sites"][:3]):
+            for target in site["targets"].values():
+                target["path"] = "IndexScope.kt" if i < 2 else "AnnotationAccess.kt"
+            site["method"] = "classModifiers" if i < 2 else "inspectHierarchy"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["lite-parents", "suite", "replacement", "class-queries"],
+            ["replacement", "suite", "class-queries", "service-discovery"],
+            ["service-discovery", "suite", "published-types", "class-queries"],
+        ])
 
     def test_marker_edges_keep_the_replaced_parent_as_an_independent_input(self):
         names = ["scope", "replacement", "suite", "marker-edges"]
@@ -904,7 +1105,7 @@ class ProfileRoutesTest(unittest.TestCase):
 
     def test_member_origins_complement_constructor_and_parameter_observers(self):
         names = ["suite", "scope", "inherited", "hidden", "origin-queries", "jvm-factories", "related-indexed",
-                 "method-parameters", "method-owners", "mixer"]
+                 "method-parameters", "method-owners", "mixer", "internal-paths"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
         hits["origin-queries"][VERSIONS[-1]].remove(1)
         sites = [("IndexScope", "origin"), ("IndexScope", "indexed"), ("IndexScope", "inCurrentModule"),
@@ -917,10 +1118,13 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table], [
             ["origin-queries", "suite", "scope", "inherited"],
             ["scope", "suite", "inherited", "hidden"],
-            ["inherited", "suite", "hidden", "origin-queries"],
+            ["origin-queries", "suite", "hidden", "internal-paths"],
             ["jvm-factories", "suite", "related-indexed", "origin-queries"],
             ["method-parameters", "suite", "mixer", "origin-queries"],
         ])
+        hits["hidden"][VERSIONS[-1]].remove(2)
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual(table[2]["planned"], ["origin-queries", "suite", "internal-paths", "inherited"])
 
     def test_unindexed_parent_and_companion_only_use_compatible_full_observers(self):
         names = ["inherited", "links", "compatibility", "suite"]
@@ -1138,7 +1342,37 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]],
                          [["actions", "suite", "receiver-types"]] * 2 + [["actions", "suite", "slots"]])
 
-    def test_inherited_array_bounds_require_both_versions_and_keep_the_java_array_route(self):
+    def test_callable_modifiers_cover_property_and_accessor_visibility(self):
+        names = ["abstract", "receiver-types", "slots", "access-grants", "suite", "actions"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["access-grants"][VERSIONS[0]].remove(1)
+        hits["receiver-types"][VERSIONS[-1]].remove(2)
+        for site in self.plan["sites"][:3]:
+            for target in site["targets"].values():
+                target["path"] = "CallableModifiers.kt"
+            site["method"] = "modifierBits"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["actions", "suite", "receiver-types", "access-grants"],
+            ["actions", "suite", "receiver-types", "slots"],
+            ["actions", "suite", "access-grants", "slots"],
+        ])
+
+    def test_callable_modifiers_select_inner_constructors_only_with_paired_hits(self):
+        names = ["actions", "suite", "access-grants", "outer-local", "receiver-types"]
+        hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
+        hits["outer-local"][VERSIONS[-1]].remove(1)
+        for site in self.plan["sites"][:2]:
+            for target in site["targets"].values():
+                target["path"] = "CallableModifiers.kt"
+            site["method"] = "modifierBits"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:2]], [
+            ["actions", "suite", "receiver-types", "outer-local"],
+            ["actions", "suite", "receiver-types", "access-grants"],
+        ])
+
+    def test_inherited_array_bounds_require_both_versions_and_keep_the_generic_route(self):
         names = ["java-arrays", "generic", "suite", "array-bounds"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
         hits["array-bounds"][VERSIONS[-1]].remove(1)
@@ -1149,7 +1383,7 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
         self.assertEqual([row["planned"] for row in table[:4]],
                          [["array-bounds", "suite", "generic"], ["generic", "suite", "java-arrays"],
-                          ["java-arrays", "suite", "generic"], ["array-bounds", "suite", "generic"]])
+                          ["generic", "suite", "java-arrays"], ["array-bounds", "suite", "generic"]])
 
     def test_generic_declarations_pair_member_invocation_with_the_binary_inventory(self):
         names = ["generic", "suite", "generic-registry", "definite", "java-arrays", "receiver-types"]
@@ -1164,7 +1398,12 @@ class ProfileRoutesTest(unittest.TestCase):
             ["generic", "suite", "generic-registry"], ["generic", "suite", "generic-registry"],
             ["generic", "suite", "definite"],
         ])
-        self.assertEqual(table[3]["planned"], ["java-arrays", "suite", "generic", "generic-registry"])
+        self.assertEqual(table[3]["planned"], ["generic", "suite", "generic-registry", "java-arrays"])
+        self.assertEqual(table[4]["planned"], ["java-arrays", "suite", "generic", "receiver-types"])
+        names.append("collection-views")
+        hits["collection-views"] = {v: list(range(5)) for v in VERSIONS}
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual(table[3]["planned"], ["generic", "suite", "collection-views", "generic-registry"])
         self.assertEqual(table[4]["planned"], ["java-arrays", "suite", "generic", "receiver-types"])
 
     def test_declaration_scans_and_getter_visibility_need_different_paired_inputs(self):
@@ -1316,6 +1555,37 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:4]], [["actions"]] * 3 + [["abstract"]])
 
+    def test_static_method_flags_require_the_enum_view_on_both_targets(self):
+        names = ["transfers", "slots", "actions", "suite", "member-contract"]
+        hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
+        hits["member-contract"][VERSIONS[0]].remove(1)
+        for site in self.plan["sites"][:2]:
+            for target in site["targets"].values():
+                target["path"] = "CallableModifiers.kt"
+            site["method"] = "methodBits"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:2]], [
+            ["actions", "suite", "member-contract", "slots"],
+            ["actions", "suite", "slots", "transfers"],
+        ])
+
+    def test_binary_method_modality_keeps_a_paired_annotation_probe(self):
+        names = ["archived-annotations", "transfers", "actions", "slots", "suite", "bridges"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["transfers"][VERSIONS[0]].remove(1)
+        hits["actions"][VERSIONS[-1]].remove(2)
+        hits["slots"][VERSIONS[-1]].remove(2)
+        for site in self.plan["sites"][:3]:
+            for target in site["targets"].values():
+                target["path"] = "CallableModifiers.kt"
+            site["method"] = "methodBits"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["actions", "suite", "slots", "transfers"],
+            ["actions", "suite", "slots", "archived-annotations"],
+            ["transfers", "suite", "archived-annotations", "bridges"],
+        ])
+
     def test_suspend_result_routes_require_both_versions_to_exercise_the_branch(self):
         names = ["handles", "suspend-results"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
@@ -1328,6 +1598,20 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:4]],
                          [["suspend-results"], ["suspend-results"], ["handles"], ["handles"]])
+
+    def test_value_class_arguments_use_the_erased_slot_control_only_with_paired_hits(self):
+        names = ["handles", "slots", "suite", "bridges", "parcel-rates"]
+        hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
+        hits["parcel-rates"][VERSIONS[-1]].remove(2)
+        for i, site in enumerate(self.plan["sites"][:4]):
+            for target in site["targets"].values():
+                target["path"] = "ReferenceGenerator.kt" if i == 0 else "ParameterLayout.kt"
+            site["method"] = ["argument", "unboxesValue", "unboxesValue", "modifierBits"][i]
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:4]], [
+            ["parcel-rates", "suite", "handles"], ["parcel-rates", "suite", "slots"],
+            ["slots", "suite", "bridges"], ["slots", "suite", "bridges"],
+        ])
 
     def test_typed_constructors_check_argument_rejection_before_a_valid_call(self):
         names = ["handles", "ticket-sales", "suite", "bridges"]
@@ -1567,6 +1851,19 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual(rows[0]["planned"], ["unindexed-members", "suite", "job-index", "exact-lookup"])
         self.assertEqual(rows[1]["planned"], ["unindexed-members", "suite", "exact-lookup", "accessors"])
 
+    def test_partial_member_groups_need_both_compilers_before_taking_a_slot(self):
+        names = ["bindings", "suite", "related-indexed", "shelf-views"]
+        hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
+        hits["shelf-views"][VERSIONS[-1]].remove(3)
+        methods = ["supportsMethodIndex", "supportsPropertyIndex", "coversMembers", "coversMembers", "supportsAccessors"]
+        for site, method in zip(self.plan["sites"], methods):
+            for target in site["targets"].values():
+                target["path"] = "CallableAnalyzer.kt" if method == "coversMembers" else "AccessibilityAnalyzer.kt"
+            site["method"] = method
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
+        self.assertEqual([row["planned"] for row in table],
+                         [["shelf-views", "suite"]] * 3 + [["related-indexed", "suite"], ["bindings", "suite"]])
+
     def test_literal_collections_pair_unindexed_selection_with_indexed_controls(self):
         names = ["related", "suite", "related-indexed", "unindexed-members"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
@@ -1594,7 +1891,7 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
         self.assertEqual([row["planned"] for row in table],
                          [["compatibility", "suite", "migration"]] * 2 +
-                         [["compatibility", "suite", "exact-lookup"], ["migration", "suite", "compound"],
+                         [["compatibility", "suite", "exact-lookup"], ["migration", "suite", "exact-lookup"],
                           ["exact-lookup", "suite", "links"]])
 
     def test_choose_full_backed_annotation_queries_only_with_paired_reach(self):
@@ -1622,6 +1919,14 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:2]],
                          [["command-factory", "suite", "lite-shadow", "dispatch"],
                           ["lite-shadow", "suite", "dispatch"]])
+        names.extend(["feature-flags", "lite-owners"])
+        for name in names[-2:]:
+            hits[name] = {v: [0, 1] for v in VERSIONS}
+        hits["lite-owners"][VERSIONS[1]].remove(1)
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:2]],
+                         [["command-factory", "suite", "feature-flags", "lite-owners"],
+                          ["feature-flags", "suite", "lite-shadow", "dispatch"]])
 
     def test_annotation_rendering_combines_nested_keys_and_enum_text_where_paired(self):
         names = ["spelling", "suite", "annotation-keys", "array-roles", "transit-labels"]
@@ -1664,6 +1969,35 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table],
                          [["annotation-keys", "suite", "array-roles"]] * 4 + [["array-roles", "suite", "spelling"]])
 
+    def test_primitive_rendering_keeps_the_class_and_enum_observers(self):
+        names = ["histogram-keys", "array-roles", "annotation-keys", "transit-labels", "suite"]
+        hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
+        hits["histogram-keys"][VERSIONS[0]].remove(1)
+        for site in self.plan["sites"][:2]:
+            for target in site["targets"].values():
+                target["path"] = "AnnotationObject.kt"
+            site["method"] = "render"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:2]], [
+            ["annotation-keys", "suite", "transit-labels", "histogram-keys"],
+            ["annotation-keys", "suite", "transit-labels", "array-roles"],
+        ])
+
+    def test_annotation_getters_pair_reference_and_primitive_array_reads(self):
+        names = ["spelling", "defaults", "suite", "histogram-keys", "array-roles"]
+        hits = {name: {v: list(range(4)) for v in VERSIONS} for name in names}
+        hits["array-roles"][VERSIONS[0]].remove(1)
+        hits["histogram-keys"][VERSIONS[-1]].remove(2)
+        for i, site in enumerate(self.plan["sites"][:4]):
+            for target in site["targets"].values():
+                target["path"] = "AnnotationInstance.kt"
+            site["method"] = "getter" if i < 3 else "jvmAnnotationValue"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual([row["planned"] for row in table[:4]], [
+            ["array-roles", "suite", "histogram-keys"], ["histogram-keys", "suite", "spelling"],
+            ["array-roles", "suite", "spelling"], ["array-roles", "suite", "spelling"],
+        ])
+
     def test_scalar_annotation_text_requires_a_paired_consumer(self):
         names = ["array-roles", "spelling", "integral-text", "suite"]
         hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
@@ -1698,6 +2032,22 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=2)
         self.assertEqual([row["planned"] for row in table[:3]], [
             ["revoked-defaults", "suite"], ["related-indexed", "suite"], ["migration", "suite"],
+        ])
+
+    def test_classifier_projection_complements_resolution_inputs_only_when_paired(self):
+        names = ["dispatch", "projected-keys", "related-indexed", "migration", "suite", "class-queries"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["projected-keys"][VERSIONS[-1]].remove(1)
+        hits["class-queries"][VERSIONS[0]].remove(2)
+        for site in self.plan["sites"][:3]:
+            for target in site["targets"].values():
+                target["path"] = "ReflectionResolver.kt"
+            site["method"] = "resolve"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["migration", "suite", "class-queries", "projected-keys"],
+            ["migration", "suite", "class-queries", "related-indexed"],
+            ["migration", "suite", "projected-keys", "related-indexed"],
         ])
 
     def test_resolution_diagnostics_can_be_checked_with_full_installed(self):

@@ -43,4 +43,30 @@ fun arrayViews() = listOf(
     DirectArrays(), RelayedArrays(), ProjectedArrays(), ComparableArrays(),
 ).joinToString("|", transform = ::views)
 
-fun main() = println("array.views|" + arrayViews())
+open class Timetable {
+    fun groups() = java.util.Collections.singletonList(java.util.TimeZone.getAvailableIDs())
+    fun guides() = ArrayParent<String>().projected(emptyList())
+}
+
+open class Region<T> {
+    fun zones() = java.util.TimeZone.getAvailableIDs()
+    fun rows() = ArrayParent<T>().nested<String>(emptyList())
+    fun matrix() = ArrayParent<String>().matrix(emptyArray())
+}
+
+class Rotation : Timetable()
+class Calendar : Region<String>()
+
+private fun returns(owner: KClass<*>, vararg names: String): String {
+    val methods = owner.members
+    return names.joinToString(",") { name ->
+        val method = methods.single { it.name == name }
+        method.returnType.shape()
+    }
+}
+
+fun main() {
+    val direct = returns(Rotation::class, "groups", "guides")
+    val generic = returns(Calendar::class, "zones", "rows", "matrix")
+    println("array.views|" + arrayViews() + "|$direct|$generic")
+}

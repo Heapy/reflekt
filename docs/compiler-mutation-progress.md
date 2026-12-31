@@ -2,28 +2,33 @@
 
 ## Current acceptance
 
-**40% mandatory minimum and 85% engineering target.** Both remain unverified. On `b3864986`, 4,741 sites require **1,897** and **4,030** kills respectively. Only a fresh full campaign can establish [acceptance](../integration/compiler_mutation/README.md#acceptance).
+The [full campaign at `c01ffd46`](https://github.com/Heapy/reflekt/actions/runs/52775165481/job/163525306229) **passed the mandatory 40% minimum** with **1,953 / 4,741** (41.19%). Hosted replay of all 48 shards credited 1,254 applications and 699 public REPORT changes. The minimum was 1,897, leaving 56 kills to spare. **The 85% engineering target remains unmet** by 2,077 kills (4,030 required).
 
-The [four-input campaign at `c01ffd46`](https://github.com/Heapy/reflekt/actions/runs/52775165481) uses the same production sources as `b3864986`. The previous run at `33fdcbb8` was cancelled during setup. Neither provides a verified score yet.
+The newer `ea345321` compiler has 4,760 sites. Its [minimum and target](../integration/compiler_mutation/README.md#acceptance) require 1,904 and 4,046 kills respectively. Both await a fresh full campaign. Targeted results carry no acceptance credit.
 
-| Revision against preceding compiler | Bodies | Shared IDs | Unchanged positions | New | Modified |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| `b3864986` companion fields and copied methods | 4,741 | 4,414 | 4,670 | 40 | 31 |
-| `5bb30838` inherited default runtime | 4,711 | 4,711 | 4,711 | 0 | 0 |
-| `ee73e17c` abstract class receiver precedence | 4,711 | 4,556 | 4,651 | 4 | 56 |
-| `d710e0de` abstract override invocation | 4,711 | 4,639 | 4,707 | 0 | 4 |
-| `8ce3d55d` format 51 optional signatures | 4,709 | 4,427 | 4,483 | 54 | 172 |
-| `dc21b21e` format 50 fields and defaults | 4,671 | 4,247 | 4,463 | 56 | 152 |
-| `b96787c8` parent arguments and intersection bounds | 4,637 | 4,255 | 4,539 | 39 | 59 |
-| `bccd7bf0` Lite markers and annotation order since `ef396648` | 4,605 | 4,534 | 4,567 | 15 | 23 |
-| `e808b536` format 49 | 4,594 | 4,593 | 4,568 | 0 | 26 |
-| `2a70705f` query-side overload reads | 4,593 | 4,289 | 4,517 | 27 | 49 |
-| `d5010b88` generic bounds | 4,591 | 4,322 | 4,535 | 37 | 19 |
-| `914d1d20` overloads after `06e338ce` | 4,567 | 4,149 | 4,369 | 143 | 55 |
+One historical detection per campaign [changed only caught exception kinds](../integration/compiler_oracles/pilot-results.md#binary-dispatch-failures). The next run must include the stricter launcher from `37555bb1`. The published results stand. Setting one site aside as a sensitivity check still leaves `c01ffd46` 55 above minimum.
 
-The policy update preserved all 4,421 bodies from `e7a4395d`. Replaying `33c60d07` reproduced its original survivor analysis byte for byte. Across the visibility change, 4,246 IDs matched and [method comparison](../integration/compiler_oracles/incremental-score.md) identified 4,416 unchanged positions, seven new and one modified. Check previous witnesses even when lines move.
+### What survived at c01ffd46
 
-All 11 tested constructor witnesses reproduced the same public control and mutant values across both the visibility and overload changes. The visibility comparison detected four of eight changed positions. One needed a replacement library to reach it on both K2s. As a sensitivity check, extending `published-types` at `67c60180` retained 14 sites. The control changed at all 14 and the mutant value at ten. Review fixture revisions alongside [observation changes](../integration/compiler_oracles/incremental-score.md).
+Of 2,788 uncredited sites, 2,003 have untried pairs, 337 exhausted every paired input, 63 reached only on 2.4.21, 220 only on 2.5.0 and 165 on neither. The optimistic ceiling with these inputs is **3,956 / 4,741 (83.44%)**. Even if every open site yielded a witness, at least 74 more sites would need new coverage or observations. Start with exhausted portable JVM tokens (28), metadata payloads (26) and class indexing (20). Exhaustion does not establish equivalence.
+
+The 167 inputs reached 4,293 sites on both K2s. The four-input budget scheduled 16,015 of 266,501 pairs, skipping 4,560 after proof. All 11,455 executed trials reconcile to 4,676 survivals, 3,974 compiler errors, 592 application errors, 144 report errors, 103 version disagreements, 1,267 value changes and 699 diagnostic changes. Count distinct confirmed sites once. No blockers, missing required profiles or deferred sites.
+
+The [merged evidence](https://github.com/Heapy/reflekt/actions/runs/52775165481/artifacts/18271533389) passed [independent local replay](../integration/compiler_oracles/campaign-history.md#reproduce) of every shard. Of 1,317 uncredited positions with a clean survival, 746 changed generated files on both K2s, 22 on one and 549 on neither. Of the 337 exhausted, 87 changed both, 10 one, 88 neither and 152 had no clean survival. These are leads only. Reopening all 203 exhaustions with an inconclusive trial would raise the optimistic ceiling to 4,159.
+
+Compared with `33c60d07`, 3,256 positions are unchanged, 639 modified and 846 new. The latter two groups detected 383 / 1,485 (25.79%), with 272 lacking a pair. This subset is advisory. Unchanged positions kept 1,399 of 1,424 witnesses and gained 171. Of the original 1,424 input comparisons, 1,294 repeated the same public values and 60 detected a different response.
+
+Across [all three earlier campaigns and follow-ups](../integration/compiler_oracles/incremental-score.md#check-all-earlier-detectors), 1,452 of 1,535 unchanged sites retained a previous detector and 56 had another. Of 27 gaps, seven lacked a retry, one had a partial retry, two had compiler errors and 17 survived every previous input. Those 17 involve ten Java array projections and seven nested enum defaults.
+
+[Paired follow-ups](../integration/compiler_oracles/campaign-history.md#follow-ups-to-c01ffd46) found **306 distinct additional witnesses** on the same 4,741 positions. All 27 gaps have local reproductions, including [seven nested enums](../integration/compiler_oracles/pilot-results.md#property-annotation-defaults) and [ten Java arrays](../integration/compiler_oracles/pilot-results.md#constructor-bounds-and-inherited-java-arrays). The 306 comprise 239 sites with untried pairs, 43 exhausted sites and 24 newly paired sites. At `ea345321` [326 pairs on 305 unchanged positions](../integration/compiler_oracles/pilot-results.md#constructor-inventory-and-replacement-annotation-values) produced identical observations. One receiver check belongs to a modified method. No acceptance credit.
+
+The [schedule preview](../integration/compiler_oracles/incremental-score.md#preview-changed-inputs-on-one-compiler) at `47ba26bb` selected all 306 leads and alternatives for 11 displaced hosted inputs. All 47 [pending trials repeated](../integration/compiler_oracles/pilot-results.md#edited-input-retries-and-blocking-evidence). Four newly paired `route-contract` positions remain outside the four-input budget. Three blocking marker failures fall outside this schedule. Slot 591 remains unconfirmed. Two inputs need the newer compiler.
+
+The 448 unpaired positions include 244 behind version guards and 32 without direct callers. If 237 branches with throwing successors and 118 runtime checks stay uncredited, even retrying **every paired site** caps detections at **3,968**, 62 below target. The [conditional analysis](../integration/compiler_oracles/campaign-history.md#runtime-contracts-and-throwing-branches) counts overlaps once. Adding the [99 empty collection checks](../integration/compiler_oracles/campaign-history.md#empty-collection-checks) to that assumption gives 3,882. New inputs can change coverage. No equivalences established.
+
+[Inventory changes](../integration/compiler_oracles/campaign-history.md#compiler-inventories) track method bodies across line shifts. All 4,760 positions at `ea345321` match `63d2cb69`. Recheck public responses when only the runtime changes.
+
+Against `c01ffd46`, 4,694 sites are unchanged, 52 modified and 14 new. [Current pilots](../integration/compiler_oracles/pilot-results.md#dispatch-diagnostics-and-static-methods) tried all 57 paired changes, detecting 22. Nine reached only K2 2.5.0. [Parameter lists](../integration/compiler_oracles/pilot-results.md#constructor-visibility) caught two changes that broke invocation. Check inherited default receivers and the four new Any-method sites.
 
 ## Verified baselines
 
@@ -34,137 +39,22 @@ These historical campaigns used an 85% gate. All three failed it. The 41.0% run 
 | [1777b518](https://github.com/Heapy/reflekt/actions/runs/52492180597) | 88 × 3 | 3,579 | 3,387 | 3,043 | 782 application + 389 REPORT = 1,171 (32.7%) |
 | [646b0741](https://github.com/Heapy/reflekt/actions/runs/52541487089) | 93 × 4 | 3,793 | 3,579 | 3,225 | [Linux replay](quality-and-reliability.md#compiler-calibration) confirmed 872 application + 429 REPORT = 1,301 (34.3%) |
 | [33c60d07](https://github.com/Heapy/reflekt/actions/runs/52622413753) | 121 × 4 | 4,000 | 3,773 | 3,400 | [Linux replay](quality-and-reliability.md#compiler-calibration) confirmed 1,001 application + 640 REPORT = 1,641 (41.0%) |
-| 5b9c8415 | Local targeted pilots | 4,069 | Profile-specific | 3,459 | 3,926 IDs shared with 6b0614a5 after the three-slot dispatch change, 226 branches with a throwing successor |
-| 8727f323 | Local targeted pilots | 4,069 | Profile-specific | 3,459 | Same IDs and compiler inputs as 5b9c8415. The mutation runner changed the plan digest. |
-| a0a6471b | Local targeted pilots | 4,252 | Profile-specific | 3,615 | 3,272 IDs shared with 8727f323 after changes to argument binding, annotation loading and static invocation |
-| 8f5f62db | Local targeted pilots | 4,260 | Profile-specific | 3,621 | 4,103 IDs shared with a0a6471b after deferring replaceable annotation factories |
-| 7ea2dacc | Local targeted pilots | 4,307 | Profile-specific | 3,661 | 3,973 IDs shared with 8f5f62db after adding class annotation lookup |
-| 9a8fa8d4 | Local targeted pilots | 4,314 | Profile-specific | 3,667 | 4,210 IDs shared with 7ea2dacc after deferring accessor annotation reads |
-| 51dd8b77 | Local targeted pilots | 4,319 | Profile-specific | 3,672 | 3,926 IDs shared with 9a8fa8d4 after changing class annotation lookup |
-| f8f88e33 | Local targeted pilots | 4,351 | Profile-specific | 3,699 | 4,036 IDs shared with 51dd8b77 after adding nested annotation readers for excluded owners |
-| ae8420e3 | Local targeted pilots | 4,351 | Profile-specific | 3,699 | Same sites as f8f88e33 with a new runtime classpath for unindexed superclass traversal |
-| b5862c48 | Local targeted pilots | 4,351 | Profile-specific | 3,699 | Same sites as ae8420e3 after changing runtime recovery of unindexed parent positions |
-| c9e79149 | Local targeted pilots | 4,351 | Profile-specific | 3,699 | Same sites as b5862c48 with the updated runtime for foreign type substitutions |
-| 67c60180 | Local targeted pilots | 4,388 | Profile-specific | 3,730 | 3,862 IDs shared with c9e79149 after adding signature header groups |
 
-Replayed all 48 original shards and 7,802 trials at `1777b518`. The archived observer reproduced the 3,542 eligible report checks unchanged. The observer at `801323c5` rejects the older `jvm-factories` control because its source contract has changed. Always use the matching checkout. At `646b0741` the pinned controls and routes schedule 12,957 pairs. Coverage alone caps that run at 3,579 with 101 unseen, 28 reached only on 2.4.21 and 85 only on 2.5.0.
-
-## What survived at 33c60d07
-
-The separate public report review validated all 708 control transcripts from 118 profiles. It reproduced 3,077 survivors, 632 diagnostic changes and 913 application changes without reclassification. The remaining 5,417 trials were outside that review.
-
-The 48-shard replay reproduced 10,039 trials. Of 2,359 uncredited sites, 114 had no hits, 28 hit only on 2.4.21, 85 only on 2.5.0, 339 exhausted all paired inputs, one was blocked and 1,792 had unused pairs. The 94,862 remaining pairs leave a conditional ceiling of 3,434. Reopening 29 ambiguous exhaustions gives 3,463. Reopening every failure leaves 113 clean exhaustions and a ceiling of 3,660.
-
-**The 121 inputs have a conditional ceiling of 3,357**, 43 short of the gate. Two disjoint replays exhausted the last pair on 46 sites and both remaining pairs on 60 more. Of two others, `portable-factories` exposed an empty factory list after four compiler errors at `Portable.visitCall`, and `parent-shapes` disagreed across versions. Reopening all ambiguous cases leaves 3,773 − 310 − 46 − 60. This assumes stable outcomes, including failures. Reopening even ordinary compiler and application failures gives 3,621. Neither calculation proves equivalence.
-
-Both replays verified original hits, controls and raw trials independently. The 169 new trials included 66 survivors, 84 compiler failures (58 exit 2), 17 application failures, one disagreement and one repeated value change. The one-input group used 194 K2 launches in 680 s on macOS ARM64 BellSoft 17.0.21.1+5. The two-input group used 422 in 1,364 s on Linux x64 Temurin 17.0.21.1+2.
-
-[Replaying 26 follow-up pilots](../integration/compiler_oracles/experiments.md#historical-controls) verified **128 distinct additions on 134 previously uncredited sites**, including 12 exhausted sites, two previously unreached sites and the blocked setter. They changed 88 application results, 39 warnings and one call count. The 128 include the factory from the residual replay once. Three sites still had application failures, one had a compiler failure and two survived. The pilots used 1,150 K2 launches in 3,494 s summed across workers. The original 41.0% is unchanged.
-
-The [schedule review](../integration/compiler_oracles/experiments.md#check-the-four-input-schedule) with 131 measured profiles omitted every known witness at 24 of 1,769 sites with `e7a4395d` preferences. Constructor and dispatch checks reduced that to 15. The next revision restored 13 more and lost none. `FileAnalyzer.analyze` still omits `scope` and `LiteralAnalyzer.analyze` omits `creation-full` on one site each. The repaired `access-grants` observer has one mixed result.
-
-With only each campaign's original controls, the four-input budget at `a4a51597` omitted 11, 11 and one known witness respectively. Revised preferences reduced these to **8/1,171**, **0/1,301** and **0/1,641**, displacing none. All eight are in the older `TypeAnalyzer.hasExtensionType`. These comparisons predict no score.
-
-The total includes all 100 [cross-revision proposals](../integration/compiler_oracles/experiments.md#select-inputs-across-revisions) from `646b0741`. Twenty-six had paired coverage and 74 needed fresh controls. The 87 proposals from `1777b518` were a subset. None earned credit until it ran on this compiler.
-
-Outcomes overlap. There were 1,163 sites with a survivor, 1,036 with compiler errors, 290 with application errors, 76 with invalid reports, 51 with version disagreements and 13 with uncredited value changes. Boolean, null and zero tests account for 685, 653 and 512 sites. The sole harness error was an empty mutable property list at `InheritedDeclaration.kt:71`. Both versions printed an incomplete `settings.access|` record.
-
-- Of 676 paired output changes, 433 changed only generated indexes, including 66 in `CallableMetadataGenerator` and 51 in `MetadataGenerator`. Try nullable arguments, independent provider consumers and delayed annotation reads. Another 468 sites had unchanged outputs, 19 changed on one target and 1,196 had no surviving trials.
-- Public calls or warnings changed at four surviving sites and 40 sites with failed applications. None of these hints earns credit. All 739 attempts at 206 reached branches with a throwing successor failed compilation. Five more had no hits.
-
-## What survived at 646b0741
-
-Replaying all 48 shards and 10,259 trials confirmed a **3,216 conditional ceiling**, nine below 3,225. Of 2,492 uncredited sites, 363 exhausted all paired inputs, 1,909 had unused pairs, six were blocked and 214 lacked paired coverage. Even perfect detection of all 1,915 open sites leaves 3,579 − 363. Reopening all failures leaves 138 clean exhaustions and a ceiling of 3,441. Neither bound applies to new inputs.
-
-The four-input run left 75,817 unused pairs. Outcomes overlap across sites. There were 1,412 sites with a survivor, 927 with compiler errors, 393 with application errors, 96 with report errors and 51 with version disagreements. Boolean, null and zero tests account for 719, 716 and 533 sites. Of 881 with changed output on both K2s, 491 changed only generated indexes, including candidates for frozen provider consumers. Another 514 had unchanged outputs, 17 changed on one target and 1,080 had no surviving trials. Public calls or warnings changed at 11 surviving sites and 81 sites with failed applications. None of those hints alone earns credit.
-
-All 16 timeouts were in the unbounded `FileInitialization.entryName` search, since bounded by `3310436e`. Both `archived-annotations` harness failures came from `AnnotationFactory.kt:23`. A missing annotation factory produced repeated warnings before the result on both K2s. Keep both trials invalid. Test replacement libraries separately.
-
-[Replaying 63 follow-up pilots](../integration/compiler_oracles/experiments.md#historical-controls) verified **406 distinct additions on 453 previously uncredited sites**, including 19 exhaustions and one blocked site. There were 181 application changes, 16 call-count changes and 209 warning changes. Another 27 sites repeated existing credit. Of 47 uncredited sites, 30 survived, eight failed in the application, seven failed compilation and two had invalid reports. The pilots used 3,392 K2 launches in 10,188 s summed across workers. The original 34.3% is unchanged.
-
-## What survived at 1777b518
-
-Of 2,408 uncredited sites, 97 had no hits, 95 hit one version, 317 exhausted paired inputs, four timed out and 1,895 had untried pairs. The open sites had 73,700 unused pairs. The original ceiling of 3,070 required 1,872 of 1,899 open sites (98.6%). Reopening every failure leaves 110 clean exhaustions and a ceiling of 3,277.
-
-### Follow-ups on the original compiler
-
-The Linux VM reproduced the `1777b518` plan, including the JVM, adapters and all 3,579 bodies. [Replaying 73 pilots against all 48 original shards](../integration/compiler_oracles/experiments.md#historical-controls) confirmed **450 additional witnesses on 637 previously uncredited sites**. Of these, 185 changed application values, 16 public call counts, 248 public warnings and one enum diagnostic. Twenty-eight had exhausted every historical input. The other 187 include 139 with only surviving trials, 18 compiler failures, 21 application failures and nine report errors. The 4,092 K2 launches took 12,019 s summed across workers. The total counts four overlapping warnings once each and already includes the factory also found in the residual experiment. The historical score stays fixed.
-
-The [cross-revision input selector](../integration/compiler_oracles/experiments.md#select-inputs-across-revisions) proposed 10 previously untried pairs on `646b0741` and 11 on `1777b518`. Fresh execution verified **all 21**, including six member lookup warnings and one `enums` diagnostic after `lite` survived. These results are included above. No credit moved between inventories.
-
-### Frozen input limit
-
-**Conditional ceiling of 3,029, fourteen short of 3,043.** Keep all 3,579 bodies. Reopen 29 ambiguous exhaustions, leaving 288. Select every uncredited, unblocked site with conclusive prior trials and exactly two unused one-pass inputs. Of 71, one gained a witness and 70 exhausted all pairs. Even perfect detection elsewhere gives 3,387 − 288 − 70. This excludes the [separate fourth-input experiment](quality-and-reliability.md#compiler-calibration).
-
-This assumes stable outcomes across hosts and treats compiler and application failures, including compiler crashes, as spent inputs with zero credit. All 65 new compiler failures exited with code 2 on both versions. Reopening all failures gives 3,254 (133 clean exhaustions). The limit concerns only the frozen 88 inputs. It cannot bound new fixtures, a new compiler or retries of failed launches.
-
-The original Linux x64 Temurin and local macOS ARM64 BellSoft JDK 17 plans matched except for the Java host. All 30 fresh controls matched the archived observations and hits on both K2s. Raw replay verified 141 trials (69 survivors, 65 compiler errors, six application errors, one application change), 540 K2 launches in 4,576 s. At `ffa96d6e1b37cecb4531fe55` the `module` factory accepted an ambiguous overload and returned `code` in marked and plain runs, ending that site early. Historical credit stays fixed.
-
-### Survivor triage
-
-Outcomes overlap across inputs. 1,341 sites had a surviving trial, 882 compiler errors, 384 application errors, 76 report errors, 22 version disagreements, 19 uncredited value changes and four sites with 12 timeouts. No harness errors or unstable repeats. Null, boolean and zero tests account for 695, 693 and 503 uncredited sites.
-
-| Subsystem | Uncredited | Both outputs changed on a surviving pair | Identical outputs on every surviving pair |
-| --- | ---: | ---: | ---: |
-| Generation | 1,084 | 443 | 172 |
-| Analysis | 669 | 233 | 204 |
-| Optimization | 171 | 133 | 15 |
-| All subsystems | 2,408 | 856 | 477 |
-
-Another eight sites changed generated output on one target per pair. The other 1,067 had no surviving trial. Hashes compare marked classes to controls for triage only. They neither prove equivalence nor earn credit. **Zero confirmed equivalent sites.**
-
-The raw replay found 14 survivors with matching changes in public warnings or call totals on both versions. Thirteen affect `suite`, including two shifted source positions. One removes the `Query.kt:9:38` warning in all three stages of `java-history`. Another 74 have at least one pair with only a different breakdown by lowering, with one site in both groups. Use `report_deltas` to select new experiments. These are leads only.
-
-Check `failed_application_reports` separately. On 155 failed pairs at 98 sites, valid compiler reports changed calls or warnings on both versions. Five other pairs had unverifiable reports. These still earn zero. The [Full-backed pilots](../integration/compiler_oracles/pilot-results.md#interface-boundaries-and-dsl-recognition) test the same behavior in applications that can complete.
-
-Group the 856 by `paired_output` to choose a first probe. This groups identical changed artifacts and report deltas on the same both-target surviving inputs. There are 557 groups, including 117 shared by 416 sites. Other inputs and failures can differ. Always verify each site independently.
-
-- Of 856 paired changes, 427 changed only generated index classes, 162 only file facades and 42 only generated annotations across surviving trials. These are filename groups over verified entry hashes. Try frozen provider consumers for `CallableMetadataGenerator` (63 index-only) and `SharedReferences` (45). Check annotation equality, hashes and spelling for `AnnotationObject` (26). All 47 `MemberLookupFusion` sites changed only facades.
-- Of 121 report errors, 34 had conflicting trace totals and 18 malformed summaries. All 12 timeouts were in `FileInitialization.entryName`. Five paired compiler failures exhausted the Java heap in `CallableOperations.accessors` or `IndexPartitions.forEachPart`. See `failed_targets` for exit codes, phases and reasons. `blocking_trials` includes the whole ledger.
-- Of 36 version disagreements, 21 paired a survivor with a compiler error (six failures on 2.4.21, 15 on 2.5.0). Five paired a survivor with an application failure on 2.5.0. Seven had different successful observations. `disagreements` preserves the direction of every pair.
-- Try new input shapes for unchanged outputs. Replace a binary parent mid-build for `IncrementalLookups.record` (11), and vary the visibility of nested defaults for `AnnotationAccess.canRead` (17). Check generated provider behavior through a frozen consumer.
-- For production review, 142 of 161 uncredited `CompilerSymbols` sites hit compiler errors. Of 152 branches where one successor must throw inside its method, 64 are in that file. Consider centralizing repeated symbol cardinality and signature checks in the existing linkage registry.
-
-The [branch scan](../integration/compiler_branch_paths.py) found 119 throwing fallthroughs and 33 throwing jump targets on both K2s. Nine had no hits. All 392 trials at the other 143 sites failed compilation. A caller could handle the exception, so keep every site open to new witnesses. Iterator tests were more productive (101 of 291 credited). Try inputs with nonempty collections before testing empty cases. The two groups contain 152 and 309 sites at `646b0741`, 161 and 316 at `0b8cc162`.
-
-### Version-specific paths
-
-The [version scan](../integration/compiler_version_paths.py) checks adjacent calls to static boolean getters with opposite constant bodies. Comparing direct calls before and after resolving the guards adds recursive helpers and instance methods on final classes without inherited dispatch. In both `646b0741` and `33c60d07` this explains 74 of 113 single-version hits, up from 53. The extra 21 were `ReflectionOrder.metadataNames` (11) and `TypeAnalyzer.mentions` (10). At `1777b518` the count rose from 37 to 48. The three pinned control bundles contradicted no predictions. Static helpers without direct calls contained 16 unseen sites at `33c60d07` and 15 at each earlier revision.
-
-At `914d1d20` the scan links 122 of 126 `OverloadHeaders` sites to the 2.4.21 guard. The original 67 direct paths miss interface callbacks. `guarded_receiver` adds 42 instance sites on `SignatureComparison` and 13 positions in helpers with no independent path. All 95 sites reached only on 2.5.0 by `freight` fall in those 122. The four unflagged `Shape` getters had no hits. The three historical scans stayed byte-identical.
-
-The callback hint requires a nonpublic final class extending Object with every observed allocation and constructor call guarded. Constructor handles and class literals suppress the hint. At `e808b536` the scan flags 255 one-sided paths and 32 positions in static helpers without direct callers. Cross-check with `--controls` on every new campaign.
-
-These are triage hints. External calls or reflection can reach a helper. An inlined copy is a different instruction. For production review, consider moving version-specific policy behind the existing `actual` declarations and sharing batch bounds checks outside the inline traversal if benchmarks allow. Keep all sites.
+[Historical survivor breakdowns and ceilings](../integration/compiler_oracles/campaign-history.md#what-survived-at-33c60d07) include 48-shard replays, untried pairs, report errors, compiler failures, timeouts and version differences.
 
 ## Generic owner regressions
 
-**Inherited Any annotations.** On `5bb30838` and `b3864986`, [InheritedAny](../integration/compiler_oracles/regressions/InheritedAny.kt) checks an interface and two abstract descendants. Full 2.5.0 drops the interface annotations on the descendants’ `equals`, its parameter, `hashCode` and `toString`. Both index classpaths retain them, even with all optional passes off on `b3864986`. Full 2.4.21 retains them too. The interface itself and the ordinary `match` control agree everywhere. Two fresh JVMs per case agreed. Check physical lookup on `java.lang.Object` for inherited Any signatures on 2.5.0. No mutation credit.
+The [independent regression checks](../integration/compiler_oracles/regressions/README.md) reproduce a value-class mismatch at `ea345321` on both K2s, including with optional passes disabled. Full passes the unboxed argument into an inherited generic method. Both index classpaths pass the wrapper. Check `NestedValue` and `WideCounts` separately to cover the short and wide default binders. These checks carry no mutation credit.
 
-**Inherited default method receiver.** On `5bb30838` and `b3864986`, [BridgeDefault](../integration/compiler_oracles/regressions/BridgeDefault.kt) queries `Warehouse : Depot<Int>` and supplies a different implementor as receiver. Full prints `rejected|rejected|vendor-3|1`. Both index classpaths print `direct-1|named-2|vendor-3|3` on both K2s, including with all six optional passes disabled on `b3864986`. Each result repeated in two fresh JVMs. Check the class receiver on the generated forwarding method for `call` and fully supplied `callBy`. Preserve the interface receiver when `callBy` omits the optional value. No mutation credit.
+## Member lookup regressions
 
-**Omitted varargs.** On `e808b536` and `ef396648`, `Labels : Rack<String>` inherits `put(vararg items: T)` with `T : CharSequence`. On 2.5.0, omitting the array in `callBy` allocates `CharSequence[]` with Full and `String[]` on both index classpaths. Explicit `String[]` agrees. On 2.4.21 all cases use `String[]`. Each result repeated twice in fresh JVMs. Check whether `KParameter.emptyVararg` should use the JVM declaration component on 2.5.0. No mutation credit.
+[TypeLabels](../integration/compiler_oracles/regressions/README.md) checks custom runtime type annotations. Both K2s find six labels with Full, zero with the standalone index and two with the index plus Full at `b3864986` and `ea345321`. Confirm the intended scope of Kotlin type annotation lookup beyond extension function markers.
 
-### Resolved standalone index discrepancy
+[ZoneTypes](../integration/compiler_oracles/regressions/README.md) shows different projection and nullability for an inferred Java array. Both K2s agree on the failure at `b3864986` and `ea345321`. Explicit arrays and scalar getters agree with Full.
 
-At `d5010b88` and `2a70705f`, reading the nested `T?` classifier of `Catalog<T : Product>.items(): List<Map<Int, T?>>` skipped initialization of the annotation default on `Product` with the standalone 2.4.21 index. After the format 49 fix at `e808b536`, Full, standalone and index with Full all printed `false|false|true|T` on 2.4.21 and `false|false|false|T` on 2.5.0. Two fresh JVMs per case agreed. A second check including a nullable method variable and nested argument bound also agreed. No mutation credit.
+[ThreadMembers](../integration/compiler_oracles/regressions/README.md) fails on both K2s at `b3864986` and `ea345321`. Enumerating a Thread subclass fails to link an internal JDK annotation. Full reads the inherited method name. No mutation credit.
 
-After the [JDK 17 build](../integration/compiler_mutation/README.md#run) with `jar` set, run each check separately. A mismatch after successful runs returns exit 1.
-
-```bash
-PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
-  "$jar" integration/compiler_mutation/build/inputs.json
-PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
-  "$jar" integration/compiler_mutation/build/inputs.json OmittedVararg
-PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
-  "$jar" integration/compiler_mutation/build/inputs.json BridgeDefault
-PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
-  "$jar" integration/compiler_mutation/build/inputs.json BridgeDefault --disable-passes
-PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
-  "$jar" integration/compiler_mutation/build/inputs.json InheritedAny
-PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
-  "$jar" integration/compiler_mutation/build/inputs.json InheritedAny --disable-passes
-```
+[ExtensionOrder](../integration/compiler_oracles/regressions/README.md) reproduces a 2.4.21 ordering mismatch for ordinary and extension members at `b3864986` and `ea345321` with optimizations on and off. Both indexed classpaths agree with Full on 2.5.0. Keep it outside mutation scoring pending a fix.
 
 ## Targeted evidence
 
@@ -172,139 +62,50 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
-| b3864986 | JVM method and accessor forwarding. Retained all 11 prior detections. All 44 selected witnesses reproduced from 5bb30838. | 5 / 24 |
-| b3864986 | Getter and setter annotation placement. Retained 14, with one further change outside the previous paired set. | 1 / 36 |
-| 5bb30838 | Abstract superclass receiver precedence in both parent orders. Retained all three erased argument detections. | 6 / 21 |
-| 5bb30838 | Single and collection results with fallback. Four additional values and one new warning pair. All 19 earlier detections retained. | 5 / 32 |
-| 5bb30838 | Public function discovery alongside Lite facade enumeration. Recovered the omitted file-selection witness. Four retained. Separate adapter classpath. | 4 / 17 |
-| 5bb30838 | Erased positional, named and defaulted arguments. A third detection lacked an earlier pair. One compiler error. | 2 / 7 |
-| ee73e17c | All 16 method annotation observations reproduced on nine unchanged sites. | Repeat only |
-| d710e0de | Earlier invocation target implementation. Two survivors widened arguments. A third detection lacked an earlier pair. | 2 / 9 |
-| 8ce3d55d | Generic signature registration. Three retained. All nine reproduced unchanged on 5bb30838. | 6 / 15 |
-| 8ce3d55d | Binary constructor selection. Retained 18 warnings and covered the missed literal analysis case in the first scheduled profile. Both detections were known from other inputs on 33c60d07. | 2 / 21 |
-| 34230828 | All 4,671 positions unchanged. The new runtime reproduced 37 selected field, default and provider observations. | Repeat only |
-| dc21b21e | Field scans, enum order and typed provider selection. Separate method owners added nine. Retained 34. This expands the earlier 138-site comparison. | 38 / 146 |
-| b96787c8 | Generic parents, boxed binary overloads and Unit getters. Retained 15, one further detection lacked an earlier pair. All seven prior changes reproduced on unchanged methods. | 18 / 40 |
-| bccd7bf0 | Nested marker spelling and enum default order. Retained 68. All 51 previous public observations at 48 unchanged sites reproduced. | 7 / 99 |
-| ef396648 | Java parent selection, array variance, missed observations and nested dependency defaults. Six added by `hub-upgrade`. Fifteen retained. | 34 / 85 |
-| e808b536 | Excluded overloads after query specialization. Retained 24. Of 13 older observations, 12 reproduced and one lost its 2.4.21 hit. | 1 / 62 |
-| d5010b88 | Repeated constructor calls after moving the shared type walk. Thirteen retained, four further changes newly paired. | 1 / 25 |
-| 914d1d20 | Excluded binary overloads and member counts. Thirteen retained and eight further changes on newly paired sites. | 2 / 39 |
-| 914d1d20 | Missing required arguments with nested type arguments. Eleven earlier constructor changes retained. | 5 / 29 |
-| fccd5223 | Diagnostic choices within four inputs. Eight retained. All nine additional changes already known on 33c60d07. | 9 / 24 |
-| 1271226d | Direct and erased constructor parameters. One further change had no earlier pair. | 10 / 22 |
-| 8648b554 | Constructor annotation loading before invocation | 12 / 19 |
-| 67c60180 | Binary replacement in nested getter types. The union with earlier groups retained 22 and added 29 on 95 shared sites. | 2 / 30 |
-| 67c60180 | Named annotation value beside an empty enum array. Four earlier changes retained. | 1 / 17 |
-| 67c60180 | Dynamic annotation filters, selector evaluation and portable factory flags | 6 / 18 |
-| 67c60180 | First access to annotated types in bound getter signatures. Nine earlier changes retained. | 17 / 39 |
-| c9e79149 | Callable flags and accessor dispatch. Three prior warning changes retained. | 2 / 16 |
-| c9e79149 | Inherited array bounds. Four more changed values on newly reached sites. | 3 / 27 |
-| c9e79149 | Annotation spellings on a separate BellSoft 21 plan. No additions on 17. | 15 / 21 |
-| c9e79149 | Unexpected JVM parent lookups for two catalog roots | 4 / 9 |
-| b5862c48 | Setter visibility after choosing shared getters | 1 / 10 |
-| b5862c48 | REPORT for inherited getter calls and singleton queries | 4 / 12 |
-| ae8420e3 | Public JVM lookup diagnostics after literal subtype and annotation filters | 8 / 11 |
-| f8f88e33 | Excluded companions queried from a separately compiled caller | 15 / 48 |
-| f8f88e33 | Cold companion lookup after adding an enum default to a parent annotation | 1 / 1 |
-| f8f88e33 | REPORT on ordinary calls beside a reflection property with the same name | 3 / 9 |
-| 51dd8b77 | Private sibling annotations before a companion and in its absence | 1 / 24 |
-| 9a8fa8d4 | Parent annotation reads and a new interface after replacing the dependency | 5 / 27 |
-| 9a8fa8d4 | Bound JVM static calls, argument reads and value-class defaults | 4 / 17 |
-| 7ea2dacc | Initialization order for class, superclass, interface and companion annotations | 14 / 45 |
-| 8f5f62db | New enum defaults on binary markers read through bound accessors | 3 / 21 |
-| 8f5f62db | Top-level argument annotations before and after the first read of a bare parameter | 5 / 15 |
-| 8f5f62db | Bound accessor reads and lazy initialization of related member annotations | 19 / 51 |
-| a0a6471b | Explicit empty list of mutable properties in access observations | 2 / 20 |
-| a0a6471b | Dependent defaults after the argument binding changes | 7 / 42 |
-| 8727f323 | Dependent constructor and method defaults alongside file initialization | 7 / 33 |
-| 5b9c8415 | Three-argument invocations after invalid receivers | 2 / 50 |
-| 5b9c8415 | Revoke private access before a second omitted-argument call | 4 / 30 |
-| 6b0614a5 | Stored and literal catalogs with all annotation dependencies available | 16 / 29 |
-| 6b0614a5 and 5b9c8415 | Inherited recursive Java bounds isolated from other array projections | Same 11 / 21 |
-| a0735fb1 | Rejection of numeric widening for boxed parameters | 10 / 25 |
+| b3864986 | [Constructor inventory and replacement annotation values](../integration/compiler_oracles/pilot-results.md#constructor-inventory-and-replacement-annotation-values) exposed missing constructors, duplicate type parameters and missing defaults. | 3 / 9, 1 / 17 and 6 / 6 |
+| b3864986 | [Replacement defaults on nested annotation arrays](../integration/compiler_oracles/pilot-results.md#replacement-defaults-on-nested-annotation-arrays) caught stale values on a frozen client. | 6 / 10 plus one newly paired |
+| b3864986 | [Cold constructors and generic type equality](../integration/compiler_oracles/pilot-results.md#cold-constructors-and-generic-type-equality) preserved the constructor check and exposed incorrect collection and bottom types. | 0 / 16 and 2 / 22 |
+| b3864986 | [Static calls, serialization and changed defaults](../integration/compiler_oracles/pilot-results.md#static-calls-serialization-and-changed-defaults) exposed initialization order, missing writers, a stale default and incorrect argument binding. | 8 / 163 |
+| b3864986 | [Inheritance diagnostics and enum statics](../integration/compiler_oracles/pilot-results.md#inheritance-diagnostics-and-enum-statics) caught three missing warnings and two missing static groups. | 1 / 6 and 1 / 26 |
+| b3864986 | [Reopened inputs](../integration/compiler_oracles/pilot-results.md#reopened-inputs-and-provider-completeness) exposed two incomplete provider responses and one missing annotation batch. | 3 / 21 |
+| b3864986 | [Static lookup and abstract receivers](../integration/compiler_oracles/pilot-results.md#static-lookup-and-abstract-receivers) exposed delayed initialization and invalid receiver acceptance. | 8 / 10 and 5 / 17 |
+| b3864986 | [Private extension groups](../integration/compiler_oracles/pilot-results.md#private-extension-groups) exposed a missing property and two unexpected warnings after a separate compilation. | 2 / 17 |
+| b3864986 | [Form parameters](../integration/compiler_oracles/pilot-results.md#form-parameters) exposed missing runtime type annotations and retained four hosted flag detections with a new input. | 2 / 10 |
+| b3864986 | [Nested extension types](../integration/compiler_oracles/pilot-results.md#nested-extension-types) distinguished a receiver from a plain function with the same JVM interface. | 1 / 16 |
+| b3864986 | [Sealed provider hierarchy](../integration/compiler_oracles/pilot-results.md#sealed-provider-hierarchy) exposed missing class information and kept seven prior detections. | 4 / 19 |
+| b3864986 | [Replacement value arguments](../integration/compiler_oracles/pilot-results.md#replacement-value-arguments) distinguished zero from null while retaining three earlier detections. | 9 / 18 |
+| b3864986 | [Inherited enum members](../integration/compiler_oracles/pilot-results.md#inherited-enum-members) exposed a protected method reported as internal. | 1 / 10 |
+| b3864986 | [Constructor visibility](../integration/compiler_oracles/pilot-results.md#constructor-visibility) retained all 17 earlier detections and exposed a public constructor reported as protected. | 1 / 26 |
+| b3864986 | [Command and method parameters](../integration/compiler_oracles/pilot-results.md#command-and-method-parameters) exposed missing parameters, a dependent generic bound, class flags, lookup warnings and visibility. | 3 / 19, 1 / 7, 3 / 11 and 2 / 13 |
+| ea345321 | [Binary overloads](../integration/compiler_oracles/pilot-results.md#changes-since-the-hosted-compiler) now check whether each method remains abstract. One of the two gains overlapped the command registry. | 2 / 14 |
+| b3864986 | [Generic parents and a private nested type](../integration/compiler_oracles/pilot-results.md#generic-parents-and-a-private-nested-type) exposed eight public warning changes and two application changes. | 9 / 43 and 1 / 39 |
+| b3864986 | [Binary defaults and bound getters](../integration/compiler_oracles/pilot-results.md#binary-defaults-and-bound-getter-initialization) exposed six public warning changes and two missing enum initializations. | 6 / 39 and 2 / 21 |
+| b3864986 | [Binary ownership](../integration/compiler_oracles/pilot-results.md#binary-ownership-and-public-warnings) exposed missing internal members. All 23 witnesses from this input repeated at ea345321. | 1 / 25 |
+| b3864986 | [Companion discovery](../integration/compiler_oracles/pilot-results.md#dynamic-companion-discovery) exposed missing enum initialization at seven sites. All repeated at ea345321. | 7 / 26 |
+| ea345321 | [Inherited equality](../integration/compiler_oracles/pilot-results.md#static-dispatch-and-inherited-equality) kept seven and added three on common sites plus one newly reached. None of the four counted on the older compiler. | 3 / 28 |
+| b3864986 | [File initialization](../integration/compiler_oracles/pilot-results.md#static-dispatch-and-inherited-equality) exposed an unexpected operation and kept all 11 earlier detections. | 1 / 17 |
+| b3864986 | [Projected varargs and Lite defaults](../integration/compiler_oracles/pilot-results.md#projected-varargs-and-lite-defaults) retained three and 17 respectively. Four further changes were at newly paired sites for these inputs. | 6 / 28 and 1 / 21 |
+| b3864986 | [Private annotation access](../integration/compiler_oracles/pilot-results.md#private-annotations-and-retention) retained 14 and added four. Seven more came from input selection, including two retention checks. | 4 / 21 |
+| b3864986 | [Inherited Java arrays and bounded constructors](../integration/compiler_oracles/pilot-results.md#constructor-bounds-and-inherited-java-arrays). Retained three and six respectively. All 24 repeated at ea345321. | 12 / 30 and 3 / 23 |
+| b3864986 | [Typed constructor checks](../integration/compiler_oracles/pilot-results.md#typed-constructor-checks) retained two and changed eleven more on newly reached positions. All 17 repeated at ea345321. | 4 / 14 |
 
-From `33c60d07` to format 50, 1,471 prior witnesses map to unchanged positions. Of 63 retested, 59 reproduced exactly. The other four survived their original inputs and [changed under separate method owners](../integration/compiler_oracles/pilot-results.md#method-annotation-defaults). Of 1,408 pending, 155 have paired controls. Prioritize missing generic arguments, inherited dispatch and reruns as the compiler changes. A surviving output hash or a throwing successor alone proves neither equivalence nor unreachability.
-
-At `5bb30838`, 78 original detectors from `33c60d07` reached both versions again in the retested profiles. Of these, 74 gave the same public observations and three changed only the mutant value. One `kotlin-relays` case lost its witness at `InheritedTypes.bindings` with an application error on both K2s. The other 1,346 unchanged prior detections need controls. See [the repeat comparison](../integration/compiler_oracles/pilot-results.md#checking-earlier-evidence-on-unchanged-methods).
+See [earlier pilots](../integration/compiler_oracles/campaign-history.md#targeted-evidence). These comparisons overlap and cannot be summed or applied to a full score. [Four discarded return values](../integration/compiler_oracles/pilot-results.md#unused-member-and-field-completeness) can be separated from constructor completeness in production. Keep all four sites in the denominator.
 
 ## Reproduce
 
-From this branch, set `campaign` to `1777b518`, `646b0741` or `33c60d07` and `archive` to the absolute path of the matching unpacked evidence. The second archive was `paired-input-evidence`, artifact `18178786811`, ZIP SHA-256 `bfe4f8199b46a0f95eec7f82150ad470df4d235d833a55eb4460a16c95e9a233`. The `33c60d07` [archive](https://github.com/Heapy/reflekt/actions/runs/52622413753/artifacts/18208454444) has ZIP SHA-256 `319dfca1800138decdf1b76d6e8c5710f2c1635a34ac47e6ecfb8d0e264ad04c`. Reports retain IDs, locations, operators, JVM descriptors, per-input results and unused profiles.
-
-```bash
-tool="$PWD/integration/compiler_survivors.py"
-residual="$PWD/integration/compiler_residual.py"
-frozen=$(mktemp -d)
-case "${campaign:=1777b518}" in
-1777b518)
-  pins=( --archive "$archive"
-    --id 98c60f5a8bc54dedc61a5101629e723a25c875edbb364938aa4769dbfb5ff21b
-    --plan-id ebeca34acfd7f3b06c7b90ac4bf37a3b12b105c4f188342fe064c433497d038d
-    --results-sha 87ca1334f7f4b47edaa38c84ecfab8d8878147b9a1b4593b54fadf81175cf267
-    --summary-sha 74fa6885eaea1d3d08e4d29a30bd88b7ead6f2bf20712fa4842a1681725046df )
-  ;;
-646b0741)
-  pins=( --archive "$archive"
-    --id b378312347b5fbbf73e1fe87f2ffc548c7bb10b8f3651d778890ea6415086d37
-    --plan-id 4a5a0d279791c226979648558596494321022268abd1a51b85980db7bbc743a7
-    --results-sha dedce129fbd4a3f0b96864d1a0632bc1514d79b6df37c47e3d2f2248809ad965
-    --summary-sha c93a6a5b224dd01ac1a951e05f5e4db55bc5a3b4ed18430b1ae2b671f197bd6c )
-  ;;
-33c60d07)
-  pins=( --archive "$archive"
-    --id 25556ed8398257f32e635b7fbe40cdea22e38711ab32143479bf7583a6f24265
-    --plan-id 67bfd27ed5178f5829a75fee1d4eb19cee6ae4b35e55c086422dcb9a55b8f129
-    --results-sha 8f5d58b63035be074043e994406fa69e2fa381d77af0f961bb2518fb60f6a2fc
-    --summary-sha 4c4d0876ff56e53afc462c98114f77587f620c5539c598c180a98abad6f8dd5e )
-  ;;
-*) exit 2 ;;
-esac
-git archive "$campaign" | tar -xf - -C "$frozen"
-(cd "$frozen" && python3 -I -B "$tool" "${pins[@]}" --out "$frozen/gaps.json")
-if [[ "$campaign" == 33c60d07 ]]; then
-  review="$PWD/integration/recheck_compiler_profiles.py"
-  (cd "$frozen" && python3 -I -B "$review" "${pins[@]}" --out "$frozen/review.json")
-fi
-# Set compiler to the original control bundle's compiler directory. Use local mutationInputs for ASM.
-python3 integration/compiler_branch_paths.py --compiler "$compiler/compiler.jar" --plan "$compiler/plan.json" \
-  --plan-id "${pins[5]}" \
-  --gaps "$frozen/gaps.json" --out "$frozen/branches.json"
-python3 integration/compiler_version_paths.py --compiler "$compiler/compiler.jar" --plan "$compiler/plan.json" \
-  --plan-id "${pins[5]}" --controls "$(dirname "$compiler")" "${pins[3]}" --out "$frozen/versions.json"
-# Run the synthetic control-flow tests with the same compiler-embeddable JAR.
-asm=$(PYTHONPATH=integration python3 -c 'from compiler_branch_paths import default_asm; print(default_asm())')
-javac -proc:none -cp "$asm" -d "$frozen" integration/compiler_oracles/VersionPaths{,Test}.java
-java -cp "$frozen:$asm" VersionPathsTest
-```
-
-Use an absolute `compiler` path and JDK 17 for each residual run. At `1777b518` use `n=2`. At `33c60d07` run once for each of `n=1` and `n=2`. Check the emitted digest independently on the same host. Count the original exhaustions only once across groups with different remaining counts.
-
-```bash
-set -eo pipefail
-repeat_inputs() (
-  cd "$frozen" && python3 -I -B "$residual" "${pins[@]}" --compiler "$compiler" \
-    --out "$frozen/residual-$n" --remaining "$n" --max-passes "$n" "$@"
-)
-digest=$(repeat_inputs | tee /dev/stderr | tail -n 1)
-repeat_inputs --check "$digest"
-```
-
-Independent digests for the original residual archives, which include host-specific evidence
-
-| Campaign | n | SHA-256 |
-| --- | ---: | --- |
-| 1777b518 | 2 | `d682b978824ee2da5f77f802d1b70460b25b047c7df7b33189005130e7ccd830` |
-| 33c60d07 | 1 | `a18e36ec21c51817a545ed7c05863902028ec63392a196a35d17895d52eacc1c` |
-| 33c60d07 | 2 | `0b75fd04e55868c9d7c995a0d4c27dc7dc31ebbae10ed4d626395a13c3c519ca` |
-
-For individual inputs use the [revision-specific pilot commands](../integration/compiler_oracles/experiments.md) with the same inventory and controls on both arms.
+Use the [pinned archives and commands](../integration/compiler_oracles/campaign-history.md#reproduce) for all four full replays, control schedules and residual evidence. Check [pilot selections](../integration/compiler_oracles/experiments.md#additional-selections-on-macos-arm64) separately.
 
 ## Next campaign
 
-The primary agent can dispatch a full campaign from the integrated revision.
+An [independent 71-pair pilot](../integration/compiler_oracles/pilot-results.md#off-schedule-signature-checks) found three changes already detected by `shelf` and one blocking output failure on an unscheduled pair. Keep the four-input signature order and review the warnings before extending the budget.
+
+The primary agent can dispatch a full campaign from the integrated revision. Allow 180 minutes for planning. Job `163349729740` at `c01ffd46` took 116m16s with a 120-minute limit. At `47ba26bb`, the four controls on two K2s require 1,800 passes across 189 profiles, before support libraries and the suite. Check the current count before dispatch.
 
 ```bash
+PYTHONPATH=integration python3 -c 'from compiler_profile_grade import REQUIRED
+from compiler_profile_routes import passes
+from compiler_mutation.plan import VERSIONS
+print(4 * len(VERSIONS) * sum(map(passes, REQUIRED)))'
 gh workflow run compiler-profiles.yml --repo Heapy/reflekt --ref master -f mode=hybrid -f limit=4
 gh run list --repo Heapy/reflekt --workflow compiler-profiles.yml --limit 3 \
   --json databaseId,headSha,status,conclusion

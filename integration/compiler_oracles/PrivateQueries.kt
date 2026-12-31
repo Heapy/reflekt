@@ -17,6 +17,20 @@ fun main() {
     } catch (_: IllegalArgumentException) {
         "ambiguous"
     }
+    fun names(calls: Collection<kotlin.reflect.KCallable<*>>) = calls.map { it.name }.sorted()
+    val split = listOf(
+        names(Labels::class.declaredMemberProperties),
+        names(Labels::class.declaredMemberExtensionProperties),
+        names(Labels::class.declaredMemberExtensionFunctions),
+        names(Routes::class.declaredMemberFunctions),
+        names(Routes::class.declaredMemberExtensionFunctions),
+        names(Routes::class.declaredMemberExtensionProperties),
+    )
+    val route = try {
+        Routes::class.members.single { it.name == "route" }.name
+    } catch (_: IllegalArgumentException) {
+        "ambiguous"
+    }
     println("binary.private-table|$constructors|$primary|$nested|$companion|$properties|$fields|$methods|" +
-        "$hidden:$visible|$created")
+        "$hidden:$visible|$created|$split|$route")
 }

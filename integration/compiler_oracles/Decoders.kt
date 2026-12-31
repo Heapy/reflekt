@@ -11,4 +11,5 @@ class Decoder<in Source : CharSequence, out Value : Number, Key : Comparable<Key
         return default to value
     }
     fun <T : Comparable<T>> merge(tags: List<*>, values: Array<T?>): T? = values.getOrNull(tags.size)
+    fun <A : CharSequence, B : Comparable<A>> pair(label: A?, code: B): Pair<B, A?> = code to label
 }

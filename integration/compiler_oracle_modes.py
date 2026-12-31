@@ -7,11 +7,12 @@ import re
 import compiler_profile_history as history
 from compiler_audit import attempt, load_adapters, register_providers, sample, support
 from compiler_campaign import inputs
+from compiler_oracle_runtimes import check_runtimes
 from compiler_mutation.evidence import save
 from compiler_mutation.plan import TOOLS, VERSIONS, file_hash
 from compiler_mutation.runner import MARKER, artifact, execute, normalize
 from compiler_profile_diagnostics import (
-    CHECKED_PROFILES, SOURCE_CONTRACTS, check_report, emitted, observations, portable_lines, report_unit,
+    CHECKED_PROFILES, INDEXED_REASON, SOURCE_CONTRACTS, check_report, emitted, observations, portable_lines, report_unit,
 )
 from compiler_profile_inputs import ADAPTER_PROFILES, PORTABLE_PROFILES, PORTABLE_READERS, PROFILES, REPLACEMENTS, module_paths, units
 from mode_diagnostics import compare_modes
@@ -163,35 +164,52 @@ def history_modes(cp, root, profile, jar, base, expected):
     return {"enabled": 0, "disabled": 0}
 
 
-def check(cp, root, profile, jar):
+def mode_contract(profile, mode):
+    expected = {"application": PROFILES[profile][-1], **observations(profile)}
+    if profile == "shelf-views" and mode == "disabled":
+        # A direct read of ordinary properties bypasses the private extension. Indexed lookup checks the whole group.
+        warning = f"32:27 declaredMemberProperties ({INDEXED_REASON})"
+        expected["REPORT.fallback"] = sorted([*expected["REPORT.fallback"], warning])
+    return expected
+
+
+def check(cp, root, profile, jar, *, applications=None):
     sources = units(profile)
     base = root / profile
     base.mkdir(parents=True)
     extra = support(root, profile, cp, jar)
-    expected = {"application": PROFILES[profile][-1]}
-    oracle = attempt(cp, base / "oracle", profile, None, extra, controls=root)
-    if oracle["status"] != "ok" or oracle["values"] != expected:
+
+    def observe(command, log, timeout):
+        if applications is not None and log.name == "application.log":
+            key = root.name, log.parent.name
+            if key in applications:
+                raise ValueError(f"Duplicate application for {key}")
+            applications[key] = (command, timeout)
+        return execute(command, log, timeout)
+
+    oracle = attempt(cp, base / "oracle", profile, None, extra, controls=root, launch=observe)
+    if oracle["status"] != "ok" or oracle["values"] != {"application": PROFILES[profile][-1]}:
         raise ValueError(f"Invalid reference in {base}")
-    expected.update(observations(profile))
     if profile in CLEAN_HISTORIES:
-        return history_modes(cp, root, profile, jar, base, expected)
+        return history_modes(cp, root, profile, jar, base, mode_contract(profile, "enabled"))
     portable = profile in PORTABLE_PROFILES
-    if profile in PORTABLE_READERS:
-        count = 2 + len(expected["REPORT.portable"])
-    else:
-        count = 0 if portable else len(expected["REPORT.fallback"])
     caller = report_unit(profile)
-    if count and caller != sources[-1] and profile not in REPLACEMENTS:
-        raise ValueError("A rejected STRICT caller cannot supply a subsequent compilation")
-    warnings = [count if unit == caller else 0 for unit in sources]
 
     def run(mode):
+        expected = mode_contract(profile, mode)
+        if profile in PORTABLE_READERS:
+            count = 2 + len(expected["REPORT.portable"])
+        else:
+            count = 0 if portable else len(expected["REPORT.fallback"])
+        if count and caller != sources[-1] and profile not in REPLACEMENTS:
+            raise ValueError("A rejected STRICT caller cannot supply a subsequent compilation")
+        warnings = [count if unit == caller else 0 for unit in sources]
         path = base / mode
         checked = []
 
         def launch(command, log, timeout):
             if log.stem not in sources:
-                return execute(command, log, timeout)
+                return observe(command, log, timeout)
             if log.stem != sources[len(checked)]:
                 raise ValueError(f"Unexpected compilation order in {path}")
             disabled = mode == "disabled"
@@ -229,7 +247,8 @@ def check(cp, root, profile, jar):
 
 
 def mode_profiles(*, adapters=False):
-    checked = SOURCE_CONTRACTS.keys() | CHECKED_PROFILES | CLEAN_HISTORIES
+    # The outer-local contract checks each call against INNER_SITES in risks().
+    checked = SOURCE_CONTRACTS.keys() | CHECKED_PROFILES | CLEAN_HISTORIES | {"outer-local"}
     return sorted(checked if adapters else checked - ADAPTER_PROFILES)
 
 
@@ -240,16 +259,27 @@ def main():
     parser.add_argument("--adapters", type=Path, default=TOOLS / "build/adapters.json",
                         help="Classpath manifest from mutationAdapters, required only for Lite profiles")
     parser.add_argument("--out", required=True, type=Path)
+    parser.add_argument("--runtime-java", action="append", type=Path, default=[], metavar="JAVA",
+                        help="Also run the JVM applications from directories and JARs with this java executable. "
+                             "Repeat for more JDKs. Excludes incremental histories.")
     parser.add_argument("profile", choices=sorted([*mode_profiles(adapters=True), *PORTABLE_PROFILES]))
     args = parser.parse_args()
+    javas = [java.resolve() for java in args.runtime_java]
+    if javas and args.profile in history.NAMES:
+        parser.error("--runtime-java requires a JVM profile without incremental edits")
+    if len(set(javas)) != len(javas) or any(not java.is_file() or not os.access(java, os.X_OK) for java in javas):
+        parser.error("--runtime-java expects distinct java executables")
     paths, _ = inputs(args.inputs)
     if args.profile in ADAPTER_PROFILES:
         load_adapters(paths, args.adapters)
     out, jar = args.out.resolve(), args.jar.resolve()
     out.mkdir(parents=True)
-    counts = {v: check(paths[v], out / v, args.profile, jar) for v in VERSIONS}
+    applications = {} if javas else None
+    counts = {v: check(paths[v], out / v, args.profile, jar, applications=applications) for v in VERSIONS}
     save(out / "modes.json", dict(purpose="control-only", profile=args.profile, compiler=file_hash(jar), warnings=counts))
     print(counts)
+    if javas:
+        print("Runtime checks", check_runtimes(out, args.profile, counts, applications, javas))
 
 
 if __name__ == "__main__":

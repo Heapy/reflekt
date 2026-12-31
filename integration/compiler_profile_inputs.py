@@ -59,17 +59,74 @@ def _array_bounds(component, dimensions):
     return f"[{row(1)}, {row(2)}]"
 
 
+def stamp_methods():
+    restricted = "ok:true/rejected,19/rejected,signed/rejected,2-card/rejected"
+    inherited = "ok:true/true,19/7,signed/7,2-card/rejected"
+    return "stamps|" + ";".join([restricted] * 2 + [inherited] * 2 + [restricted] * 3)
+
+
 # Producer, optional unmodified caller, entrypoint, and an independently specified response.
 PROFILES = {
+    "route-order": ("ScreenLayout", "RouteOrder", "boundary.RouteOrderKt",
+                    "routing|7:true:true/4:true:true/5:true:true/2:true:true|"
+                    "17:true:true/11:true:true/10:true:true/7:true:true|"
+                    "6:true:true/3:true:true/3:true:true/0:true:true|"
+                    "[Article, Help, Home]/[Article, Help]/Home/Section<*>/[K]/[Any, Destination<List<K?>>]/"
+                    "[Any, Destination<List<String?>>, Section<String>]/[Any, Destination, Section]/[article]/"
+                    "[Any, Destination<List<receiver Function2<String,Int,String>>>]/"
+                    "[Any, Destination<List<Function2<String,Int,String>>>]/"
+                    "[function valueOf, function values]/[property entries]|"
+                    "caption:caption:true/rows:row:true/cells:cell:false/plain:null:false/extras:null:false/[plain]/[extras]"),
+    "menu-registry": ("Menus", "MenuReader", "boundary.MenuReaderKt", "menu|"
+                      "[equals, hashCode, label, open, toString]/[equals, hashCode, open, toString]/[label]/[open]/[label]|"
+                      "-/-/[id]/-/[id]|"
+                      "[equals, hashCode, id, scan, toString]/[equals, hashCode, scan, toString]/[id]/[]/[]|"
+                      "-/[equals, hashCode, read, toString]/-/[read]/-|"
+                      "[equals, hashCode, read, text, toString]/[equals, hashCode, read, toString]/[text]/[]/[]|"
+                      "-/-/[enabled]/-/[enabled]|"
+                      "-/-/[enabled]/[count]/[]|"
+                      "-/-/[visible]/[remove]/[]|-/-/[visible]/[]/[]|"
+                      "-/[equals, hashCode, toString, visible]/-/[]/[local]|"
+                      "-/[equals, hashCode, toString, visible]/[hidden]/[]/[]|"
+                      "-/[equals, hashCode, key, toString]/[answer]/[key]/[]|"
+                      "-/[equals, hashCode, key, toString]/[]/[]/[]|"
+                      "(label)/[(), (label)]|none/[(key), (key,rank)]|none/[]"),
+    "chart-labels": ("ChartTables", None, "boundary.ChartLabelsKt", "chart|[]|"
+                     "[end=true, scale=LOG, start=true]|[LINEAR, LOG]|[end=true, scale=LOG, start=true]|[LINEAR, LOG]"),
+    "lite-parents": ("LiteParents", None, "boundary.LiteParentsKt",
+                     "parents|[Named, Tagged]:false|[Tagged, Named, Any]:false|[Base, Named]:true|"
+                     "count/true/8/5|count/false/14/6/required|count/true/8/5"),
+    "histogram-keys": ("Histogram", None, "boundary.HistogramKt", "histogram|"
+                       "[3, 5]|[-0.0, NaN]|[sample, null, other]|[true, true, false, false]|[true, true]|true"),
+    "projected-keys": ("ProjectedKeys", None, "boundary.ProjectedKeysKt", "projected.keys|"
+                       "[true, true, true, true, true, true]|[true, true, true, true, true, true]"),
+    "bill-totals": ("Bills", None, "boundary.BillsKt",
+                    "bills|5+7:row:8:9/5+5:AC:2:3/5+5:row:3:4/0+0:row:3:4:bdeacdeabcdeabcde|"
+                    "5+7:row:8:9/5+5:AC:2:3/5+5:row:3:4/null+null:row:3:4:bdeacdeabcdeabcde"),
+    "shelf-views": ("Shelves", None, "boundary.ShelvesKt",
+                    "shelves|[check, code, equals, hashCode, owner, toString];[check];[code];[owner];"
+                    "[check, code, equals, hashCode, toString];[code];"
+                    "[count, equals, hashCode, kind, title, toString];[count, kind];[title];"
+                    "[count, equals, hashCode, toString];[title];[equals, hashCode, item, open, toString]"),
+    "stamp-methods": ("Stamps", None, "boundary.StampsKt", stamp_methods()),
+    "parcel-rates": ("ParcelRates", None, "boundary.ParcelRatesKt",
+                     "parcel|[]|rejected:[]|0/null/null|8/null/3|0/a/1|Price(amount=0)|Price(amount=9)|rejected|LBpcpBcpBepe"
+                     "|[]rejected:[L]:[L4]|[]rejected:[L]:[Lzone]"),
     "stock-levels": ("Loads", None, "boundary.LoadsKt",
                      "stock|[2:rejected:rejected:3, 2:rejected:rejected:3]|[write2, read2, write2, read2]"),
+    "dispatch-orders": ("Dispatches", None, "boundary.DispatchesKt",
+                        "dispatch|[rejected:rejected:van-2-6:null-2-0:van-2-3:pscspcs, "
+                        "rejected:rejected:van-2-6:null-2-0:van-2-3:pscspcs, "
+                        "box-1-5:null-2-7:office-2-6:null-2-0:office-2-6:sspscspcs, "
+                        "box-1-5:null-2-7:van-2-6:null-2-0:van-2-3:sspscspcs]"),
     "depot-routes": ("Depots", None, "boundary.DepotsKt",
                      "depot|[true:warehouse-1:warehouse-2, true:warehouse-1:warehouse-2, "
                      "true:counter-1:counter-2, rejected, rejected, true:vendor-1:vendor-2]|"
                      "[warehouse-1, warehouse-2, warehouse-1, warehouse-2, counter-1, counter-2, vendor-1, vendor-2]"),
     "courier-calls": ("Couriers", None, "boundary.CouriersKt",
                       "couriers|[true:true:[both7, both8]:[rejected, rejected], "
-                      "true:true:[back7, back8]:[rejected, rejected]]|[both7, both8, back7, back8]"),
+                      "true:true:[back7, back8]:[rejected, rejected]]|[both7, both8, back7, back8]|"
+                      "[true:rejected, true:rejected]|candidate:false:true/false|key:false:true/false"),
     "job-index": ("JobIndex", None, "boundary.JobIndexKt",
                   "jobs|{create=fun <init>, all=[fun <init>], commands=[fun run], fields=[val code], "
                   "parents=[type Any, type Work], owners=[Any, Work]}"),
@@ -77,10 +134,13 @@ PROFILES = {
                        "market|replacement|[]|[EAST, WEST]|[[]]|[[EAST]]|true:[EAST, WEST]"),
     "offer-page": ("OfferPage", None, "boundary.OfferPageKt", "offer|[]|true|SMALL:LOW:PAPER:0|true|true"),
     "invoice-defaults": ("Invoice", None, "boundary.InvoiceKt",
-                         "invoice|[]|[zone, service]|[zone, service, label]|FAST:EAST:2:[]|true:[zone, service, label]"),
+                         "invoice|[]|[zone, service]|[zone, service, label]|FAST:EAST:2:[]|true:[zone, service, label]|"
+                         "3/4 box,5/0 set,0/0 pcs|3/4 box,5/null set,null/null pcs"),
     "flag-board": ("FlagBoard", None, "boundary.FlagBoardKt", "flags|[false:true:Double[][]:Float[], true:true:Long[][]:Byte[]]"),
-    "transfers": ("TransferQueue", None, "boundary.TransferQueueKt", "transfers|[large:Long[]:Byte[][], number:String[]:Integer[][]]"),
-    "stock": ("Stock", None, "boundary.StockKt", "stock|7:3:[]|0:[weight]|0:[weight, zone]|0:[weight, zone]"),
+    "transfers": ("TransferQueue", None, "boundary.TransferQueueKt",
+                  "transfers|[large:Long[]:Byte[][]:true, number:String[]:Integer[][]:true]"),
+    "stock": ("Stock", None, "boundary.StockKt", "stock|7:3:[]|0:[weight]|0:[weight, zone]|0:[weight, zone]|"
+              "4:5:[weight, zone]|0:[weight, zone, shape]|0:[weight, zone, shape, grade]"),
     "parcel-order": ("Parcels", None, "boundary.ParcelsKt", "parcel|[]|[default, explicit]|EXPRESS:[BOX]|true|[default, explicit]"),
     "hub-upgrade": ("Hubs", None, "boundary.HubsKt",
                     "hubs|true|new:7:true/new:3:true/[road:7:true]|new:7:true/shop:7:true/[new:5:true, new:7:true]"
@@ -116,13 +176,15 @@ PROFILES = {
                         "stores|Registry:[]|Main:[west, local]|true:[west, local]|true:[west, local, late]|null:[west, local, late, hidden, disk]"),
     "release-parents": ("CourierReader", None, "boundary.CourierReaderKt",
                         "directory|Courier:[]|true:[region]|[Any, Channel, Source, Transport]:[region, access, origin]|"
-                        "ready:true:[region, access, origin, kind]"),
+                        "ready:true:[region, access, origin, kind]|"
+                        "[false:true:false, false:false:true, true:true:false, false:true:false]"),
     "published-types": ("Consignment", None, "boundary.ConsignmentKt",
                         "consignment|0:0:[]|0:[kind, access]:{}:[kind, access]|"
                         "0:[kind, access, region, lot]:[]:[kind, access, region, lot]|"
                         "0:[kind, access, region, lot]:{}:[kind, access, region, lot]"),
     "static-orders": ("StaticOrders", None, "boundary.StaticOrdersKt",
-                      "orders|[]:pen:[has, get, sale, item]|[]:pen/null:[has, get, has, coupon, quote]|[]:pen/2/3:[ship, has, get, has, has, reserve]"),
+                      "orders|[]:pen:[has, get, sale, item]|[]:pen/null:[has, get, has, coupon, quote]|"
+                      "[]:pen/2/3:[ship, has, get, has, has, reserve]|[]:rejected:[]:7:[load, receipt]"),
     "release-marks": ("MarkReader", None, "boundary.MarkReaderKt",
                       "release|alpha:[]|[key]:[read]|[body]:[read, write]|QUERY:[EDIT]"),
     "service-discovery": ("ServiceDiscovery", None, "boundary.ServiceDiscoveryKt",
@@ -131,7 +193,12 @@ PROFILES = {
                        "post|[]|one/4/true:[post]|0:[post, gate, seal]|[OPEN]:[GOLD]|two/1/false:[post, gate, seal, post]"),
     "gate-settings": ("Gates", None, "boundary.GatesKt",
                       "gates|[0:[limit], 0:[limit, permit], 0:[limit, permit, mode], "
-                      "0:[limit, permit, mode, check], 0:[limit, permit, mode, check]]"),
+                      "0:[limit, permit, mode, check], 0:[limit, permit, mode, check]]|"
+                      "/gate,line,seat,write3/6:read0/2:|//7:/2:|//8:/2:ticket|//9:/1:door"),
+    "station-labels": ("Station", None, "boundary.StationKt",
+                       "station|[7:0:[], 1:0:[store], 2:0:[desk, store], 5:0:[desk, room, store], "
+                       "3:0:[desk, line, room, store], 4:0:[desk, gate, line, room, store], "
+                       "5:0:[desk, gate, line, room, seat, store], 6:0:[desk, gate, line, room, row, seat, store]]"),
     "batch-fields": ("Batch", None, "boundary.BatchKt",
                      "batch|5:0:[]|0:[arrival, shelf]|0:0:6:[arrival, shelf]"),
     "mail-annotations": ("MailAnnotations", None, "boundary.MailAnnotationsKt",
@@ -164,9 +231,14 @@ PROFILES = {
                         "message.formats|[(boundary.Packet[], [boundary.Packet[][]])]|"
                         "[(java.lang.String, [int[], java.lang.String[]])]|true"),
     "ticket-sales": ("TicketSales", None, "boundary.TicketSalesKt",
-                     "ticket.sales|[]|[open]|7|8|[open, E3, move4, move5]"),
+                     "ticket.sales|[]|[open]|7|8|[open, E3, move4, move5]|"
+                     "[[]:[]:[open, built], []:[open]:[open, built], []:[]:[open, built], "
+                     "[]:[]:[open, built], []:[]:[open, built], []:[open]:[open, built]]"),
+    "route-contract": ("RouteContract", None, "boundary.RouteContractKt",
+                       "route.contract|replacement|[" + ", ".join(["[[true, true, true, true]]"] * 3) + "]"),
     "live-policy": ("PolicyReader", None, "boundary.PolicyReaderKt",
-                    "live.policy|replacement|[]|[DONE, EAST, START, WEST]|[(0, [0])]"),
+                    "live.policy|replacement|[]|[DONE, EAST, START, WEST]|[(0, [0])]|"
+                    "[([START], [[EAST]]), ([], [[EAST]])]"),
     "job-binding": ("JobBinding", None, "boundary.JobBindingKt", "jobs.routing|11|11|[enqueue, work, enqueue, work]"),
     "catalog-keys": ("Directory", "DirectoryReader", "boundary.DirectoryReaderKt",
                      "catalog.keys|7/7/[]|2/2/[]|2/2/[]|1/1/[]|1/1/[]"),
@@ -174,7 +246,8 @@ PROFILES = {
                          "decoder.registry|[[Source:IN:[CharSequence], Value:OUT:[Number], Key:INVARIANT:[Comparable<Key>]]]|"
                          "[default[][]->Value, keys[][]->List<Key?>, merge[T:INVARIANT:[CharSequence, Comparable<T>]]"
                          "[Key, T?, List<in T>]->Pair<Value,T?>, merge[T:INVARIANT:[Comparable<T>]]"
-                         "[List<*>, Array<T?>]->T?, read[][Source]->Value]"),
+                         "[List<*>, Array<T?>]->T?, pair[A:INVARIANT:[CharSequence], B:INVARIANT:[Comparable<A>]]"
+                         "[A?, B]->Pair<B,A?>, read[][Source]->Value]"),
     "factory-keys": ("FactoryKeys", None, "boundary.FactoryKeysKt", "factory.overloads|sent|a-b|lib|wide:item|ambiguous"),
     "source-keys": ("Returns", "KeyReader", "boundary.KeyReaderKt", "binary.references|[true, true, true]|mail|7|next:ok"),
     "facade-keys": ("Messages", "MessageReader", "boundary.MessageReaderKt",
@@ -203,7 +276,7 @@ PROFILES = {
                       "[computed:[PUBLIC, PUBLIC, PUBLIC]:---/-G-/PGS/--S/---/--S/PGS/-G-/---, "
                       "hidden:[PRIVATE, PRIVATE, PRIVATE]:---/PGS/PGS/---/---/PGS/PGS/---/---, "
                       "limited:[PUBLIC, PUBLIC, PRIVATE]:---/PGS/PGS/---/---/--S/PGS/---/---, "
-                      "stored:[PUBLIC, PUBLIC, PUBLIC]:---/-G-/PGS/---/---/--S/PGS/---/---]"),
+                      "stored:[PUBLIC, PUBLIC, PUBLIC]:---/-G-/PGS/---/---/--S/PGS/---/---]|[PUBLIC, PRIVATE]:[]"),
     "intersections": ("Intersections", None, "boundary.IntersectionsKt",
                       "method.intersections|[minus:PUBLIC:-I:4, plus:PUBLIC:--:6, scale:PUBLIC:--:10]"
                       + "|[minus:PUBLIC:OI:4, plus:PUBLIC:OI:6, scale:PUBLIC:--:10]" * 3),
@@ -232,7 +305,9 @@ PROFILES = {
     "projection-views": ("ProjectionViews", None, "frozen.ProjectionViewsKt",
                          "projection.views|parent|child|relay|replacement|method"),
     "erased-gauges": ("Gauges", None, "boundary.GaugesKt",
-                      "gauge|[" + ", ".join(["true:true:byte:3:short:4:byte:5:byte:5"] * 3) + "]"),
+                      "gauge|[" + ", ".join(["true:true:byte:3:short:4:byte:5:byte:5"] * 3) + "]"
+                      "|true:count/Integer/0,now/Integer/0,count/Integer/2,now/Integer/2"
+                      "|true:label/String/0,now/String/0,label/String/1,now/String/1"),
     "text-relays": ("RelayKeys", None, "frozen.RelayKeysKt",
                     "relay|[" + ", ".join(["[s/s, s?/s?, l?s?/l?s?, l?s?/l?s?]:null:true"] * 3) + "]"),
     "kotlin-relays": ("KotlinRelays", None, "frozen.KotlinRelaysKt",
@@ -253,11 +328,15 @@ PROFILES = {
                        "|INVARIANT|null/7,null/7|8"),
     "java-arrays": ("ArrayViews", None, "frozen.ArrayViewsKt",
                     "array.views|true:true:=:=,=,=,==,==,+=,+,-,=,=,=,+=|true:true:=:=,=,=,==,==,+=,+,-,=,=,=,+="
-                    "|true:true:=:=,=,=,==+,==,+=+,++,-+,=+,=+,=+,+=+|true:true:=:=,=,=,==-,==,+=-,+-,--,=-,=-,=-,+=-"),
+                    "|true:true:=:=,=,=,==+,==,+=+,++,-+,=+,=+,=+,+=+|true:true:=:=,=,=,==-,==,+=-,+-,--,=-,=-,=-,+=-"
+                    "|==,+=|=,==,=="),
     "collection-views": ("CollectionViews", None, "boundary.CollectionViewsKt",
                          "collection.views|[" + ", ".join(["distinct"] * 9) + "]|"
                          "[Iterable<E>, Collection<E?>?, List<E?>, Set<E>, Map<E,E?>, Entry<E,E?>, "
-                         "Iterator<E>, ListIterator<E>, List<E?>]|[true, true]|16"),
+                         "Iterator<E>, ListIterator<E>, List<E?>]|[true, true]|16|[false, true]|[false, true]"),
+    "channels": ("Channels", None, "boundary.ChannelsKt",
+                 "channels|[Any, Group, Slot]|INVARIANT:false:receiver|INVARIANT:false:plain|"
+                 "OUT:true:receiver|OUT:true:receiver"),
     "receiver-types": ("ReceiverTypes", None, "boundary.ReceiverTypesKt",
                        "receiver.types|[receiver, plain]|[ordinary:plain:plain:read-only, renderer:receiver:receiver:receiver]|"
                        "[receiver, receiver]|true|[apply:plain, copy:plain, factory:receiver, nested:plain, table:receiver]|"
@@ -276,7 +355,8 @@ PROFILES = {
     "dsl-owners": ("DslOwners", None, "boundary.DslOwnersKt",
                    "dsl.owners|7:7:7|1:true|7|[factory, toolkit, toolkit]"),
     "enum-layers": ("EnumLayers", None, "boundary.EnumLayersKt",
-                    "enum.layers|[]|[DONE, DRAFT, EAST, WEST]|0|default:0"),
+                    "enum.layers|[]|[DONE, DRAFT, EAST, WEST]|0|default:0|"
+                    "[DONE, DRAFT, EAST, NORMAL, RUSH, WEST]|0"),
     "omissions": ("Omissions", None, "boundary.OmissionsKt", "request.omissions|[M/MP/MPQ, X/XP/XPQ, M/-/-Q, "
                   "X/-/-Q, M/MP/?, X/XP/?, M/-/?, X/-/?]|[MPQPQMQQMPPM]"),
     "class-queries": ("ClassQueries", None, "boundary.ClassQueriesKt",
@@ -289,14 +369,16 @@ PROFILES = {
                   "[Any, Envelope<Int>, Left<Int>, Right<Int>, Stream<List<Int?>>]|"
                   "[Any, Envelope<Int>, Left<Int>, Right<Int>, Stream<List<Int?>>]|"
                   "[Envelope]|[Any, Envelope, Left, Right, Stream]|[Any, Stream]|[Closed, Created]|[Closed, Created, Expired]|true"),
+    "ticket-keys": ("Tickets", None, "boundary.TicketsKt", "ticket|[]|[42, 42, 2, 42]|2|45|7"),
     "keys": ("Keys", None, "boundary.KeysKt", "registry.keys|29|29|29|[]|[]"),
     "aliases": ("Aliases", None, "boundary.AliasesKt",
                 "routes.alias|left/1|left|left|right|true|no match|no match|no match"),
     "actions": ("Actions", None, "boundary.ActionsKt", "actions.registry|"
-                "[dispatch:PUBLIC:[abstract], emit:INTERNAL:[final, infix], get:PRIVATE:[final, operator], "
-                "nativeCall:PUBLIC:[final, external], receive:PROTECTED:[open], submit:PUBLIC:[final, inline], "
-                "waitFor:PUBLIC:[final, suspend]]|"
-                "[id:false:false, id:false:false, priority:true:false, labels:false:true, block:false:false]|[route]|"
+                "[accept:PUBLIC:[open], dispatch:PUBLIC:[abstract], emit:INTERNAL:[final, infix], "
+                "get:PRIVATE:[final, operator], nativeCall:PUBLIC:[final, external], receive:PROTECTED:[open], "
+                "retry:PUBLIC:[final], submit:PUBLIC:[final, inline], waitFor:PUBLIC:[final, suspend]]|"
+                "[retry:true:false, id:false:false, id:false:false, priority:true:false, labels:false:true, "
+                "start:true:false, limit:true:false, block:false:false]|[route]|"
                 "[DEFAULT:true:false, current:false:false, key:false:false, tag:false:true]|[key]"),
     "callbacks": ("Callbacks", None, "boundary.CallbacksKt",
                   "handlers.callbacks|[3, 5, 3, 7, 11]|276|0|0|rejected|20|rejected"),
@@ -305,8 +387,10 @@ PROFILES = {
                  "[true, false, false, true, false, true]|rejected"),
     "wide-signature": ("MatrixQueries", None, "boundary.MatrixQueriesKt", "packet.shape|8|true|true|8:done"),
     "array-roles": ("ArrayRoles", None, "boundary.ArrayRolesKt",
-                    "annotation.abi|[]|[COLD, WARM]|0|[Ljava.lang.Class;|true|"
-                    "[entries:property:PUBLIC, valueOf:function:PUBLIC, values:function:PUBLIC]"),
+                    "annotation.abi|[]|[COLD, WARM]|0|[Ljava.lang.Class;|true|[name, age]|"
+                    "[entries:property:PUBLIC, valueOf:function:PUBLIC, values:function:PUBLIC]|"
+                    "[clone:PROTECTED:true, compareTo:PUBLIC:true, name:PUBLIC:true, ordinal:PUBLIC:true, "+
+                    "toString:PUBLIC:false]"),
     "generic-key": ("GenericOwner", None, "boundary.GenericOwnerKt", "generic.owner|[T:false]|[T:false]|hello"),
     "reified": ("GenericAccess", None, "boundary.GenericAccessKt",
                 "reified.shapes|[token:[true]]|[count:[], token:[true]]|[alias]|1:ok|1:2"),
@@ -338,7 +422,8 @@ PROFILES = {
     "accessors": ("Accessors", None, "boundary.AccessorsKt",
                   "accessors.read|false:open:false|L:false:value:true|2|7|[tag]"),
     "abstract": ("Abstract", None, "boundary.AbstractKt", "class.creation|"
-                 "[abstract, denied, abstract, required, denied]|[abstract, sealed, abstract fun, final value, "
+                 "[abstract, denied, abstract, required, denied]|"
+                 "[abstract, abstract, abstract, abstract, sealed, abstract fun, final value, "
                  "final inner, open, final companion, final data]"),
     "binary-layout": ("SheetReader", None, "boundary.SheetReaderKt", "binary.layout|[]:[INITIAL, FINAL]|0|"
                       "[ids:[[Ljava.lang.String;]:[INITIAL], amounts:[[[Ljava.lang.Integer;, [I]:[FINAL, INITIAL]]|"
@@ -362,6 +447,11 @@ PROFILES = {
                          "binary.arguments|" + binary_arguments.expected("ENABLE", binary_arguments.MATCH)),
     "binary-labels": ("ColumnReader", None, "boundary.ColumnReaderKt",
                       "binary.labels|units|[id+key:[Ljava.lang.Integer;, event:[[Ljava.lang.String;]"),
+    "column-labels": ("Headers", None, "boundary.HeadersKt",
+                      "headers|[id/key=java.lang.Integer[], event=java.lang.String[][]]|[start=long]|"
+                      "[input=java.lang.String]|[title=java.lang.String[]]|"
+                      "[id/key=java.lang.Integer[], event=java.lang.String[][]]|[write=java.lang.Integer[]]|"
+                      "[output=java.lang.Byte[]]|[fetch=int]|[id/key=java.lang.Integer[], event=java.lang.String[][]]"),
     "binary-arrays": ("ArrayDefaults", None, "boundary.ArrayDefaultsKt",
                       "binary.arrays|[Ljava.lang.String;/[[I:[Ljava.lang.String;:"
                       "[[[Ljava.lang.String;/[I, [[I/[Ljava.lang.Integer;]|[[[I"),
@@ -370,14 +460,15 @@ PROFILES = {
               "[channels, cursor, dictionary, letters, names, stream]"),
     "private-table": ("PrivateOwner", None, "boundary.PrivateQueriesKt",
                       "binary.private-table|[PRIVATE, PUBLIC]|PRIVATE|[Hidden, Nested]|Hidden|[id, secret]|"
-                      "[extension]|[shout]|concealed:visible|ambiguous"),
+                      "[extension]|[shout]|concealed:visible|ambiguous|[[title], [caption], [], [route], [route], []]|ambiguous"),
     "payload": ("Payload", None, "boundary.PayloadKt", "payload.tables|true:true|true:true|"
                 "[first=1, middle=2, tail=3]|[false:false, true:true, false:false]"),
     "creation": ("Creation", None, "boundary.CreationKt", "binary.creation|default|rejected|mixed|rejected"),
     "rejections": ("RejectedConstructors", None, "boundary.RejectedConstructorsKt",
                    "binary.rejections|rejected|rejected|rejected|rejected|[]"),
     "defaults": ("Defaults", None, "boundary.DefaultsKt",
-                 "annotation.defaults|[]|[COLD, WARM]|Hidden:Hidden|0|INTERNAL|boundary.Row|[COLD, WARM]|WARM|[entries]"),
+                 "annotation.defaults|[]|[COLD, WARM]|Hidden:Hidden|0|INTERNAL|boundary.Row|[COLD, WARM]|WARM|[entries]|"
+                 "[]:[MAIL, PICKUP]:MAIL:[MAIL, PICKUP]"),
     "generic": ("Generic", None, "boundary.GenericKt",
                 "generic.tokens|[In:IN:CharSequence, Out:OUT:Number, Key:INVARIANT:Comparable]|T:true:true|true:true:IN|"
                 "[[Ljava.lang.Comparable;|true|[Out, T]|(7, 3)|[9]|false"),
@@ -391,7 +482,8 @@ PROFILES = {
     "foreign": ("ForeignEnum", None, "kotlinx.reflect.lite.foreign.ForeignEnumKt", "enum.foreign|7|true"),
     "outer": ("OuterArguments", None, "boundary.OuterArgumentsKt",
               "outer.defaults|true|Ar1|C?|[r2, B, BC?, D]|AAr1Cr3|[1, 2, 3]"),
-    "outer-local": ("OuterLocal", None, "boundary.OuterLocalKt", "outer.local|ABC/local|ABC/local"),
+    "outer-local": ("OuterLocal", None, "boundary.OuterLocalKt",
+                    "outer.local|ABC/local|ABC/local|[[(true, [VALUE])], [(true, [INSTANCE])]]"),
     "exact-lookup": ("ExactLookup", None, "boundary.ExactLookupKt",
                      "selection.exact|23|17|31|duplicate|read|[code, equals, hashCode, lookup, lookup, read, toString]"),
     "selectors": ("Selectors", None, "boundary.SelectorsKt", "selector.name|left|1|[left, right]|no match"),
@@ -414,6 +506,7 @@ PROFILES = {
                        "portable.views|[Edit, Plain, Nested]|[Edit, Plain, Nested]|[Edit, Idle]|[Edit, Idle]"),
     "js": ("PortableJs", None, "node", "portable.js|1|1|[Child]|[Child]"),
     "lite-shadow": ("LiteShadow", None, "kotlinx.reflect.lite.jvm.LiteShadowKt", "lite.shadow|true|true|1"),
+    "lite-owners": ("LiteOwners", None, "kotlinx.reflect.lite.jvm.LiteOwnersKt", "owners|true|true|2"),
     "lite": ("Lite", None, "boundary.LiteKt", "lite.literal|false|1"),
     "foreign-defaults": ("ForeignReaders", None, "boundary.ForeignReadersKt",
                          "foreign.readers|foreign.Secret|int|java.lang.String|[foreign.Secret]|[long]"),
@@ -436,8 +529,8 @@ PROFILES = {
     "serialization": ("Serializable", None, "boundary.SerializableKt",
                       "serialization.parameters|[[INSTANCE, VALUE, VALUE, VALUE]]"),
     "literals": ("Literals", None, "boundary.LiteralsKt", "literal.metadata|[Named, Nested]|Named|[written]|[mutable]"),
-    "hidden": ("Owner", None, "boundary.LookupKt", "binary.private|[hidden, visible]|visible|1"),
-    "local-rows": ("LocalRows", None, "boundary.LocalRowsKt", "source.parent-rows|[0, 4, 4]|[0, 1, 1]|1"),
+    "hidden": ("Owner", None, "boundary.LookupKt", "binary.private|[Entry, hidden, visible]|visible|1|Entry:item"),
+    "local-rows": ("LocalRows", None, "boundary.LocalRowsKt", "source.parent-rows|[0, 4, 4]|[0, 1, 1]|1|true"),
     "parent-rows": ("RowOrigins", None, "boundary.RowQueriesKt",
                     "binary.parent-rows|[0, 0]|[0, 3, 4, 1]|[4, 1, 4, 1, 4, 1]"),
     "inherited": ("Inherited", None, "boundary.InheritedKt", "binary.inherited|[remote]"),
@@ -462,7 +555,7 @@ for profile in (*PORTABLE_READERS, "portable-tags"):
     ADDITIONAL_SOURCES[profile] = ROOT / "portable/catalog/src/jvmMain/kotlin/JvmTokens.kt"
 PORTABLE_PROFILES = {"portable", "catalog", "portable-views", *PORTABLE_READERS, "portable-factories", "portable-tags",
                      "portable-choice"}
-LITE_PROFILES = {"lite", "lite-shadow", "facades"}
+LITE_PROFILES = {"lite", "lite-shadow", "facades", "lite-owners", "lite-parents"}
 ADAPTER_PROFILES = LITE_PROFILES | {"serialization"}
 UNINDEXED = {"hidden": "Lookup", "private-table": "PrivateQueries", "binary-slots": "SlotQueries",
              "freight": "FreightQueries",
@@ -472,6 +565,7 @@ REPLACEMENTS = {
     "invoice-defaults": "CurrentInvoice",
     "hub-upgrade": "CurrentHubs",
     "live-policy": "CurrentPolicy",
+    "route-contract": "CurrentPolicy",
     "schema-update": "UpdatedHeader",
     "release-marks": "ReleaseMarks",
     "release-parents": "PublishedDirectory",
@@ -479,8 +573,11 @@ REPLACEMENTS = {
 }
 DEPENDENCY_READERS = {"published-defaults": "ForeignReaders"}
 FOLLOW_UP = {**UNINDEXED, **REPLACEMENTS, **DEPENDENCY_READERS, "stored": "StoredQueries", "creator-rows": "CreatorQueries",
+             "chart-labels": "ChartLabels",
              "replacement": "Replacement", **PORTABLE_READERS, "portable-tags": "TagReader"}
-INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "links", "spelling", "integral-text", "compatibility")}
+INCLUDES = {name: "boundary.Sentinel" for name in (
+    *UNINDEXED, "literals", "links", "spelling", "integral-text", "compatibility", "channels",
+)}
 INCLUDES["exact-lookup"] = "boundary.Table"
 INCLUDES["packet-edges"] = "boundary.Sentinel"
 INCLUDES["published-defaults"] = "boundary.*"
@@ -504,20 +601,22 @@ INCLUDES["parent-rows"] = "|".join("boundary." + name for name in (
     "Methods", "Properties", "Included", "Complete", "MethodRelay", "PropertyRelay", "MethodLeaf", "PropertyLeaf",
 ))
 PARTIAL = {*UNINDEXED, *DEPENDENCY_READERS, "factory-keys", "stored", "parent-rows", "local-rows", "foreign-defaults",
-           "jvm-factories", "derivations", "packet-edges", "job-index",
+           "jvm-factories", "derivations", "packet-edges", "job-index", "route-order",
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
-           "revoked-defaults", "product", "dispatch-views", "mixer",
+           "revoked-defaults", "product", "dispatch-views", "mixer", "projected-keys",
            "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries", "detached-rows",
-           "marker-edges", "unindexed-members", "creator-rows", "nested-defaults", "feature-flags"}
+           "marker-edges", "unindexed-members", "creator-rows", "nested-defaults", "feature-flags", "shelf-views", "channels"}
 LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryConstructors.kt"}
 for profile in PORTABLE_READERS:
     LIBRARIES[profile] = FIXTURES / "CompileOnlyMarker.kt"
 LIBRARIES["internal-paths"] = BINARY_MEMBERS / "InternalParent.kt"
+LIBRARIES["menu-registry"] = LIBRARIES["internal-paths"]
 LIBRARIES["java-arrays"] = BINARY_MEMBERS / "KotlinArrays.kt"
 LIBRARIES["projection-views"] = BINARY_MEMBERS / "ProjectionParent.kt"
 LIBRARIES["raw-types"] = BINARY_MEMBERS / "RawParent.java"
 LIBRARIES["supplier-types"] = FIXTURES / "Suppliers.java"
 JAVA_LIBRARIES = {"internal-paths": BINARY_MEMBERS / "InternalPaths.java",
+                  "menu-registry": BINARY_MEMBERS / "InternalPaths.java",
                   "java-arrays": BINARY_MEMBERS / "ArrayParent.java"}
 for profile in ("platform-types", "kotlin-relays", "text-relays", "java-bounds"):
     LIBRARIES[profile] = LIBRARIES["java-arrays"]
@@ -535,6 +634,7 @@ LIBRARIES["origin-queries"] = LIBRARIES["inherited"]
 LIBRARIES["feature-flags"] = LIBRARIES["inherited"]
 LIBRARIES["replacement"] = LIBRARIES["inherited"]
 LIBRARIES["live-policy"] = FIXTURES / "InitialPolicy.kt"
+LIBRARIES["route-contract"] = LIBRARIES["live-policy"]
 LIBRARIES["market-refresh"] = LIBRARIES["live-policy"]
 LIBRARIES["schema-update"] = FIXTURES / "InitialHeader.kt"
 LIBRARIES["hub-upgrade"] = FIXTURES / "InitialHubs.kt"
@@ -547,6 +647,7 @@ LIBRARIES["nested-defaults"] = FIXTURES / "NestedDefaults.kt"
 LIBRARIES["binary-layout"] = FIXTURES / "BinaryLayout.kt"
 LIBRARIES["indexed-layout"] = LIBRARIES["binary-layout"]
 INDEXED_LIBRARIES = {"invoice-defaults", "hub-upgrade", "indexed-layout", "internal-paths", "java-arrays", "platform-types",
+                     "menu-registry",
                      "projection-views", "kotlin-relays", "text-relays", "java-bounds", "schema-update", "release-marks",
                      "release-parents", "published-types"}
 OWNER_PROFILES = ("method-owners", "method-parameters")
@@ -557,8 +658,10 @@ LIBRARIES["archived-annotations"] = FIXTURES / "ArchivedContract.kt"
 LIBRARIES["offer-page"] = FIXTURES / "JvmOrder.kt"
 LIBRARIES["flag-board"] = FIXTURES / "TraceFlags.kt"
 LIBRARIES["transfers"] = FIXTURES / "Transfers.kt"
+LIBRARIES["access-grants"] = FIXTURES / "PublishedDirectory.kt"
 LIBRARIES["binary-arguments"] = BINARY_ARGUMENTS / "Inherited.kt"
 LIBRARIES["binary-labels"] = FIXTURES / "ColumnLabels.kt"
+LIBRARIES["column-labels"] = LIBRARIES["binary-labels"]
 LIBRARIES["binary-arrays"] = FIXTURES / "BinaryArrays.kt"
 LIBRARIES["numeric-slots"] = BINARY_MEMBERS / "PlatformNumbers.java"
 
@@ -614,7 +717,16 @@ def matrix_source():
             f"typealias Shape = Matrix<{arguments}>\n")
 
 
-GENERATORS = {"Parts": partition_source, "Payload": payload_source, "MatrixQueries": matrix_source}
+def chart_source():
+    # Each array fits on its own. The complete annotation list spans multiple batches.
+    left = ",".join(map(str, range(540)))
+    right = ",".join(map(str, range(540, 1080)))
+    return ((FIXTURES / "ChartTables.kt").read_text() + "\n"
+            f"@Start([{left}])\n@Axis\n@End([{right}])\nclass Chart\n")
+
+
+GENERATORS = {"Parts": partition_source, "Payload": payload_source, "MatrixQueries": matrix_source,
+              "ChartTables": chart_source}
 
 
 def source_hashes(extra=()):

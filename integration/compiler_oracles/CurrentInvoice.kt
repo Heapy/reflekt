@@ -15,3 +15,7 @@ annotation class Crate(val count: Int = 2, val labels: Array<Label> = [Label.GIF
 
 fun manifest(rule: Carrier) = "${rule.mode}:${rule.zone}"
 fun packing(crate: Crate) = "${crate.count}:${crate.labels.toList()}"
+
+open class PriceBook<T> {
+    fun quote(units: T, copies: T = units, label: String = "pcs") = "$units/$copies $label"
+}

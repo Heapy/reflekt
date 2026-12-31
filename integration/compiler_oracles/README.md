@@ -16,33 +16,40 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | Profile | Observable contract |
 | --- | --- |
 | exact-lookup | Disable both lookup passes. Select unique methods and properties beside reified siblings on included and excluded classes. Preserve overload rejection, visits to every candidate and all five fallback warnings. |
-| java-arrays | Check inherited Java array elements, redundant and necessary wildcards, a recursive bound and vararg identity without Full. Preserve explicit projections in Kotlin type arguments. |
+| java-arrays | Check inherited Java arrays, wildcards, recursive bounds and vararg identity without Full. Check the variance of inferred Java arrays inside Kotlin lists and matrices through ordinary and generic parents. |
 | array-bounds | Substitute one- and two-dimensional arrays into an inherited method bound. Compare JVM classifiers for the bound, parameter and result, including a projected nested array, and verify that the innermost type belongs to the method. |
 | java-bounds | Check variance and type variable identity in two inherited Java method bounds. Compare the first argument with the bound variable, then verify the return type and invoke the identity method. |
 | platform-types | Track marked nullability across Java arrays, bounds and a Kotlin superclass. Check variance when only the parameter is an array, nullable replacements, boxed number calls and primitive widening. |
 | numeric-slots | Reject a Byte for boxed Java and Kotlin integer parameters by position and name, including enhanced, nullable, generic and definitely non-null parameters. |
-| erased-gauges | Check that an inherited Int parameter still accepts boxed Byte and Short values through its erased JVM signature. Inspect positional and named arguments, a mutable setter and the input read by an omitted default through two interfaces and a class. |
+| erased-gauges | Check boxed Byte and Short values passed through an inherited Int signature, a setter and an omitted default. Compare projected components of omitted and supplied varargs under Any? and CharSequence bounds. Use direct Kotlin for omitted arrays on Full 2.5.0 ([F15](../../docs/library-bugs.md)). |
 | kotlin-relays | Read Kotlin declarations through Java parents. Preserve written question marks, erase methods only on raw paths and invoke with a named null argument. |
 | text-relays | Compare parameter and result nullability for a concrete String through Kotlin, Java and a further Kotlin subclass. Pass null by name and check nested list identity by position. |
 | raw-types | Compare raw Java collections, a raw superclass and an explicit `Object` argument. Check wildcards, nested arrays, erased method variables and invocation after a Kotlin relay. |
 | projection-views | Compare declared and inherited projection variance with the matching Full version. Include a second substitution in method bounds and distinguish Kotlin, mutable and explicit Java lists behind one JVM descriptor. |
 | stock-levels | Read and write through inherited generic property accessors. Check the stored value and accessor entries on a sibling receiver, with both a class and its subclass as lookup owners. |
+| stamp-methods | Compare inherited and explicit Any signatures, a toString overload and K2-specific modality. Call each on a legitimate instance and an unrelated Int using named arguments. |
+| parcel-rates | Compare rejection before initialization for a value class with rejection after initialization for a numeric reference and a bounded type parameter. Check zero, boxed, omitted and nullable slots and the side effects of an inherited generic method. |
+| dispatch-orders | Supply both, one or neither optional argument to a generic interface method. Compare sibling and parent receivers through class bridges and JVM defaults. Check explicit null, dependent defaults and the order of method entries. |
 | depot-routes | Compare a generic interface default through a compatibility bridge, its subclass and a class using JVM defaults directly. Check receiver types and every method entry on positional and named calls. |
-| courier-calls | Join an abstract superclass and a generic interface in both orders. Exercise positional and named arguments, check the selected receiver type and verify which method bodies run when the receiver implements only the interface. |
+| courier-calls | Join an abstract superclass and generic interface in both orders. Check receiver restrictions, body effects, renamed equality parameters and binary annotation retention on inherited methods. |
 | method-owners | A frozen caller checks overloads, accessors, parameters and overrides in both parent orders. Cover an abstract superclass through two generations and a generic interface `val` with a bridge to a superclass `var`. Normalize only the exact Full result for the selected Kotlin line. |
+| ticket-keys | Compare generic overrides specialized to Int, built-in Number and CharSequence methods and an inner constructor with ordinary Kotlin references. Check map lookup, symmetric equality, hashes and positional calls. |
 | facade-keys | Compile two parts of one public JVM facade. Match binary references to generated provider entries in both directions, including hash lookup, then invoke a renamed overload, its sibling and an extension. |
 | source-keys | Compare a returned property, mutable property and extension with independently compiled references to the public facade. Read, write and invoke them, including renamed accessors. |
 | catalog-keys | Use a separate caller’s references as map keys for generated members. Check equality in both directions, hashes and lookup across internal and suspend methods, bounded owners, value classes and JVM records. |
-| generic-registry | Compare both overloads of a generic method and all declared properties through a frozen consumer. Check class and method bounds, variance, projections and nullability even when the provider omits entries. |
+| menu-registry | A frozen custom adapter compares generated member lists with Full across private declarations, internal members behind Java parents and public overrides. The [public provider API](../../docs/migration.html) distinguishes unavailable groups from empty lists and an absent primary constructor from an incomplete table. |
+| generic-registry | Compare overloaded generic methods and declared properties through a frozen consumer. Distinguish the three class variables from two method variables with dependent bounds in both parameters and return types. Check variance, projections, nullability and missing entries. |
 | print-registry | A frozen reader compares all functions with typed annotation queries, excluding generic and suspend functions from typed results. Check invocation, object identity, concrete class flags and optional constructor parameters. |
+| route-order | Compare signatures, visibility and positions with Full. Keep the name sequence from `members` and order declared overloads with `declaredMembers` because Full 2.5 can swap a same-name function and property across JVMs. Include three context slots, private and mutable extensions and a nullable suspend default. Resolve a sealed hierarchy through a frozen reader and compare direct parents, generic substitutions, the companion and a class annotation with Full. Distinguish nested extension function arguments from ordinary ones with the same JVM interface. Compare varargs, optional parameters and runtime type annotations on direct, nested and explicitly projected arguments. |
 | route-registry | Compile the reader once without the plugin. Compare the generated provider's declared method and property queries with Full, including overloads, meta-annotations, binary retention, placement, mutability, suspension and type filters. |
 | archived-annotations | Read an unindexed interface from a separate JAR. Check array dimensions on properties in `DefaultImpls`, getters and five overloads with annotated parameters. Distinguish `Unit` and `Unit?` returns, nullable array components and nullable arrays in both JVM slots. |
 | flag-board | Resolve two inherited extension properties by receiver. Their getters return boxed Unit. Check distinct array ranks on the getter and its receiver parameter. |
-| transfers | Resolve overloaded binary methods with boxed integer and long array arguments. Check the array rank and component on each method and parameter annotation independently. |
+| transfers | Resolve overloaded abstract binary methods with boxed integer and long array arguments. Check each callable’s modality and the rank and component of each method and parameter annotation. |
 | extension-annotations | Read an unindexed binary interface through inherited overloads, getters and a setter. Check array ranks, parameter names and separate context, receiver and value annotations, including unannotated receivers. |
 | supplier-types | Reverse two Java parents with covariant returns and follow a Kotlin relay. Read the selected scalar, list, array and generic signatures. |
 | method-parameters | Read setter names and annotations across retention levels, visibility changes, delegates and overrides. Distinguish missing JVM methods from private methods and setter annotations from argument annotations. Compile and run without Full. |
 | member-contract | Compare complete named signatures for a generic class and its inherited members, including constructor bounds, default and vararg flags, annotations on each accessor and parameter, and enum statics. Only the exact getter visibility expected for [F14](../../docs/library-bugs.md#kotlin-reflect) is normalized. |
+| channels | Exclude generic owners from the index. Compare the erased parent chain and the typed paths of ordinary and extension callbacks. Preserve explicit projection and nullability in direct and transitive queries. |
 | receiver-types | Distinguish extension callbacks from ordinary functions of the same JVM shape. Inspect constructor and optional arguments, property accessors, nested types and inherited signatures, then invoke a callback. |
 | definite | Follow a definitely non-null type through a constructor, defaulted method, list element and inherited supertype. A nullable integer bound still uses a boxed JVM slot and rejects a `Short`. |
 | wide-signature | Invoke a function with eight 64-argument generic parameters. Every nested array type, nullable component, parameter position and use of the method type variable must survive signature partitioning. |
@@ -50,28 +57,30 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | pickup | Query two excluded classes from a separate compilation. A private sibling can initialize before the named companion. A later one stays cold, and an absent companion requires a complete traversal. |
 | freight | Enumerate overloaded functions on an excluded binary class, then a property sharing its name with inherited overloads. Check cold name and companion reads, annotation initialization order and member counts on repeat. |
 | store-providers | Query companions through KClass values. Observe a private sibling's parent before the companion, defer later siblings and read all children if there is no companion. |
-| stock | Read bound properties before inspecting getter parameters. Track nested arguments on a transitive interface and a direct superclass, including a self-referencing parent and a repeat lookup. |
+| stock | Read bound properties before inspecting getter parameters. Track enum initialization through a nested interface argument, a direct and indirect superclass, a standard library parent and a repeated lookup. |
 | service-discovery | Separate cold name and instance queries from class flags, inherited members, companion discovery and construction using observable enum initialization order. |
 | post-arguments | A plain call must leave both enum types cold. Read the unannotated last parameter, verify the earlier arguments initialize in order, and invoke the top-level function with omitted values. |
 | manifests | Reject omitted required arguments, then retry with nested maps and lists. Check when type arguments with enum defaults initialize and when the optional count is computed. |
 | admissions | Contrast a typed constructor call, inspection of a binary-only marker and repeated reflective calls. Check the first initialization of annotated parameter classifiers and an erased generic bound. |
 | batch-fields | Compare bound getters with SOURCE and BINARY markers. Check initialization of private and public backing field annotations in declaration order. Check that field annotations stay off the property and a second getter read has no side effects. |
-| gate-settings | Read a getter with a binary marker on each of five owners. Pin runtime enum initialization from another getter, setter, setter parameter and property. The companion property annotation stays on its own owner. |
+| gate-settings | Read a getter with a binary marker on five owners. Track enum initialization from a getter, setter, parameter and property. Compare a static object setter with companion and ordinary properties before reading each annotation. |
+| station-labels | Read bound getters on companions and their enclosing classes or interfaces. Check when enum annotations initialize on moved backing fields, constants, exposed fields, static methods, getters and setter parameters. |
 | mail-annotations | Call two methods before reading bound getter and setter parameter annotations. Check when each owner's method, constructor and input enums initialize, then verify the values and the write. |
-| enum-layers | Override enum-bearing defaults through both an annotation and a nonempty array of annotations. Verify initialization of both hidden enum types before reading the explicitly empty values. |
-| release-parents | Add a superinterface and annotate previously plain binary parents. Compare class flags, transitive parents, member dispatch and the order in which annotations initialize. |
+| enum-layers | Read class and property annotations separately. An explicit empty array inside a nested annotation still initializes the enum in the overridden default. Check each initialization boundary and the returned arrays. |
+| release-parents | Add a superinterface and annotate plain binary parents. Check transitive parents, dispatch, annotation initialization order and dynamic data, final and abstract flags for a client, a Number subtype, a data class and an enum with an abstract member. |
 | published-types | Reuse that replacement with a bound getter whose name is overloaded. Check nested type arguments in a second getter, an annotated local type and an inherited binary parent. Repeating the first call must leave the event list unchanged. |
 | release-marks | Add enum defaults to two previously empty binary annotations. Read bound accessors separately and check when each enum initializes, including a nested array default. |
 | schema-update | Compile the caller against the original indexed annotation, then run with only a separately compiled replacement. Check added defaults, field order and equality of hash codes. |
 | offer-page | Compare the first and repeated read of omitted, empty and overridden enum defaults with the local JVM’s reflected method order. Check that the explicit argument initializes last. |
 | parcel-order | Read a method annotation twice. Check that the omitted nested enum array initializes before the explicit enum and that both reads agree. |
-| invoice-defaults | Replace an indexed library after compiling explicit-only and mixed callers. Observe added enum defaults before the original argument, a changed count and preservation of the explicit empty array. |
+| invoice-defaults | Replace an indexed library after compiling the caller. Check new enum defaults, the changed count and the explicit empty array. Invoke a newly added generic method on two old subclasses. Distinguish zero and null for explicit and defaulted quantities. |
 | hub-upgrade | Expand a marker and reorder nested annotation fields in a replacement library. Compare hash codes with fresh values and check that explicit arguments and empty arrays survive while omitted nested defaults update. |
 | live-policy | Recompile a dependency after compiling an annotation query. Empty arguments must stay empty while the current defaults initialize both enums. Check the caller’s public report and require a clean replacement. |
 | market-local, market-refresh | Read an explicitly empty method annotation before an omitted argument on a different class. The first read must initialize the enum exactly once. Compare the same caller built with the declaration or against an older library with an empty default. |
-| array-roles | Replacing an enum-array default with an empty value must still initialize its enum. Compare the JVM return type of a class-array annotation method with its implementation. Check the names, kinds and visibility of the enum’s declared members independently of static lookup. |
+| projected-keys | Compare star projections of a bounded generic class and an inner class with `typeOf` in both equality directions and as map keys. Check the distinct public warnings for `KClass` and `KClassifier` receivers with Full present. |
+| array-roles | Check defensive array copies, the JVM return type of a class-array getter and enum initialization on an empty override. Compare declared enum members and inherited visibility and modality, including protected `clone`. |
 | generic-key | Read and invoke a generic member extension getter without Full. Its expected type parameter comes from the declaration because Full 2.4.21 omits getter parameters. |
-| reified | Preserve both reified declarations through fallback, a JVM field and the receiver slot of object and companion static methods. |
+| reified | Compare reification on an extension property and a function. Check all 17 calls and eight fallback sites, a JVM field and object and companion receivers. |
 | product | Read annotations on a product and on its KClass. Only the class queries may contribute to REPORT. Verify the source and signature of any spurious warning on the application calls. |
 | dispatch-views | Read one property directly and through its getter as KProperty1.Getter, KFunction and KCallable. Compare public warnings at all three calls and objectInstance for a singleton and an ordinary class. |
 | shelf | Resolve bound getters in a different order from their declarations. Observe enum initialization in annotations on a map key, nested nullable value, list element and unrelated result before and after repeated calls. |
@@ -88,55 +97,60 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | compound | Distinguish dropped and consumed increments, duplicate getter labels, Java method discovery and invocation, and a caught exception accessor. |
 | spelling | Read repeated nested defaults inside an inline query, preserving defensive array copies and the JVM spelling of escaped characters, strings and non-finite numbers. |
 | creator-rows | Compile indexed owners before their reader. Distinguish a private overload with required arguments from one with defaults. Check constructor visibility, nested classes, companions and ambiguity. |
-| publish-order | Record file and class initialization, default evaluation, finally blocks and dispatch. Compare implicit and explicit arguments across a top-level function and a constructor with a dependent default. |
+| publish-order | Record file and class initialization, defaults, finally blocks and dispatch. The first call must enter only the requested operation, even beside a no-argument function with side effects. |
 | delivery-draft | Exercise four omission patterns for a constructor and four for its method. Distinguish an explicit null, a string and other payloads. Compare dependent results and class initialization order separately. |
 | static-receiver | Invoke an object's JVM static method with an explicit argument and an omitted default. A null or unrelated receiver must be rejected before the default or the body runs. |
+| shelf-views | Compare declared and inherited groups on owners with a private extension, a reified method or a generic property. Check each fallback site. With optional passes off, the ordinary property query on Desk also needs fallback. |
 | unindexed-members | Compare ordinary and extension properties, overloaded methods and the single and multiple constructor paths on excluded classes. Only the delegated and restricted properties need fallback. |
 | job-index | Store the single constructor, constructor list, declared members and direct parents of an excluded class in a heterogeneous registry. Compare sorted names, kinds and collection nesting with Full. Keep JVM fallback available and check for unexpected warnings. |
 | delivery-labels | Require `value=` beside an explicitly empty enum array in either JVM member order. Check default initialization, symmetric equality, hash agreement and lookup with a Kotlin-created key. |
+| histogram-keys | Write through primitive annotation array copies. Recheck the values, JVM spelling, signed zero, NaN, equality and key lookup with a distinct key of equal hash. |
 | annotation-keys | Use reflected annotations as map keys. Check equality in both directions, hash agreement with Kotlin constructors, array order, defensive copies and JVM-specific spelling of nested names and class arrays. |
 | transit-labels | Check scalar and array rendering of enums with an overridden string form, nested class literals and a nested marker. Compare to the executing JDK's spelling on either side of JDK 19. |
 | dispatch | An ordinary member named invoke, a public extension of that name and a private helper require distinct diagnostic decisions. Check exact argument types and call sites. |
 | bridges | Unbounded, singly bounded and multiply bounded method parameters, numeric widening, inherited defaults, object static receivers, constant properties and inline, external, operator and infix method flags. |
 | links | Exclude a child of a plain library from the index. Inspect transitive parents and generic substitution, inherited name selection, local and binary factories, singleton identity, and exactly-once cast arguments. Validate the public call count even when the member predicate is fused. |
 | accessors | Private get and set, access revocation, extension properties, a lazy delegate with counted effects and lateinit metadata. |
-| abstract | Distinguish instantiation of an abstract class, required arguments and denied access. Check exact wrapper types and causes with Full and nine class modifiers through dynamic tokens. |
+| abstract | Distinguish abstract, required and inaccessible constructors. Check each owner’s modifiers through dynamic tokens and all ten public warnings. Changes to normalized constructor exceptions never qualify. |
 | binary-layout, indexed-layout | Read nested defaults from plain and indexed libraries. Check initialization after an empty override, defensive copies, all explicit column names and enum values, and the rank and identity of each array literal. |
+| column-labels | Read a binary annotation with nested defaults from nine declarations in one owner. Check getter, setter and parameter arguments separately, including primitive and boxed array types. |
 | binary-arrays | A plain dependency supplies grouped annotation defaults. Read primitive, boxed and nested class-literal dimensions after a defensive copy, then check an explicit override. |
 | scope | Exact and prefix filters select nested classes, a partial companion, top-level declarations, marker interfaces and collection-typed methods. |
 | marker-edges | Compare member sets across empty, private-only, mixed, public and inherited interfaces. Private metadata on the superclass makes unsafe table reuse visible in REPORT. |
 | factory-keys | Bind local and dependency factories with Full available. Check private and different-arity alternatives, public overloads with a shared domain, and the precise diagnostics for each call. |
 | command-factory | Cross-check DSL discovery by annotation, supertype and name. Bind a typed constructor, defaults, a map and a resolver. Compare all results and the public call total when ordinary DSL bodies can complete without lowering. |
 | stored | Recompile queries against indexed class files. Distinguish private extension properties, a reified method and a private constructor. Verify six fallback warnings, four safe lookups and one callable name across member categories. |
-| private-table | A second invocation sees a class with private constructors, nested declarations, functions and extension properties. Hidden names, member filters, immediate function names and public diagnostics must agree. |
+| private-table | A second invocation sees a class with private constructors, nested declarations, functions and extension properties. Check all 28 call sites, including owners with just one hidden extension. A private property must leave a function-only query clean and vice versa. |
+| chart-labels | Read annotations after a second compilation. Two 540-element arrays fit separately but span the list budget together. Verify every tick on both reads, the enum default between them and when that enum initializes. |
 | payload | An array of 1,025 elements and two halves of the same sequence cross the metadata budget. Literal and indexed reads preserve every element plus the methods before and after the oversized record. |
 | creation | A plain external library includes public, required and competing private constructors. Literal creation must distinguish required private arguments from omitted defaults. |
 | creation-full | The same dependency and calls with the production fallback installed. A regression that requires missing metadata in the minimal runtime can separately expose an incorrect constructor decision and warning here. |
 | rejections | Reject a mandatory argument at either end and ambiguous defaultable constructors, including a private overload. A denied private owner must run neither its initializer nor its default. |
-| defaults | A private array component, overridden nested enum defaults, defensive copies, visibility and enum statics are checked independently of JVM fallback. |
+| defaults | Check private array components, overridden nested enum defaults, defensive copies, visibility and enum statics. Invoke a second enum’s typed lookup with an invalid argument and then a valid one. Check initialization before rejection and exact fallback warnings. |
 | generic | F-bounded class and method type parameters, declaration and use-site variance, a nullable generic matrix, star projections, and distinct Nothing and Void tokens. |
 | slots | Inherited, anonymous and quoted contexts keep their names and parameter order. Full inspects the slots and calls the getter. Ordinary Kotlin evaluates omissions because of [F2](../../docs/library-bugs.md). |
 | dsl-owners | Preserve calls on a computed Reflekt receiver and on an unrelated API named classOf. Check three public fallback warnings and the event order alongside a literal Reflekt lookup. |
 | class-queries | Read class facts, constructors, generic supertypes, annotations and companion objects through the generated index. Verify all 17 sites and the three public fallback warnings. Disable folding, direct invocation and query specialization for this input. |
 | bindings | With Full available, enumerate declared members on local classes, extensions, contextual properties, an enum, an inner class and a generic owner. Verify the public warning for the generic lookup and the six safe lookups. |
 | facts | Isolate one non-default fact per owner. Read annotations from seven declaration sites and verify that retrieving a lazy delegate leaves it cold. |
-| local-rows | Compare direct and relayed inheritance in the same source file. Each parent delegates the opposite category. The two incomplete relays and the abstract constructor lookup need fallback. A complete declared method group cannot imply a complete constructor table. |
+| local-rows | Check same-file access to a private class annotation. Compare direct and relayed inheritance where each parent delegates the opposite category. Only the two incomplete relays and the abstract constructor lookup need fallback. |
 | detached-rows | Index only the children. Inherited generic members stay local. Private runtime annotations on a function, parameter, property, getter or setter require the absent parent's metadata. Match member names to Full and pin each warning. |
 | parent-rows | Compile origins, children and queries in three rounds. Private annotations delegate rows to binary parents. Compare twelve results with Full and four REPORT warnings across missing parents, an unindexed marker and incomplete intermediate method or property groups. |
-| internal-paths | Resolve overloaded internal methods and inherited properties through a binary Java subclass. Record the discovered overload count separately from both calls. Use the indexed Kotlin contract when discovery is unavailable or incomplete. Check public Java and Kotlin overrides without a runtime fallback. |
+| binary-arguments | Query a plain library with inherited generic methods and annotated properties. Record successful calls on a foreign receiver, writes and erased conversions. Require each caught exception to match its argument role. A different failure rejects the run. |
+| internal-paths | Resolve overloaded internal methods and inherited properties through a binary Java subclass. Record the discovered count separately from both calls. Use the indexed Kotlin contract when discovery is incomplete. Check public overrides and 16 fallback warnings. The local declared function stays warning-free with either optimization setting. |
 | parent-shapes | Compare JVM class order across raw interfaces and a package-private parent. Verify both public warnings for the hidden type and the safe transitive lookup on the raw interface. |
 | hierarchy | Compare direct and transitive class and type views of a diamond, including nullable generic arguments, implicit Any, nested classes and sealed children. |
 | packet-edges | Check implicit Any beside two interfaces, nested type substitutions across two generations and private sealed children. |
 | keys | Use ordinary references as map keys for indexed callables. Check symmetric equality and matching hashes on primitive, boxed, generic, collection, renamed and JVM record signatures. |
 | aliases | Preserve a custom single lookup and its side effect, a renamed member property, a non-local return and the difference between inherited and declared methods. Reject mismatched constructor predicates and captured names. |
-| actions | Build a command registry from declared members, extension receivers, constructor parameters, visibility, function and property modifiers, defaults and varargs. Inherited methods must stay out. |
+| actions | Build a command registry from declared members, extension receivers, constructor parameters, visibility, modifiers and varargs. Exclude inherited methods. Keep an override with an inherited default and both nullable and non-null value class defaults in the value parameter list. |
 | intersections | Compare inherited operator and infix flags in both parent orders and through a subclass. Check visibility, invocation and five public warnings against a plain calculator and an unrelated method. |
-| access-grants | Compare a sorted list of mutable properties, including the empty result. Record property, getter and setter visibility and access after each grant and revocation for stored, computed, private and private-set properties. |
+| access-grants | Compare mutable properties and each accessor after grants and revocations. Inspect public and private constructors with direct and nested argument types from a binary dependency. Reading visibility must leave their annotation enums uninitialized. |
 | revoked-defaults | Grant and revoke private access. Require denial before a second default expression or method body runs. Full checks the explicit call after revocation because of [F6](../../docs/library-bugs.md). |
 | collection-views | Compare read-only and mutable type pairs for eight collection interfaces. Check equal JVM classifiers, distinct Kotlin types, nested nullability, type parameter identity and repeated return types. |
 | callbacks | Dispatch a multi-arity function, a read-only list and JVM continuation through typed methods and a setter. Observe a side-effecting arity getter, reject a forged unary callback and require the logical owner of a static method. |
 | ledger-totals | Check three-argument function dispatch, integer widening and a missing vararg. Require wrong owners, null static owners and invalid arguments to leave the ledger untouched. |
-| ticket-sales | Call a typed constructor with invalid arguments before a valid purchase. Observe class initialization independently, reject invalid moves and check JVM numeric widening in accepted calls. |
+| ticket-sales | Check when typed constructors reject primitive, reference and nested value-class arguments relative to class initialization. Track entry with valid arguments, reject invalid moves and check JVM numeric widening. |
 | job-binding | A listener implements both a fixed unary callback and FunctionN. Compare its public effects through a typed function handle and call. Both must dispatch once without consulting the variable arity. |
 | foreign-defaults | Read private class literals from a plain library with no generated accessors. Use explicit overrides and a public default as controls, including nested array arguments. |
 | nested-defaults | Repeat the same reads for a public nested JVM class inside a private Kotlin class. Both hidden defaults still need warnings even when the JVM can load the class directly. |
@@ -167,6 +181,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | related | Annotations, parents, nested types, a companion, properties and both constructor lookups resolve statically. Only dynamic invocation reports fallback. |
 | related-indexed | The same class and calls with only `QUERY_SPECIALIZATION` disabled exercise the indexed fallback analysis. |
 | omissions | Exercise all eight subsets of inherited defaults through an override. Compare dependent field values and their evaluation order. Supplied nulls, strings and opaque payloads are valid, distinct inputs. |
+| bill-totals | Pass explicit null through an inherited suspend method with four dependent defaults. Compare a non-null value class with its nullable sibling by hash, preserve side effects and distinguish zero from null. |
 | masks | Omit both ends of a 32-bit suspend mask. Include a context but exclude both receivers when counting bits. With 33 bits a method from an unindexed library still supports omission. |
 | classes | A caller compiled once against a plain library lists strict descendants. The mutated compiler sees only class declarations. |
 | arguments | The same binary caller reads parameter names from indexed top-level declarations. Reified functions stay out of the list. |
@@ -174,9 +189,11 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | js | A Node.js consumer compares the size and selected class names of a portable subtype query against Kotlin type checks. Selecting Other instead of Child preserves the size. |
 | portable | A local filter type with no stable class ID must not match an unrelated root. |
 | lite-shadow | The official Class.kotlin getter resolves the anchor. A same-package CharSequence overload must keep its side effect and return null. |
+| lite-owners | Convert classes with and without a companion through Lite. A user-defined companionObject getter in the same package must execute twice and return null both times. |
+| lite-parents | Check data class flags and ordered supertypes, including explicit versus implicit `Any`. Bind by parameter metadata and compare an inherited default with a required override under Lite. |
 | lite | The official Lite runtime and its Reflekt adapter agree on a literal and ordinary visibility enum calls. |
 | serialization | Executing the serialization compiler first makes the generated writer and its parameter kinds observable. |
-| hidden | A second compiler invocation reads an unindexed class from the output directory. Hidden names affect member lists and fallback warnings. |
+| hidden | Read an unindexed class in a second compilation. A private method requires fallback for the full list. A private nested class must leave a public factory of the same name directly selectable. |
 | inherited | An external parent without a provider must preserve the property list and warn about a possible fallback. |
 | diagnostics | Four unsupported functions use separators and Unicode. The opt-in decision keys must retain their canonical spelling. |
 
@@ -214,19 +231,23 @@ Read `audit.json` for the inventory digest and source identities, the per-target
 
 For a JVM profile with checked source positions and signatures, run the same consumer with all optional passes enabled and disabled. This replaces any profile-specific pass exclusions. Each REPORT execution must match the reference and the source contract. STRICT must reject exactly the reported locations, operations and reasons. A warning-free stage must emit identical classes in both modes. A binary reader uses its own mode's producer. A rejection never earns mutation credit.
 
-For `lite` and `facades`, prepare `mutationAdapters` as above. Only the transformed programs load the Reflekt bridge. Use `--adapters` to select a different adapter manifest.
+For `lite`, `lite-owners`, `lite-parents` and `facades`, prepare `mutationAdapters` as above. Only the transformed programs load the Reflekt bridge. Use `--adapters` to select a different adapter manifest.
 
 ```sh
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-modes intersections
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-facades facades
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-tags portable-tags
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/check-order route-order \
+    --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java"
 ```
+
+Set `JDK21` to a second JDK for the last example. Each `--runtime-java` replays every successful JVM control from class directories and from JARs, preserving caller, services and classpath order. It compares each application with that K2 and mode's raw value. A mismatch, malformed log, timeout or failed launch makes the check fail. Inspect `runtimes.json` and the per-run logs. This optional check skips recompilation, excludes incremental edit histories and carries no mutation credit.
 
 Portable profiles skip the JVM pass matrix. Both policies must compile complete catalogs silently and emit identical classes. For the three readers with compile-only markers, the producers must match. STRICT must reject the reader with exactly the unresolved marker errors and name lookups at the REPORT sites. These rejections never earn credit.
 
 ## Reachability map
 
-Run the controls alone to plan which profile can exercise each instruction. `suite` adds the paired campaign’s application. Any subset of profile names is valid. Omit `js`, `lite`, `lite-shadow`, `facades` and `serialization` to avoid their optional inputs.
+Run the controls alone to plan which profile can exercise each instruction. `suite` adds the paired campaign’s application. Any subset of profile names is valid. Omit `js`, `lite`, `lite-shadow`, `lite-owners`, `facades` and `serialization` to avoid their optional inputs.
 
 ```sh
 python3 integration/compiler_audit.py --jar "$jar" --out build/check-map --map-only \

@@ -13,14 +13,19 @@ object Limits {
     val current = DEFAULT
 }
 
+@JvmInline value class Attempts(val count: Int)
+
 interface Base {
     fun inherited(name: String = "default") = name
+    fun accept(retry: Int = 0): Boolean = retry == 0
 }
 
 abstract class Actions(val key: String) : Base {
     lateinit var tag: String
+    override fun accept(retry: Int): Boolean = retry < 2
     abstract fun dispatch()
     protected open fun receive(priority: Int = 0, vararg labels: String) = priority + labels.size
+    fun retry(start: Attempts = Attempts(1), limit: Attempts? = null) = start.count < (limit?.count ?: 2)
     internal infix fun emit(id: Int) = id
     private operator fun get(id: Int) = id
     inline fun submit(block: () -> String) = block()
