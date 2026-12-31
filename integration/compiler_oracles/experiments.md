@@ -1728,6 +1728,10 @@ at_slots form-extras03 route-order 144 972 1040 1864 2482 2502 2874 3158 3258 37
 at_slots form-extras-keep03 route-order 31 151 210 1132 1291 1501 1956 3181 3303 3378 4632
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-form-extras03 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
+# Use integration/ from ff6667f4 plus PrivateOwner.kt, PrivateQueries.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from 6641f75c.
+at_slots tables-paired03 private-table 34 189 500 551 568 613 703 1622 1712 1782 2939 3294 3721 3987 4354 4418 4676
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-tables03 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" private-table
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -2121,4 +2125,8 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-scre
 at_slots form-extras-now03 route-order 31 144 153 210 977 1044 1135 1297 1500 1861 1954 2483 2502 2878 3156 3180 3258 3307 3387 3742 4652
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-form-extras-now03 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
+# Use integration/ from ff6667f4 plus PrivateOwner.kt, PrivateQueries.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from 6641f75c.
+at_slots tables-now03 private-table 33 191 498 550 567 609 705 1621 1713 1782 2941 3297 3738 3995 4369 4430 4700
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-tables-now03 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" private-table
 ```
