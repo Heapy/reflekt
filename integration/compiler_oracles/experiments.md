@@ -1894,6 +1894,21 @@ at_slots policy-read05 live-policy 177 325 376 424 466 697 2550 3154 3172 3993 4
 at_slots policy-extra05 live-policy 826 862 1073 1408 1423 1666 2321 2388 2448 2850 3317 3774 4122 4689
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-policy-zw05 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" live-policy
+# Use b3864986 unchanged.
+at_slots outer-base05 outer-local 209 504 1139 1500 1604 2322 2640 3297 4534
+at_slots class-sizes05 class-queries 209 504 911 1021 1604 1634 1772 1965 2322 2640 3094 3114 3297 3454 3776 4503 4534
+at_slots class-emit05 class-queries 863 910 1007 1967 2022 2124 2346 2721 3475 3509 3893 4100
+at_slots transit-fields05 transit-labels 66 100 188 280 426 635 770 908 983 1123 1142 1631 1761 1963 2307 2405 2465 2538 2609 2675 2946 3094 3365 3374 3436 3534 3615 3947 4004 4088 4325 4346 4600 4619
+# Use integration/ from 511f8ca2 with OuterLocal.kt, compiler_oracle_modes.py,
+# compiler_profile_diagnostics.py and compiler_profile_inputs.py from 3a57cc00.
+at_slots outer-rows05 outer-local 209 504 1139 1500 1604 2322 2640 3297 4534
+at_slots outer-reopen05 outer-local 1662 3383 4687
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-rows-zw05 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" outer-local
+# Use integration/ from a25fc3c7 with RouteContract.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from 47ba26bb.
+at_slots route-values05 route-contract 1408 1423 2321 2388 3094 3317
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-route-mirror-zw05 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-contract
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -2333,4 +2348,15 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-equa
 at_slots policy-now05 live-policy 178 321 379 428 467 699 2553 3150 3171 4001 4657
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-policy-xd05 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" live-policy
+# Use ea345321 unchanged.
+at_slots class-size-now05 class-queries 3535
+# Use integration/ from 511f8ca2 with OuterLocal.kt, compiler_oracle_modes.py,
+# compiler_profile_diagnostics.py and compiler_profile_inputs.py from 3a57cc00.
+at_slots outer-rows-now05 outer-local 209 503 1142 1499 1601 2323 2645 3300 4549
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-outer-xd05 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" outer-local
+# Use integration/ from a25fc3c7 with RouteContract.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from 47ba26bb.
+at_slots route-values-now05 route-contract 1409 1424 2322 2390 3094 3323
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-route-mirror-xd05 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-contract
 ```
