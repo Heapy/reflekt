@@ -128,7 +128,8 @@ PROFILES = {
                        "market|replacement|[]|[EAST, WEST]|[[]]|[[EAST]]|true:[EAST, WEST]"),
     "offer-page": ("OfferPage", None, "boundary.OfferPageKt", "offer|[]|true|SMALL:LOW:PAPER:0|true|true"),
     "invoice-defaults": ("Invoice", None, "boundary.InvoiceKt",
-                         "invoice|[]|[zone, service]|[zone, service, label]|FAST:EAST:2:[]|true:[zone, service, label]"),
+                         "invoice|[]|[zone, service]|[zone, service, label]|FAST:EAST:2:[]|true:[zone, service, label]|"
+                         "3/4 box,5/0 set,0/0 pcs|3/4 box,5/null set,null/null pcs"),
     "flag-board": ("FlagBoard", None, "boundary.FlagBoardKt", "flags|[false:true:Double[][]:Float[], true:true:Long[][]:Byte[]]"),
     "transfers": ("TransferQueue", None, "boundary.TransferQueueKt",
                   "transfers|[large:Long[]:Byte[][]:true, number:String[]:Integer[][]:true]"),

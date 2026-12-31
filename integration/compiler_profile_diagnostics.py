@@ -410,8 +410,14 @@ SOURCE_CONTRACTS = {
     "offer-page": source_contract([], [
         ("KCallable", "GET|annotations|0||kotlin.collections.List", (27, 22), (29, 32)),
     ]),
-    "invoice-defaults": source_contract([], [
+    "invoice-defaults": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (36, 53)),
+    ], [
         ("KCallable", "GET|annotations|0||kotlin.collections.List", (18, 22), (20, 31), (22, 31)),
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (36, 33)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (37, 48)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (38, 24)),
+        ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (39, 26), (40, 25)),
     ]),
     "flag-board": source_contract([
         ("KParameter", "GET|type|0||kotlin.reflect.KType", (17, 24)),

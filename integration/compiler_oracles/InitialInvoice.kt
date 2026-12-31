@@ -15,3 +15,5 @@ annotation class Crate(val labels: Array<Label>, val count: Int = 1)
 
 fun manifest(rule: Carrier) = rule.mode.name
 fun packing(crate: Crate) = "${crate.count}:${crate.labels.toList()}"
+
+open class PriceBook<T>

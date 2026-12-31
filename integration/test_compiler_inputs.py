@@ -2205,17 +2205,33 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(passes(name), 2)
         self.assertNotIn(name, profiles.PARTIAL)
         self.assertEqual(reports.observations(name), {
-            "REPORT.calls": 3,
-            "REPORT.fallback": [f"{site} annotations (indexed operation may require JVM fallback)"
-                                for site in ("18:22", "20:31", "22:31")],
+            "REPORT.calls": 9,
+            "REPORT.fallback": [f"{site} ({reports.INDEXED_REASON})" for site in (
+                "18:22 annotations", "20:31 annotations", "22:31 annotations", "36:33 members", "37:48 parameters",
+                "38:24 call", "39:26 callBy", "40:25 callBy",
+            )],
         })
         expected = profiles.PROFILES[name][-1]
-        self.assertEqual(expected.split("|"), ["invoice", "[]", "[zone, service]", "[zone, service, label]",
-                                               "FAST:EAST:2:[]", "true:[zone, service, label]"])
+        self.assertEqual(expected.split("|")[:-2], ["invoice", "[]", "[zone, service]", "[zone, service, label]",
+                                                   "FAST:EAST:2:[]", "true:[zone, service, label]"])
         for change in (expected.replace("zone, service", "service, zone"),
                        expected.replace(", label", ""), expected.replace("2:[]", "1:[]"),
                        expected.replace("2:[]", "2:[GIFT]")):
             self.assertEqual(audit.sample(change, expected), change)
+
+    def test_new_parent_method_uses_the_frozen_child_value_type_even_for_defaults(self):
+        name = "invoice-defaults"
+        expected = profiles.PROFILES[name][-1]
+        prefix, packed, draft = expected.rsplit("|", 2)
+        self.assertEqual(packed, "3/4 box,5/0 set,0/0 pcs")
+        self.assertEqual(draft, "3/4 box,5/null set,null/null pcs")
+        for change in (expected.replace(packed, draft), expected.replace(draft, packed),
+                       expected.replace("5/0 set", "5/5 set"), expected.replace("0/0 pcs", "0/null pcs")):
+            result = audit.observations(name, change, {}, False)
+            self.assertEqual(result["values"]["application"], change)
+        for missing in (prefix, prefix + "|" + packed, prefix + "||" + draft):
+            with self.assertRaises(audit.SampleError):
+                audit.sample(missing, expected)
 
     def test_upgraded_nested_defaults_keep_explicit_arguments_and_use_the_new_marker_hash(self):
         from compiler_profile_grade import witness
