@@ -1606,6 +1606,19 @@ at_slots parent-shapes00 parent-shapes 62 217 320 680 792 858 972 1685 1732 1821
 at_slots paths-zw00 internal-paths 206 293 531 780 970 1002 1058 1278 1315 1401 1520 1532 1637 1646 1685 2089 2223 2621 2645 2660 2684 2690 2940 2969 3060 3285 3484 3547 3739 3828 3894 4069 4173 4218 4303
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-paths-zw00 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" internal-paths
+# Start again at b3864986.
+at_slots external-access00 published-defaults 126 179 315 701 728 751 981 1097 1623 1900 2123 2273 2947 2960 3092 3142 3234 3296 3784 3998 4133
+at_slots external-creators00 creator-rows 338 384 531 858 1097 1340 1401 1646 1843 2534 2660 2690 2896 3638 3784 3832 3896 4294
+# Use integration/ from 8a64bc3d.
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-published00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" published-defaults
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-builders00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" creator-rows
+# Use integration/ from 61147402 with Stock.kt and the stock input and diagnostics from fe5fe38e.
+at_slots stock-full00 stock 207 263 267 587 631 800 903 922 1237 1363 1403 1503 1725 2188 2449 2663 3356 3386 3495 3679 4644
+at_slots stock-callers00 stock 217 313 411 756 816 972 1332 1464 1550 1732 1850 2502 3007 3686 3725 4167 4308 4427
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-stock00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" stock
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -1881,4 +1894,16 @@ at_slots again-freight00 dispatch-orders 63 95 170 202 240 497 715 911 1323 1514
 at_slots paths-xd00 internal-paths 206 289 530 784 975 1007 1061 1284 1319 1403 1518 1529 1636 1645 1683 2084 2219 2625 2651 2667 2689 2695 2942 2974 3061 3288 3502 3565 3757 3840 3910 4077 4184 4230 4317
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-paths-xd00 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" internal-paths
+# Start again at ea345321.
+at_slots external-access-now00 published-defaults 125 180 310 703 730 755 986 1101 1622 1899 2118 2276 2950 2964 3092 3139 3234 3299 3797 4006 4145
+at_slots external-creators-now00 creator-rows 335 388 530 863 1101 1343 1403 1645 1839 2536 2667 2695 2898 3656 3797 3844 3912 4308
+# Use integration/ from 8a64bc3d.
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-published-now00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" published-defaults
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-builders-now00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" creator-rows
+# Use integration/ from 61147402 with Stock.kt and the stock input and diagnostics from fe5fe38e.
+at_slots stock-full-now00 stock 207 261 265 585 631 804 908 925 1242 1365 1404 1502 1724 2183 2448 2670 3364 3394 3514 3696 4667
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-stock-now00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" stock
 ```
