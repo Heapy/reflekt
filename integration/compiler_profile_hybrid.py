@@ -121,7 +121,10 @@ RULES = (
     (r"ParentGenerator\.erased$", "hierarchy channels generic inherited links"),
     (r"TypeAnalyzer\.", "hierarchy generic inherited links"),
     (r"\.(mayMissInterface|local)$|ParentGenerator\.", "inherited links java-owners"),
-    (r"^MetadataGenerator\.(emitDefaults|defaultReader)$", "live-policy defaults array-roles"),
+    # Check the annotation as a value independently of invoking each replacement getter.
+    (r"^MetadataGenerator\.(emitDefaults|defaultReader)$|^AnnotationFactory\.orderedDefaults(\$.*)?$",
+     "live-policy defaults route-contract array-roles"),
+    (r"^AnnotationInstance\.generate$", "array-roles spelling route-contract defaults"),
     # A class header can initialize an overridden enum before the annotation reader runs.
     (r"^AnnotationGenerator\.(initialize|overriddenDefaults)$", "market-local market-refresh live-policy array-roles defaults"),
     (r"^AnnotationGenerator\.argumentsOf$", "live-policy parcel-order offer-page schema-update array-roles spelling defaults"),

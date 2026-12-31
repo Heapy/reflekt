@@ -234,6 +234,8 @@ PROFILES = {
                      "ticket.sales|[]|[open]|7|8|[open, E3, move4, move5]|"
                      "[[]:[]:[open, built], []:[open]:[open, built], []:[]:[open, built], "
                      "[]:[]:[open, built], []:[]:[open, built], []:[open]:[open, built]]"),
+    "route-contract": ("RouteContract", None, "boundary.RouteContractKt",
+                       "route.contract|replacement|[" + ", ".join(["[[true, true, true, true]]"] * 3) + "]"),
     "live-policy": ("PolicyReader", None, "boundary.PolicyReaderKt",
                     "live.policy|replacement|[]|[DONE, EAST, START, WEST]|[(0, [0])]|"
                     "[([START], [[EAST]]), ([], [[EAST]])]"),
@@ -563,6 +565,7 @@ REPLACEMENTS = {
     "invoice-defaults": "CurrentInvoice",
     "hub-upgrade": "CurrentHubs",
     "live-policy": "CurrentPolicy",
+    "route-contract": "CurrentPolicy",
     "schema-update": "UpdatedHeader",
     "release-marks": "ReleaseMarks",
     "release-parents": "PublishedDirectory",
@@ -631,6 +634,7 @@ LIBRARIES["origin-queries"] = LIBRARIES["inherited"]
 LIBRARIES["feature-flags"] = LIBRARIES["inherited"]
 LIBRARIES["replacement"] = LIBRARIES["inherited"]
 LIBRARIES["live-policy"] = FIXTURES / "InitialPolicy.kt"
+LIBRARIES["route-contract"] = LIBRARIES["live-policy"]
 LIBRARIES["market-refresh"] = LIBRARIES["live-policy"]
 LIBRARIES["schema-update"] = FIXTURES / "InitialHeader.kt"
 LIBRARIES["hub-upgrade"] = FIXTURES / "InitialHubs.kt"

@@ -2118,6 +2118,24 @@ class CompilerInputTest(unittest.TestCase):
                         expected.replace("([], [[EAST]])", "([], [])")):
             self.assertEqual(audit.sample(changed, expected), changed)
 
+    def test_replacement_annotation_values_include_both_arrays_in_each_variant(self):
+        name = "route-contract"
+        self.assertEqual(profiles.units(name), ["RouteContract", "CurrentPolicy"])
+        self.assertEqual(profiles.dependencies(Path("base"), name), [Path("base/InitialPolicy-external")])
+        self.assertNotIn(name, profiles.INDEXED_LIBRARIES)
+        self.assertEqual(passes(name), 2)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 1,
+            "REPORT.fallback": ["20:24 annotations (indexed operation may require JVM fallback)"],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected, "route.contract|replacement|[[[true, true, true, true]], "
+                                   "[[true, true, true, true]], [[true, true, true, true]]]")
+        for result in ("[]", "[[false, true, true, true]]", "[[true, false, true, true]]",
+                       "[[false, false, true, false]]", "[[false, false, false, true]]"):
+            changed = expected.replace("[[true, true, true, true]]", result, 1)
+            self.assertEqual(audit.sample(changed, expected), changed)
+
     def test_feature_lookup_checks_expanded_markers_and_binary_creation_with_fallback(self):
         name = "feature-flags"
         self.assertIn(name, profiles.PARTIAL)
