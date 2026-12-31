@@ -159,6 +159,17 @@ At `63d2cb69`, 245 guarded sites and 32 without direct callers overlap five of 2
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| b3864986 | [JVM static property calls](pilot-results.md#jvm-static-property-calls). Four retained. One overlap and one newly paired input. All ten repeated at ea345321. | 5 / 9 |
+| b3864986 | [Overridden property annotation defaults](pilot-results.md#property-annotation-defaults). Retained nine. All 16 repeated at ea345321. | 7 / 16 |
+| b3864986 | [Access flags and caller initialization](pilot-results.md#access-flags-and-caller-initialization). Both repeated at ea345321. | 2 / 27 |
+| b3864986 | [Member order and context properties](pilot-results.md#member-order-and-context-properties). Seven reproduced at ea345321. All 15 other modifier detections duplicated an existing input. | 3 / 3 then 4 / 29 |
+| b3864986 | [Provider results and visibility](pilot-results.md#inherited-visibility-and-provider-results) retained five and include the earlier ten menu gains. All 31 registry changes reproduced at ea345321. | 27 / 68 |
+| b3864986 | Filtered annotation discovery detected four losses. One compiler error remained. | 4 / 5 |
+| b3864986 | Abstract constructor modifiers. Two retained, six exception changes excluded. | 1 / 10 |
+| b3864986 | [Class modifiers](pilot-results.md#class-modifiers-and-ordered-parents) with three focused slots. All ten detected in 12 trials. The four prior detections remain. | 6 / 10 |
+| b3864986 | [Two annotation batches](pilot-results.md#two-annotation-batches) retained one detection and reached two new positions. One lost the full list on both reads, also at ea345321. | 0 / 16 and 1 new |
+| ea345321 | [Projected keys and primitive annotations](pilot-results.md#projected-keys-and-primitive-annotations). Retained two and 14 respectively. Repeated all four additions on 6c54511f and b3864986. | 2 / 14 and 2 / 29 |
+| ea345321 | [Defensive annotation reads](pilot-results.md#defensive-annotation-reads). All 24 earlier detections retained across two inputs. Repeated the three getter observations on 6c54511f and b3864986. | 1 / 44 |
 | ea345321 | [Factory warnings and stale inherited properties](pilot-results.md#factory-and-member-specialization). Both reproduced on b3864986. Fourteen comparisons included nine survivors, two more application errors and one compiler error. | 2 / 14 |
 | ea345321 | [Binary annotation values](pilot-results.md#binary-annotation-values-and-visibility) on nine owners. Seven retained. All seven earlier array descriptor observations also repeated. | 1 / 37 |
 | ea345321 | Reified property signatures. Three retained and four more historical pairs reproduced outside the comparison. | 1 / 11 |

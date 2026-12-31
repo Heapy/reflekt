@@ -18,9 +18,9 @@ Compared with `33c60d07`, 3,256 positions are unchanged, 639 modified and 846 ne
 
 Across [all three earlier campaigns and follow-ups](../integration/compiler_oracles/incremental-score.md#check-all-earlier-detectors), 1,452 of 1,535 unchanged sites retained a previous detector and 56 had another. Of 27 gaps, seven lacked a retry, one had a partial retry, two had compiler errors and 17 survived every previous input. Those 17 involve ten Java array projections and seven nested enum defaults.
 
-[Paired follow-ups](../integration/compiler_oracles/campaign-history.md#follow-ups-to-c01ffd46) found **199 distinct additional witnesses** on the same 4,741 positions. All 27 gaps have local reproductions, including [seven nested enums](../integration/compiler_oracles/pilot-results.md#property-annotation-defaults) and [ten Java arrays](../integration/compiler_oracles/pilot-results.md#constructor-bounds-and-inherited-java-arrays). The 199 comprise 152 sites with untried pairs, 29 exhausted sites and 18 newly paired sites. No acceptance credit.
+[Paired follow-ups](../integration/compiler_oracles/campaign-history.md#follow-ups-to-c01ffd46) found **200 distinct additional witnesses** on the same 4,741 positions. All 27 gaps have local reproductions, including [seven nested enums](../integration/compiler_oracles/pilot-results.md#property-annotation-defaults) and [ten Java arrays](../integration/compiler_oracles/pilot-results.md#constructor-bounds-and-inherited-java-arrays). The 200 comprise 153 sites with untried pairs, 29 exhausted sites and 18 newly paired sites. No acceptance credit.
 
-The 448 unpaired positions include 244 behind version guards and 32 without direct callers. If 237 branches with throwing successors and 118 runtime checks stay uncredited, even retrying **every paired site** caps detections at **3,968**, 62 below target. The [conditional analysis](../integration/compiler_oracles/campaign-history.md#runtime-contracts-and-throwing-branches) counts overlaps once. New inputs can change coverage. It establishes no equivalences.
+The 448 unpaired positions include 244 behind version guards and 32 without direct callers. If 237 branches with throwing successors and 118 runtime checks stay uncredited, even retrying **every paired site** caps detections at **3,968**, 62 below target. The [conditional analysis](../integration/compiler_oracles/campaign-history.md#runtime-contracts-and-throwing-branches) counts overlaps once. Adding the [99 empty collection checks](../integration/compiler_oracles/campaign-history.md#empty-collection-checks) to that assumption gives 3,882. New inputs can change coverage. No equivalences established.
 
 [Inventory changes](../integration/compiler_oracles/campaign-history.md#compiler-inventories) track method bodies across line shifts. All 4,760 positions at `ea345321` match `63d2cb69`. Recheck public responses when only the runtime changes.
 
@@ -54,6 +54,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| b3864986 | [Binary ownership](../integration/compiler_oracles/pilot-results.md#binary-ownership-and-public-warnings) exposed missing internal members. All 23 witnesses from this input repeated at ea345321. | 1 / 25 |
 | b3864986 | [Companion discovery](../integration/compiler_oracles/pilot-results.md#dynamic-companion-discovery) exposed missing enum initialization at seven sites. All repeated at ea345321. | 7 / 26 |
 | ea345321 | [Inherited equality](../integration/compiler_oracles/pilot-results.md#static-dispatch-and-inherited-equality) kept seven and added three on common sites plus one newly reached. None of the four counted on the older compiler. | 3 / 28 |
 | b3864986 | [File initialization](../integration/compiler_oracles/pilot-results.md#static-dispatch-and-inherited-equality) exposed an unexpected operation and kept all 11 earlier detections. | 1 / 17 |
@@ -61,17 +62,6 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 | b3864986 | [Private annotation access](../integration/compiler_oracles/pilot-results.md#private-annotations-and-retention) retained 14 and added four. Seven more came from input selection, including two retention checks. | 4 / 21 |
 | b3864986 | [Inherited Java arrays and bounded constructors](../integration/compiler_oracles/pilot-results.md#constructor-bounds-and-inherited-java-arrays). Retained three and six respectively. All 24 repeated at ea345321. | 12 / 30 and 3 / 23 |
 | b3864986 | [Typed constructor checks](../integration/compiler_oracles/pilot-results.md#typed-constructor-checks) retained two and changed eleven more on newly reached positions. All 17 repeated at ea345321. | 4 / 14 |
-| b3864986 | [JVM static property calls](../integration/compiler_oracles/pilot-results.md#jvm-static-property-calls). Four retained. One overlap and one newly paired input. All ten repeated at ea345321. | 5 / 9 |
-| b3864986 | [Overridden property annotation defaults](../integration/compiler_oracles/pilot-results.md#property-annotation-defaults). Retained nine. All 16 repeated at ea345321. | 7 / 16 |
-| b3864986 | [Access flags and caller initialization](../integration/compiler_oracles/pilot-results.md#access-flags-and-caller-initialization). Both repeated at ea345321. | 2 / 27 |
-| b3864986 | [Member order and context properties](../integration/compiler_oracles/pilot-results.md#member-order-and-context-properties). Seven reproduced at ea345321. All 15 other modifier detections duplicated an existing input. | 3 / 3 then 4 / 29 |
-| b3864986 | [Provider results and visibility](../integration/compiler_oracles/pilot-results.md#inherited-visibility-and-provider-results) retained five and include the earlier ten menu gains. All 31 registry changes reproduced at ea345321. | 27 / 68 |
-| b3864986 | Filtered annotation discovery detected four losses. One compiler error remained. | 4 / 5 |
-| b3864986 | Abstract constructor modifiers. Two retained, six exception changes excluded. | 1 / 10 |
-| b3864986 | [Class modifiers](../integration/compiler_oracles/pilot-results.md#class-modifiers-and-ordered-parents) with three focused slots. All ten detected in 12 trials. The four prior detections remain. | 6 / 10 |
-| b3864986 | [Two annotation batches](../integration/compiler_oracles/pilot-results.md#two-annotation-batches) retained one detection and reached two new positions. One lost the full list on both reads, also at ea345321. | 0 / 16 and 1 new |
-| ea345321 | [Projected keys and primitive annotations](../integration/compiler_oracles/pilot-results.md#projected-keys-and-primitive-annotations). Retained two and 14 respectively. Repeated all four additions on 6c54511f and b3864986. | 2 / 14 and 2 / 29 |
-| ea345321 | [Defensive annotation reads](../integration/compiler_oracles/pilot-results.md#defensive-annotation-reads). All 24 earlier detections retained across two inputs. Repeated the three getter observations on 6c54511f and b3864986. | 1 / 44 |
 
 See [earlier pilots](../integration/compiler_oracles/campaign-history.md#targeted-evidence). These comparisons overlap and cannot be summed or applied to a full score. [Four discarded return values](../integration/compiler_oracles/pilot-results.md#unused-member-and-field-completeness) can be separated from constructor completeness in production. Keep all four sites in the denominator.
 

@@ -1598,6 +1598,14 @@ at_slots store-linked00 store-providers 622 631 754 816 879 914 922 1132 1169 11
 # Use integration/ from 8a64bc3d for the mode checks.
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-store00 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" store-providers
+# Start again at b3864986.
+at_slots external-origins00 internal-paths 127 622 754 858 879 1057 1132 1169 1185 1501 1685 1965 2413 2542 2918 2980 3303 3378 3464 3522 3729 3911 4046 4294 4361
+# Use integration/ from 8a64bc3d.
+at_slots parent-shapes00 parent-shapes 62 217 320 680 792 858 972 1685 1732 1821 1957 1964 2387 2502 2528 2542 2995 3072 3230 3258 3508 3522 3725 3730 4294
+# Restore integration/ from d6af20e3. Add the internal-paths diagnostics from 3b609774.
+at_slots paths-zw00 internal-paths 206 293 531 780 970 1002 1058 1278 1315 1401 1520 1532 1637 1646 1685 2089 2223 2621 2645 2660 2684 2690 2940 2969 3060 3285 3484 3547 3739 3828 3894 4069 4173 4218 4303
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-paths-zw00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" internal-paths
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -1864,4 +1872,13 @@ at_slots store-headers-now00 store-providers 81 316 384 513 645 865 1182 1499 17
 # Use integration/ from 8a64bc3d for the mode checks.
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-store-now00 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" store-providers
+# Start again at ea345321.
+at_slots external-origins-now00 internal-paths 126 619 758 863 883 1060 1135 1170 1188 1500 1683 1964 2413 2545 2918 2984 3307 3387 3481 3541 3746 3926 4053 4308 4376
+# Use integration/ from d8baccf8.
+at_slots again-omissions00 omissions 63 170 202 240 497 1323 1514 2746 3084 3270 3722 3899 3934 4519
+at_slots again-freight00 dispatch-orders 63 95 170 202 240 497 715 911 1323 1514 1765 2012 2064 2484 2746 3084 3270 3273 3480 3722 3899 3934 4185 4286 4486 4519 4566 4663
+# Restore integration/ from d6af20e3. Add the internal-paths diagnostics from 3b609774.
+at_slots paths-xd00 internal-paths 206 289 530 784 975 1007 1061 1284 1319 1403 1518 1529 1636 1645 1683 2084 2219 2625 2651 2667 2689 2695 2942 2974 3061 3288 3502 3565 3757 3840 3910 4077 4184 4230 4317
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-paths-xd00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" internal-paths
 ```
