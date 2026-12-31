@@ -24,7 +24,7 @@ The 448 unpaired positions include 244 behind version guards and 32 without dire
 
 [Inventory changes](../integration/compiler_oracles/campaign-history.md#compiler-inventories) track method bodies across line shifts. All 4,760 positions at `ea345321` match `63d2cb69`. Recheck public responses when only the runtime changes.
 
-Against `c01ffd46`, 4,694 sites are unchanged, 52 modified and 14 new. [Current pilots](../integration/compiler_oracles/pilot-results.md#changes-since-the-hosted-compiler) tried all 57 paired changes, detecting 19. Nine reached only K2 2.5.0. Focus on the 14 new parameter-emission decisions and distinguish fully supplied calls from inherited defaults.
+Against `c01ffd46`, 4,694 sites are unchanged, 52 modified and 14 new. [Current pilots](../integration/compiler_oracles/pilot-results.md#changes-since-the-hosted-compiler) tried all 57 paired changes, detecting 19. Nine reached only K2 2.5.0. The 14 parameter-emission decisions include ten new sites. Check fully supplied calls against inherited defaults, then the four new Any-method sites.
 
 ## Verified baselines
 
