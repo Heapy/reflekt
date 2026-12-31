@@ -1349,7 +1349,7 @@ class CompilerInputTest(unittest.TestCase):
             self.assertNotIn(profiles.FIXTURES / "RouteOrder.kt", command)
         self.assertEqual(reports.observations(name), {"REPORT.calls": 0, "REPORT.fallback": []})
         expected = profiles.PROFILES[name][-1]
-        prefix, base, screen, labels, catalog = expected.split("|")
+        prefix, base, screen, labels, catalog, parameters = expected.split("|")
         self.assertEqual(prefix, "routing")
         for group, sizes in [(base, [7, 4, 5, 2]), (screen, [17, 11, 10, 7]), (labels, [6, 3, 3, 0])]:
             self.assertEqual(group.split("/"), [f"{size}:true:true" for size in sizes])
@@ -1358,7 +1358,7 @@ class CompilerInputTest(unittest.TestCase):
             self.assertNotEqual(changed, expected)
             self.assertEqual(audit.sample(changed, expected), changed)
 
-        missing = f"routing|{base}|{screen}|-/-/3:true:true/-|{catalog}"
+        missing = f"routing|{base}|{screen}|-/-/3:true:true/-|{catalog}|{parameters}"
         self.assertEqual(audit.sample(missing, expected), missing)
         self.assertEqual(catalog.split("/"), [
             "[Article, Help, Home]", "[Article, Help]", "Home", "Section<*>", "[K]",
@@ -1370,6 +1370,14 @@ class CompilerInputTest(unittest.TestCase):
         ordinary = expected.replace("receiver Function2", "Function2")
         self.assertNotEqual(ordinary, expected)
         self.assertEqual(audit.sample(ordinary, expected), ordinary)
+        self.assertEqual(parameters.split("/"), [
+            "caption:caption:true", "rows:row:true", "cells:cell:false", "plain:null:false",
+            "extras:null:false", "[plain]", "[extras]",
+        ])
+        for label in ("caption", "row", "cell"):
+            missing = expected.replace(f":{label}:", ":null:")
+            self.assertNotEqual(missing, expected)
+            self.assertEqual(audit.sample(missing, expected), missing)
         for i in range(len(catalog.split("/"))):
             fields = catalog.split("/")
             fields[i] = "-"

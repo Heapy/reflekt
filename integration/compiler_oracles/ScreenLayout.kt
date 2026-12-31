@@ -40,6 +40,21 @@ interface Destination<out T>
 class Button : Destination<List<String.(Int) -> String>>
 class Field : Destination<List<(String, Int) -> String>>
 
+private annotation class Slot
+
+@Target(AnnotationTarget.TYPE)
+annotation class Hint(val text: String)
+
+class Form {
+    fun submit(
+        @Slot caption: @Hint("caption") String.(Int) -> String,
+        rows: List<@Hint("row") String.(Int) -> String>,
+        @Suppress("REDUNDANT_PROJECTION") cells: List<out @Hint("cell") String>,
+        plain: (String, Int) -> String = String::repeat,
+        vararg extras: String,
+    ): String = caption(rows.first().invoke(cells.first(), 1), 2) + plain("text", extras.size)
+}
+
 sealed class Section<K : CharSequence> : Destination<List<K?>> {
     @Segment("article")
     class Article : Section<String>()

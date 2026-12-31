@@ -197,7 +197,7 @@ RULES = (
     (r"Annotation", "array-roles spelling defaults binary-arrays"),
     (r"CallableModifiers\.modifierBits$", "actions receiver-types access-grants slots bridges"),
     (r"^ParameterLayout\.isStaticObjectProperty$", "gate-settings serialization slots binary-arguments"),
-    (r"ParameterLayout\.modifierBits$", "actions static-orders lite-parents receiver-types slots bridges"),
+    (r"ParameterLayout\.modifierBits$", "route-order static-orders lite-parents actions receiver-types slots bridges"),
     (r"CallableModifiers\.accessBits$", "access-grants accessors slots"),
     (r"CallableModifiers\.functionFlags$", "actions bridges intersections"),
     # Enum valueOf and values exercise the static member view independently of instance flags.

@@ -21,7 +21,7 @@ private fun layout(type: KClass<*>, oracle: Boolean): String {
             }
             val args = view.parameters.filter { it.kind != KParameter.Kind.INSTANCE }.map { param ->
                 val t = (param.type.classifier as KClass<*>).simpleName
-                "${param.kind}:${param.name}:$t:${param.type.isMarkedNullable}:${param.isOptional}"
+                "${param.kind}:${param.name}:$t:${param.type.isMarkedNullable}:${param.isOptional}:${param.isVararg}"
             }
             val result = view.returnType
             val typeName = (result.classifier as KClass<*>).simpleName
@@ -91,8 +91,25 @@ private fun catalog(oracle: Boolean): String {
     ).joinToString("/")
 }
 
+private fun inputs(oracle: Boolean): String {
+    val type = Form::class
+    val call = if (oracle) type.members.single { it.name == "submit" } else {
+        val rows = indexedEntry(type)?.resolve(MEMBERS) as? Collection<*> ?: return "absent"
+        indexedCallable(rows.filterIsInstance<KCallable<*>>().single { it.name == "submit" })
+    }
+    val slots = call.parameters.drop(1)
+    val types = slots.joinToString("/") {
+        val parameter = it.type
+        val item = if (parameter.classifier == List::class) parameter.arguments.single().type!! else parameter
+        "${it.name}:${item.findAnnotation<Hint>()?.text}:${item.hasAnnotation<ExtensionFunctionType>()}"
+    }
+    val defaults = slots.filter { it.isOptional }.map { it.name }
+    val repeated = slots.filter { it.isVararg }.map { it.name }
+    return "$types/$defaults/$repeated"
+}
+
 fun main(args: Array<String>) {
     val oracle = args.single() == "oracle"
     val rows = listOf(Base::class, Screen::class, Labels::class).map { layout(it, oracle) }
-    println("routing|" + (rows + catalog(oracle)).joinToString("|"))
+    println("routing|" + (rows + catalog(oracle) + inputs(oracle)).joinToString("|"))
 }
