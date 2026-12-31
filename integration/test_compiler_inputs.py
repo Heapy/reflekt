@@ -1349,7 +1349,7 @@ class CompilerInputTest(unittest.TestCase):
             self.assertNotIn(profiles.FIXTURES / "RouteOrder.kt", command)
         self.assertEqual(reports.observations(name), {"REPORT.calls": 0, "REPORT.fallback": []})
         expected = profiles.PROFILES[name][-1]
-        prefix, base, screen, labels = expected.split("|")
+        prefix, base, screen, labels, catalog = expected.split("|")
         self.assertEqual(prefix, "routing")
         for group, sizes in [(base, [7, 4, 5, 2]), (screen, [17, 11, 10, 7]), (labels, [6, 3, 3, 0])]:
             self.assertEqual(group.split("/"), [f"{size}:true:true" for size in sizes])
@@ -1358,8 +1358,19 @@ class CompilerInputTest(unittest.TestCase):
             self.assertNotEqual(changed, expected)
             self.assertEqual(audit.sample(changed, expected), changed)
 
-        self.assertEqual(audit.sample(f"routing|{base}|{screen}|-/-/3:true:true/-", expected),
-                         f"routing|{base}|{screen}|-/-/3:true:true/-")
+        missing = f"routing|{base}|{screen}|-/-/3:true:true/-|{catalog}"
+        self.assertEqual(audit.sample(missing, expected), missing)
+        self.assertEqual(catalog.split("/"), [
+            "[Article, Help, Home]", "[Article, Help]", "Home", "Section<*>", "[K]",
+            "[Any, Destination<List<K?>>]", "[Any, Destination<List<String?>>, Section<String>]",
+            "[Any, Destination, Section]", "[article]",
+        ])
+        for i in range(len(catalog.split("/"))):
+            fields = catalog.split("/")
+            fields[i] = "-"
+            changed = expected.replace(catalog, "/".join(fields))
+            self.assertNotEqual(changed, expected)
+            self.assertEqual(audit.sample(changed, expected), changed)
 
     def test_route_registry_keeps_its_reader_out_of_the_mutated_module(self):
         name = "route-registry"

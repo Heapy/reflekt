@@ -220,6 +220,7 @@ class ProfileRoutesTest(unittest.TestCase):
             "IndexScope.missingInternals": "internal-paths menu-registry related-indexed inherited",
             "IndexScope.overridingDeclarations": "internal-paths menu-registry related-indexed inherited",
             "MetadataGenerator.emitRows": "menu-registry slots defaults bridges",
+            "MetadataGenerator.emitClassFacts": "route-order slots defaults bridges",
             "MetadataGenerator.emitRows$lambda$1": "menu-registry slots defaults bridges",
             "MetadataGenerator.emitValueArguments": "invoice-defaults defaults store-providers batch-fields",
             "MetadataGenerator.emitProperty": "member-contract menu-registry slots reified",

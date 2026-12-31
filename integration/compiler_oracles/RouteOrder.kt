@@ -52,7 +52,44 @@ private fun layout(type: KClass<*>, oracle: Boolean): String {
     ).joinToString("/")
 }
 
+private fun render(value: Any?): String = when {
+    value === Unavailable -> "-"
+    value is Collection<*> -> value.map(::render).sorted().toString()
+    value is KClass<*> -> value.simpleName ?: "anonymous"
+    value is KTypeParameter -> value.name
+    value is KType -> {
+        val arguments = if (value.arguments.isEmpty()) "" else value.arguments.joinToString(",", "<", ">") {
+            it.type?.let(::render) ?: "*"
+        }
+        render(value.classifier) + arguments + if (value.isMarkedNullable) "?" else ""
+    }
+    value is Segment -> value.path
+    else -> value.toString()
+}
+
+private fun catalog(oracle: Boolean): String {
+    fun KClass<*>.read(operation: ClassOperation, full: KClass<*>.() -> Any?): String {
+        if (oracle) return render(full())
+        val entry = indexedEntry(this) ?: return "absent"
+        return render(entry.resolve(operation))
+    }
+    val section = Section::class
+    val article = Section.Article::class
+    return listOf(
+        section.read(NESTED_CLASSES) { nestedClasses },
+        section.read(SEALED_SUBCLASSES) { sealedSubclasses },
+        section.read(COMPANION_OBJECT) { companionObject },
+        section.read(STAR_PROJECTED_TYPE) { starProjectedType },
+        section.read(TYPE_PARAMETERS) { typeParameters },
+        section.read(SUPERTYPES) { supertypes },
+        article.read(ALL_SUPERTYPES) { allSupertypes },
+        article.read(ALL_SUPERCLASSES) { allSuperclasses },
+        article.read(ANNOTATIONS) { annotations },
+    ).joinToString("/")
+}
+
 fun main(args: Array<String>) {
     val oracle = args.single() == "oracle"
-    println("routing|" + listOf(Base::class, Screen::class, Labels::class).joinToString("|") { layout(it, oracle) })
+    val rows = listOf(Base::class, Screen::class, Labels::class).map { layout(it, oracle) }
+    println("routing|" + (rows + catalog(oracle)).joinToString("|"))
 }

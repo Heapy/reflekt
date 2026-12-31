@@ -32,3 +32,14 @@ class Labels {
         get() = prefix + this.padStart(width)
         set(value) { require(value == prefix + this.padStart(width)) }
 }
+
+annotation class Segment(val path: String)
+
+interface Destination<out T>
+
+sealed class Section<K : CharSequence> : Destination<List<K?>> {
+    @Segment("article")
+    class Article : Section<String>()
+    object Help : Section<String>()
+    companion object Home
+}

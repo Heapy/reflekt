@@ -94,6 +94,7 @@ RULES = (
     (r"^MetadataGenerator\.emitMembers(\$|$)", "member-contract menu-registry route-registry slots defaults"),
     (r"^CallableMetadataGenerator\.emitParameters\$", "binary-arguments dispatch-orders slots defaults bridges"),
     (r"^MetadataGenerator\.emitConstructors(\$|$)", "menu-registry member-contract slots defaults"),
+    (r"^MetadataGenerator\.emitClassFacts$", "route-order slots defaults bridges"),
     (r"^MetadataGenerator\.emitRows(\$|$)", "menu-registry slots defaults bridges"),
     # The replacement introduces a method consuming the type bound by an already compiled subclass.
     (r"^MetadataGenerator\.emitValueArguments$", "invoice-defaults defaults store-providers batch-fields"),
