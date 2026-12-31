@@ -39,12 +39,14 @@ RULES = (
     (r"QuerySpecialization\.invocation$", "compatibility links related"),
     (r"ClassAnalyzer\.hasAccessibleCompanionField$", "compatibility creator-rows links related"),
     (r"ClassAnalyzer\.modifierBits$", "abstract creator-rows related-indexed enums"),
-    (r"ClassAnalyzer\.defaultConstructor$", "related-indexed hidden rejections creation"),
+    (r"ClassAnalyzer\.defaultConstructor$", "hidden rejections creator-rows related-indexed creation"),
     (r"ParentGenerator\.live$", "compatibility inherited links"),
     (r"ClassAnalyzer\.(referencesClass|needsAnnotationAccessor(\$.*)?)$", "message-formats columns binary-slots spelling"),
     (r"ClassAnalyzer\.hasPrivateDefault$", "published-defaults columns binary-slots spelling"),
     (r"^ClassAnalyzer\.hasPrivateOwner(\$.*)?$", "local-rows related-indexed abstract columns"),
-    (r"^NestedAnnotationReaders\.(call|build)$|^IncrementalFacts\.(readers|getNestedReader)$"
+    (r"^IncrementalFacts\.getAnnotationAccessor$", "published-defaults nested-defaults columns defaults"),
+    (r"^IncrementalFacts\.readers$", "pickup published-defaults creator-rows freight compatibility classes"),
+    (r"^NestedAnnotationReaders\.(call|build)$|^IncrementalFacts\.getNestedReader$"
      r"|^(FileAnalyzer|AnnotationAccess)\.needsHeaderReader$|^OverloadHeaders\.|^SignatureHeaders\.getForEnumeration$"
      r"|^LiteralCallGenerator\.replacement$|^FileAnalyzer\.collect$",
      "pickup freight compatibility classes published-defaults message-formats shelf published-types"),

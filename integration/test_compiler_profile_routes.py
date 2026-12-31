@@ -461,14 +461,14 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in rows], [
             ["abstract", "suite", "creator-rows", "related-indexed"],
             ["compatibility", "suite", "creator-rows", "links"],
-            ["related-indexed", "suite", "hidden", "rejections"],
+            ["hidden", "suite", "rejections", "creator-rows"],
             ["dispatch", "suite", "packet-edges", "enums"],
             ["origin-queries", "suite", "compound", "links"],
         ])
         self.plan["sites"][3]["method"] = "extension"
         hits["rejections"][VERSIONS[-1]].remove(2)
         rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
-        self.assertEqual(rows[2]["planned"], ["related-indexed", "suite", "hidden", "creation"])
+        self.assertEqual(rows[2]["planned"], ["hidden", "suite", "creator-rows", "related-indexed"])
         self.assertEqual(rows[3]["planned"], ["dispatch", "suite", "packet-edges", "enums"])
 
     def test_nested_arguments_complement_direct_constructor_calls_with_paired_coverage(self):
@@ -544,7 +544,7 @@ class ProfileRoutesTest(unittest.TestCase):
         ])
 
     def test_excluded_companions_are_exercised_from_a_separate_module_when_paired(self):
-        names = ["classes", "compatibility", "pickup", "suite", "published-defaults"]
+        names = ["classes", "compatibility", "pickup", "suite", "published-defaults", "creator-rows"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
         hits["pickup"][VERSIONS[-1]].remove(4)
         for site, (owner, method) in zip(self.plan["sites"], [
@@ -555,9 +555,18 @@ class ProfileRoutesTest(unittest.TestCase):
                 target["path"] = owner + ".kt"
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
-        self.assertEqual([row["planned"] for row in table[:5]],
-                         [["pickup", "suite", "compatibility", "classes"]] * 4
-                         + [["compatibility", "suite", "classes", "published-defaults"]])
+        self.assertEqual([row["planned"] for row in table[:5]], [
+            ["pickup", "suite", "compatibility", "classes"],
+            ["pickup", "suite", "compatibility", "classes"],
+            ["pickup", "suite", "published-defaults", "creator-rows"],
+            ["pickup", "suite", "compatibility", "classes"],
+            ["compatibility", "suite", "classes", "published-defaults"],
+        ])
+        self.plan["sites"][1]["method"] = "getAnnotationAccessor"
+        hits["published-defaults"][VERSIONS[-1]].remove(2)
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual(table[1]["planned"][0], "published-defaults")
+        self.assertEqual(table[2]["planned"], ["pickup", "suite", "creator-rows", "compatibility"])
 
     def test_overload_headers_only_select_the_excluded_query_with_paired_hits(self):
         names = ["pickup", "shelf", "freight", "suite", "published-types"]
