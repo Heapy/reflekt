@@ -1754,6 +1754,50 @@ at_slots ship-dispatch04 courier-calls 451 673 1110 1305 1636 1979 2441 2605 292
 at_slots bill-shapes04 bill-totals 229 301 359 373 606 787 815 1226 1238 1329 2902 2982 3187 3490 3740 3815 3856 3995 4047 4154
 at_slots labels-reader04 route-order 434 1009 1148 1460 2077 2213 2327 2537 3038 3166 3438 3618 3671 4087 4242 4273 4446 4557 4598
 at_slots field-loads04 gate-settings 313 453 756 1332 1850 4144 4265
+# Use the station-visible checkout.
+at_slots station-static04 station-labels 313 392 453 714 756 1118 1236 1299 1850 2092 2168 2912 3138 3238 4172
+# Use the factory-menus checkout.
+at_slots registry-metadata04 menu-registry 126 147 224 736 918 1182 1623 1840 2873 2912 3142 3445 3496 4013 4132
+at_slots registry-record04 menu-registry 1031 1736 1895 2050 4157
+# Use the query-reports02 checkout.
+at_slots reopen-binary-arguments04 binary-arguments 110 1407 2724 2966 3532 4138 4620
+# Use the tables-paired03 checkout.
+at_slots reopen-private-table04 private-table 358 4738
+# Use the tag-lookup23 checkout.
+at_slots reopen-local-rows04 local-rows 0 736 1269 4132
+# Use the entry-call00 checkout.
+at_slots reopen-hidden04 hidden 1782
+# Use the paths-zw00 checkout.
+at_slots reopen-internal-paths04 internal-paths 77 116 688 689 1053 1128 1786 1888 2017 2113 2541 2717 2727 2788 2863 3588 4013 4146 4160 4196 4268 4638 4667
+# Use the invoice-change02 checkout.
+at_slots reopen-invoice-defaults04 invoice-defaults 2704
+# Use the repeat-text checkout.
+at_slots reopen-text-relays04 text-relays 3059
+# Use the delivery-values03 checkout.
+at_slots reopen-defaults04 defaults 826 1208 1261 1666 1822 1847 2173 2512 2714 2850 3126 3275 3362 3364 3371 3783 4689
+# Use the typeflags-new01 checkout.
+at_slots reopen-release-parents04 release-parents 2658 3006 3376 3533 4247
+# Use the ticket-keys-now checkout.
+at_slots reopen-ticket-keys04 ticket-keys 2658 3006 3376 3533 4247
+# Use the chart-parents checkout.
+at_slots reopen-chart-labels04 chart-labels 405 715 2710 3408 4243 4550
+# Use the calendar23 checkout.
+at_slots reopen-java-arrays04 java-arrays 1148 3038 3059
+# Use the gates-turn22 checkout.
+at_slots reopen-gate-settings04 gate-settings 1540 2447 3129 4271
+# Use the columns-prior01 checkout.
+at_slots reopen-column-labels04 column-labels 2953
+# Use the ticket-final22 checkout.
+at_slots reopen-enum-layers04 enum-layers 453 826 1666 2850 4689
+# Use the form-extras03 checkout.
+at_slots reopen-route-order04 route-order 86
+# Use the bills-inventory checkout.
+at_slots reopen-bill-totals04 bill-totals 4540
+# With mutationAdapters, use repeat-facade, lite-owners-final and prices-final23 respectively.
+at_slots reopen-facades04 facades 3901
+at_slots reopen-lite-owners04 lite-owners 3112 3901
+at_slots reopen-lite-parents04 lite-parents 3112 3901
+# Return to the ordinary plan without adapters for subsequent trials.
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -2159,4 +2203,7 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-deli
 # Use the parcel-name-now23 checkout for the next two selections.
 at_slots ship-methods-now04 courier-calls 130 1460 2543 2963
 at_slots ship-dispatch-now04 courier-calls 672 1336
+# Use chart-labels-live and menus-published respectively.
+at_slots charts-batches-now04 chart-labels 410 717 2714 3418 4256 4569
+at_slots registry-metadata-now04 menu-registry 125 148 223 741 921 1185 1622 1836 2176 2877 3139 3459 3515 4020 4144
 ```
