@@ -377,7 +377,9 @@ PROFILES = {
     "wide-signature": ("MatrixQueries", None, "boundary.MatrixQueriesKt", "packet.shape|8|true|true|8:done"),
     "array-roles": ("ArrayRoles", None, "boundary.ArrayRolesKt",
                     "annotation.abi|[]|[COLD, WARM]|0|[Ljava.lang.Class;|true|[name, age]|"
-                    "[entries:property:PUBLIC, valueOf:function:PUBLIC, values:function:PUBLIC]"),
+                    "[entries:property:PUBLIC, valueOf:function:PUBLIC, values:function:PUBLIC]|"
+                    "[clone:PROTECTED:true, compareTo:PUBLIC:true, name:PUBLIC:true, ordinal:PUBLIC:true, "+
+                    "toString:PUBLIC:false]"),
     "generic-key": ("GenericOwner", None, "boundary.GenericOwnerKt", "generic.owner|[T:false]|[T:false]|hello"),
     "reified": ("GenericAccess", None, "boundary.GenericAccessKt",
                 "reified.shapes|[token:[true]]|[count:[], token:[true]]|[alias]|1:ok|1:2"),

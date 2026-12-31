@@ -40,5 +40,10 @@ fun main() {
     owners.labels[0] = "changed"
     val labels = owners.labels.contentToString()
     val inventory = declarations(Phase::class)
-    println("annotation.abi|$before|$after|$count|${result.name}|$same|$labels|$inventory")
+    val inherited = inheritedMembers(Phase::class)
+    println("annotation.abi|$before|$after|$count|${result.name}|$same|$labels|$inventory|$inherited")
 }
+
+private fun inheritedMembers(type: KClass<*>) = type.members
+    .filter { it.name in setOf("clone", "compareTo", "name", "ordinal", "toString") }
+    .map { "${it.name}:${it.visibility}:${it.isFinal}" }.sorted()

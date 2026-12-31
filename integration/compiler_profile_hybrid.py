@@ -86,8 +86,8 @@ RULES = (
     (r"^CallableMetadataGenerator\.register$", "static-orders mail-annotations slots defaults bridges"),
     (r"^CompactMetadata\.hasStandardAnyParameters$", "courier-calls slots defaults bridges"),
     (r"^CallableMetadataGenerator\.emitAnyMethod$", "member-contract courier-calls intersections route-registry slots"),
-    (r"^CallableMetadataGenerator\.(registrationFlags|generate)$",
-     "member-contract intersections route-registry slots defaults"),
+    (r"^CallableMetadataGenerator\.registrationFlags$", "member-contract intersections route-registry array-roles slots defaults"),
+    (r"^CallableMetadataGenerator\.generate$", "member-contract intersections route-registry slots defaults"),
     (r"^CallableMetadataGenerator\.emitFull$", "catalog-keys facts platform-types route-registry slots defaults bridges"),
     # Frozen discovery can return an empty member list even when the ordinary caller needs fallback.
     (r"^MetadataGenerator\.generate(\$|$)", "generic-registry local-rows array-roles slots defaults bridges"),

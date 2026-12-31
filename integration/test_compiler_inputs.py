@@ -1086,21 +1086,28 @@ class CompilerInputTest(unittest.TestCase):
         with self.assertRaises(audit.SampleError):
             audit.sample(expected.replace("[name, age]", ""), expected)
         contract = reports.observations(name)
-        self.assertEqual(contract["REPORT.calls"], 9)
+        self.assertEqual(contract["REPORT.calls"], 14)
         self.assertEqual(contract["REPORT.fallback"], [
             f"25:50 declaredMembers ({reports.INDEXED_REASON})",
             f"27:28 visibility ({reports.INDEXED_REASON})",
             *[f"{location} ({reports.UNSUPPORTED_REASON})" for location in (
                 "36:39 getDeclaredMethod", "37:35 getDeclaredMethod", "38:25 getReturnType", "39:35 getReturnType",
             )],
+            *[f"{location} ({reports.INDEXED_REASON})" for location in (
+                "47:54 members", "49:29 visibility", "49:46 isFinal",
+            )],
         ])
 
     def test_enum_inventory_distinguishes_missing_declarations_from_a_missing_observation(self):
         expected = profiles.PROFILES["array-roles"][-1]
-        prefix, _, members = expected.rpartition("|")
+        prefix, members, inherited = expected.rsplit("|", 2)
         self.assertEqual(members, "[entries:property:PUBLIC, valueOf:function:PUBLIC, values:function:PUBLIC]")
-        self.assertEqual(audit.sample(prefix + "|[]", expected), prefix + "|[]")
-        for missing in (prefix, prefix + "|"):
+        self.assertEqual(inherited, "[clone:PROTECTED:true, compareTo:PUBLIC:true, name:PUBLIC:true, "
+                                    "ordinal:PUBLIC:true, toString:PUBLIC:false]")
+        for change in (expected.replace(members, "[]"), expected.replace(inherited, "[]"),
+                       expected.replace("PROTECTED", "INTERNAL"), expected.replace("PUBLIC:false", "PUBLIC:true")):
+            self.assertEqual(audit.sample(change, expected), change)
+        for missing in (prefix, prefix + "|", prefix + "||" + inherited, prefix + "|" + members + "|"):
             with self.assertRaises(audit.SampleError):
                 audit.sample(missing, expected)
 

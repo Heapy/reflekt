@@ -287,11 +287,13 @@ SOURCE_CONTRACTS = {
         requires_class=[(*STAR_TYPE, (17, 25))],
     ),
     "array-roles": source_contract([
-        ("KCallable", "GET|name|0||kotlin.String", (27, 11)),
+        ("KCallable", "GET|name|0||kotlin.String", (27, 11), (48, 18), (49, 18)),
         ("KClass", "GET|annotations|0||kotlin.collections.List", (32, 32), (35, 34)),
     ], [
         (FULL_CLASS, "GET|declaredMembers|0||kotlin.collections.Collection", (25, 50)),
-        ("KCallable", "GET|visibility|0||kotlin.reflect.KVisibility", (27, 28)),
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (47, 54)),
+        ("KCallable", "GET|visibility|0||kotlin.reflect.KVisibility", (27, 28), (49, 29)),
+        ("KCallable", "GET|isFinal|0||kotlin.Boolean", (49, 46)),
     ], [
         (("JAVA", "java.lang.Class", "java.lang.Class"),
          "FUNCTION|getDeclaredMethod|0|kotlin.String,kotlin.Array...|java.lang.reflect.Method", (36, 39), (37, 35)),
