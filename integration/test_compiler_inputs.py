@@ -2224,6 +2224,11 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(oracle[-2:], plugin[-2:])
         self.assertEqual([p.name for p in plugin[-2:]], ["Publication.kt", "PublishOrder.kt"])
         self.assertNotIn(profile, profiles.PARTIAL)
+        expected = profiles.PROFILES[profile][-1]
+        self.assertIn("[file, default, send-default, send-user, class, key, done, key-label, body,", expected)
+        for events in ("default, file", "file, withdraw, default"):
+            changed = expected.replace("file, default", events)
+            self.assertEqual(audit.sample(changed, expected), changed)
         self.assertEqual(reports.observations(profile), {
             "REPORT.calls": 6,
             "REPORT.fallback": [f"{site} (indexed operation may require JVM fallback)" for site in (

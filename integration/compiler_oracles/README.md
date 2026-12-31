@@ -96,7 +96,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | compound | Distinguish dropped and consumed increments, duplicate getter labels, Java method discovery and invocation, and a caught exception accessor. |
 | spelling | Read repeated nested defaults inside an inline query, preserving defensive array copies and the JVM spelling of escaped characters, strings and non-finite numbers. |
 | creator-rows | Compile indexed owners before their reader. Distinguish a private overload with required arguments from one with defaults. Check constructor visibility, nested classes, companions and ambiguity. |
-| publish-order | Record file and class initialization, default evaluation, finally blocks and dispatch. Compare implicit and explicit arguments across a top-level function and a constructor with a dependent default. |
+| publish-order | Record file and class initialization, defaults, finally blocks and dispatch. The first call must enter only the requested operation, even beside a no-argument function with side effects. |
 | delivery-draft | Exercise four omission patterns for a constructor and four for its method. Distinguish an explicit null, a string and other payloads. Compare dependent results and class initialization order separately. |
 | static-receiver | Invoke an object's JVM static method with an explicit argument and an omitted default. A null or unrelated receiver must be rejected before the default or the body runs. |
 | shelf-views | Compare declared and inherited groups on owners with a private extension, a reified method or a generic property. Check each fallback site. With optional passes off, the ordinary property query on Desk also needs fallback. |

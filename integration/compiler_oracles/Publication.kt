@@ -1,5 +1,9 @@
 package boundary
 
+fun withdraw() {
+    Journal.note("withdraw")
+}
+
 object Journal {
     val events = mutableListOf<String>()
 
