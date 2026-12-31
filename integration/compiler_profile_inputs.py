@@ -330,7 +330,7 @@ PROFILES = {
     "collection-views": ("CollectionViews", None, "boundary.CollectionViewsKt",
                          "collection.views|[" + ", ".join(["distinct"] * 9) + "]|"
                          "[Iterable<E>, Collection<E?>?, List<E?>, Set<E>, Map<E,E?>, Entry<E,E?>, "
-                         "Iterator<E>, ListIterator<E>, List<E?>]|[true, true]|16"),
+                         "Iterator<E>, ListIterator<E>, List<E?>]|[true, true]|16|[false, true]|[false, true]"),
     "channels": ("Channels", None, "boundary.ChannelsKt",
                  "channels|[Any, Group, Slot]|INVARIANT:false:receiver|INVARIANT:false:plain|"
                  "OUT:true:receiver|OUT:true:receiver"),

@@ -64,7 +64,8 @@ RULES = (
     (r"ParentGenerator\.(markedEdge(\$.*)?|typeToken)$", "receiver-types channels hierarchy generic"),
     (r"TypeAnalyzer\.(hasFlexibleArrayElements|containsFlexibleArray)$", "java-arrays generic platform-types receiver-types"),
     (r"GenericTokens\.(array|arrayClassType)$", "array-bounds generic java-arrays generic-registry"),
-    (r"GenericTokens\.classToken$", "java-arrays generic generic-registry definite receiver-types"),
+    # Compare declared collection and bottom types with independent Kotlin type literals.
+    (r"GenericTokens\.classToken$", "generic collection-views generic-registry java-arrays definite receiver-types"),
     (r"GenericTokens\.(declare|token|signatureToken)$",
      "generic generic-registry generic-key platform-types definite wide-signature reified"),
     (r"TypeAnalyzer\.redundantProjection$", "projection-views java-bounds java-arrays generic"),

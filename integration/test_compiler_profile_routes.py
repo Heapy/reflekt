@@ -148,7 +148,7 @@ class ProfileRoutesTest(unittest.TestCase):
             "IncrementalFacts.record": "menu-registry binary-slots marker-edges parent-rows",
             "MetadataBatches.batchHelpers": "chart-labels payload wide-signature partitions",
             "MetadataGenerator.emitEnumStatics": "array-roles route-order member-contract defaults",
-            "GenericTokens.classToken": "java-arrays generic definite receiver-types",
+            "GenericTokens.classToken": "generic collection-views generic-registry java-arrays",
             "GenericTokens.declare": "generic generic-registry generic-key definite",
             "GenericTokens.signatureToken": "generic generic-registry generic-key definite",
             "SharedReferences.supported": "keys catalog-keys ticket-keys handles",
@@ -1354,7 +1354,7 @@ class ProfileRoutesTest(unittest.TestCase):
             ["actions", "suite", "access-grants", "slots"],
         ])
 
-    def test_inherited_array_bounds_require_both_versions_and_keep_the_java_array_route(self):
+    def test_inherited_array_bounds_require_both_versions_and_keep_the_generic_route(self):
         names = ["java-arrays", "generic", "suite", "array-bounds"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}
         hits["array-bounds"][VERSIONS[-1]].remove(1)
@@ -1365,7 +1365,7 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
         self.assertEqual([row["planned"] for row in table[:4]],
                          [["array-bounds", "suite", "generic"], ["generic", "suite", "java-arrays"],
-                          ["java-arrays", "suite", "generic"], ["array-bounds", "suite", "generic"]])
+                          ["generic", "suite", "java-arrays"], ["array-bounds", "suite", "generic"]])
 
     def test_generic_declarations_pair_member_invocation_with_the_binary_inventory(self):
         names = ["generic", "suite", "generic-registry", "definite", "java-arrays", "receiver-types"]
@@ -1380,7 +1380,12 @@ class ProfileRoutesTest(unittest.TestCase):
             ["generic", "suite", "generic-registry"], ["generic", "suite", "generic-registry"],
             ["generic", "suite", "definite"],
         ])
-        self.assertEqual(table[3]["planned"], ["java-arrays", "suite", "generic", "generic-registry"])
+        self.assertEqual(table[3]["planned"], ["generic", "suite", "generic-registry", "java-arrays"])
+        self.assertEqual(table[4]["planned"], ["java-arrays", "suite", "generic", "receiver-types"])
+        names.append("collection-views")
+        hits["collection-views"] = {v: list(range(5)) for v in VERSIONS}
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual(table[3]["planned"], ["generic", "suite", "collection-views", "generic-registry"])
         self.assertEqual(table[4]["planned"], ["java-arrays", "suite", "generic", "receiver-types"])
 
     def test_declaration_scans_and_getter_visibility_need_different_paired_inputs(self):

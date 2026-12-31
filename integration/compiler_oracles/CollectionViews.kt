@@ -3,6 +3,7 @@ package boundary
 import kotlin.reflect.KClass
 import kotlin.reflect.KParameter
 import kotlin.reflect.full.declaredMemberFunctions
+import kotlin.reflect.typeOf
 
 interface Shelf<E : CharSequence> {
     fun view(
@@ -15,6 +16,9 @@ interface Shelf<E : CharSequence> {
         byKey: MutableMap<E, E?>, entry: MutableMap.MutableEntry<E, E?>, cursor: MutableIterator<E>,
         index: MutableListIterator<E>,
     ): MutableList<E?>
+
+    fun copy(items: List<String>): MutableList<String>
+    fun missing(empty: Nothing?): Void?
 }
 
 private fun inspect(owner: KClass<*>) {
@@ -43,7 +47,9 @@ private fun inspect(owner: KClass<*>) {
         "$name$arguments" + if (type.isMarkedNullable) "?" else ""
     }
     val result = listOf(read, write).map { it.last() == it[2] }
-    println("collection.views|$pairs|$shape|$result|${(read + write).toSet().size}")
+    val updates = types("copy").map { it == typeOf<MutableList<String>>() }
+    val bottom = types("missing").map { it == typeOf<Void?>() }
+    println("collection.views|$pairs|$shape|$result|${(read + write).toSet().size}|$updates|$bottom")
 }
 
 fun main() = inspect(Shelf::class)

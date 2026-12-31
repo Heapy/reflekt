@@ -848,7 +848,7 @@ class CompilerInputTest(unittest.TestCase):
         plan_inputs(rows, candidates, 1)
         self.assertEqual([row["planned"] for row in rows], [["projection-views"]] * len(rows))
 
-    def test_array_generation_selects_a_java_parent_when_both_compilers_reach_it(self):
+    def test_java_arrays_lead_flexible_signatures_and_back_up_generic_class_tokens(self):
         from compiler_profile_hybrid import plan_inputs
 
         candidates = ["generic", "java-arrays", "hierarchy"]
@@ -859,7 +859,10 @@ class CompilerInputTest(unittest.TestCase):
                     ("InheritedTypes", "inheritedSignature"), ("InheritedTypes", "withInheritedVariance"),
                 ))]
         plan_inputs(rows, candidates, 1)
-        self.assertEqual([row["planned"] for row in rows], [["java-arrays"]] * len(rows))
+        self.assertEqual([row["planned"] for row in rows], [["generic"]] + [["java-arrays"]] * 5)
+        rows[0].update(paired=["hierarchy", "java-arrays"], planned=[])
+        plan_inputs(rows[:1], candidates, 1)
+        self.assertEqual(rows[0]["planned"], ["java-arrays"])
 
     def test_overload_count_and_both_dispatch_results_are_independent(self):
         expected = profiles.PROFILES["internal-paths"][-1]
@@ -1310,6 +1313,26 @@ class CompilerInputTest(unittest.TestCase):
                         expected.replace("-/-/[enabled]", "-/[count]/[enabled]")):
             self.assertNotEqual(changed, expected)
             self.assertEqual(audit.sample(changed, expected), changed)
+
+    def test_collection_views_distinguish_mutability_and_bottom_types_from_their_jvm_peers(self):
+        name = "collection-views"
+        self.assertNotIn(name, profiles.PARTIAL)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 20,
+            "REPORT.fallback": [f"{site} {call} ({reports.INDEXED_REASON})" for site, call in (
+                ("25:25", "declaredMemberFunctions"), ("26:25", "typeParameters"),
+                ("28:14", "parameters"), ("28:92", "returnType"),
+            )],
+        })
+        expected = profiles.PROFILES[name][-1]
+        base, lists, bottom = expected.rsplit("|", 2)
+        self.assertEqual(base.count("distinct"), 9)
+        self.assertTrue(base.endswith("|[true, true]|16"))
+        self.assertEqual((lists, bottom), ("[false, true]", "[false, true]"))
+        for change in ("[false, false]", "[true, false]", "[true, true]"):
+            for result in (f"{base}|{change}|{bottom}", f"{base}|{lists}|{change}"):
+                self.assertNotEqual(result, expected)
+                self.assertEqual(audit.sample(result, expected), result)
 
     def test_generic_registry_reads_declarations_through_a_frozen_caller(self):
         name = "generic-registry"
