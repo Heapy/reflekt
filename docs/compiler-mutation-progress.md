@@ -18,7 +18,7 @@ Compared with `33c60d07`, 3,256 positions are unchanged, 639 modified and 846 ne
 
 Across [all three earlier campaigns and follow-ups](../integration/compiler_oracles/incremental-score.md#check-all-earlier-detectors), 1,452 of 1,535 unchanged sites retained a previous detector and 56 had another. Of 27 gaps, seven lacked a retry, one had a partial retry, two had compiler errors and 17 survived every previous input. Those 17 involve ten Java array projections and seven nested enum defaults.
 
-[Paired follow-ups](../integration/compiler_oracles/campaign-history.md#follow-ups-to-c01ffd46) found **208 distinct additional witnesses** on the same 4,741 positions. All 27 gaps have local reproductions, including [seven nested enums](../integration/compiler_oracles/pilot-results.md#property-annotation-defaults) and [ten Java arrays](../integration/compiler_oracles/pilot-results.md#constructor-bounds-and-inherited-java-arrays). The 208 comprise 161 sites with untried pairs, 29 exhausted sites and 18 newly paired sites. No acceptance credit.
+[Paired follow-ups](../integration/compiler_oracles/campaign-history.md#follow-ups-to-c01ffd46) found **218 distinct additional witnesses** on the same 4,741 positions. All 27 gaps have local reproductions, including [seven nested enums](../integration/compiler_oracles/pilot-results.md#property-annotation-defaults) and [ten Java arrays](../integration/compiler_oracles/pilot-results.md#constructor-bounds-and-inherited-java-arrays). The 218 comprise 164 sites with untried pairs, 30 exhausted sites and 24 newly paired sites. All 236 site and input pairs [reproduced identical public observations](../integration/compiler_oracles/pilot-results.md#generic-parents-and-a-private-nested-type) at `ea345321`. No acceptance credit.
 
 The 448 unpaired positions include 244 behind version guards and 32 without direct callers. If 237 branches with throwing successors and 118 runtime checks stay uncredited, even retrying **every paired site** caps detections at **3,968**, 62 below target. The [conditional analysis](../integration/compiler_oracles/campaign-history.md#runtime-contracts-and-throwing-branches) counts overlaps once. Adding the [99 empty collection checks](../integration/compiler_oracles/campaign-history.md#empty-collection-checks) to that assumption gives 3,882. New inputs can change coverage. No equivalences established.
 
@@ -56,6 +56,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| b3864986 | [Generic parents and a private nested type](../integration/compiler_oracles/pilot-results.md#generic-parents-and-a-private-nested-type) exposed eight public warning changes and two application changes. | 9 / 43 and 1 / 39 |
 | b3864986 | [Binary defaults and bound getters](../integration/compiler_oracles/pilot-results.md#binary-defaults-and-bound-getter-initialization) exposed six public warning changes and two missing enum initializations. | 6 / 39 and 2 / 21 |
 | b3864986 | [Binary ownership](../integration/compiler_oracles/pilot-results.md#binary-ownership-and-public-warnings) exposed missing internal members. All 23 witnesses from this input repeated at ea345321. | 1 / 25 |
 | b3864986 | [Companion discovery](../integration/compiler_oracles/pilot-results.md#dynamic-companion-discovery) exposed missing enum initialization at seven sites. All repeated at ea345321. | 7 / 26 |
@@ -76,7 +77,7 @@ Use the [pinned archives and commands](../integration/compiler_oracles/campaign-
 
 An [independent 71-pair pilot](../integration/compiler_oracles/pilot-results.md#off-schedule-signature-checks) found three changes already detected by `shelf` and one blocking output failure on an unscheduled pair. Keep the four-input signature order and review the warnings before extending the budget.
 
-The primary agent can dispatch a full campaign from the integrated revision. Allow 180 minutes for planning. Job `163349729740` at `c01ffd46` took 116m16s with a 120-minute limit. At `8a64bc3d`, the four controls on two K2s require 1,776 profile passes, up from 1,600, before support libraries and the suite. Check the current count before dispatch.
+The primary agent can dispatch a full campaign from the integrated revision. Allow 180 minutes for planning. Job `163349729740` at `c01ffd46` took 116m16s with a 120-minute limit. At `24cdf6b2`, the four controls on two K2s require 1,784 profile passes, up from 1,600, before support libraries and the suite. Check the current count before dispatch.
 
 ```bash
 PYTHONPATH=integration python3 -c 'from compiler_profile_grade import REQUIRED

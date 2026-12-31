@@ -1619,6 +1619,17 @@ at_slots stock-full00 stock 207 263 267 587 631 800 903 922 1237 1363 1403 1503 
 at_slots stock-callers00 stock 217 313 411 756 816 972 1332 1464 1550 1732 1850 2502 3007 3686 3725 4167 4308 4427
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-stock00 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" stock
+# Start again at b3864986 with integration/ from fe5fe38e.
+# Add Channels.kt and the channels input and diagnostics from 24cdf6b2. For channel-reads00 only, leave channels out of PARTIAL.
+at_slots channel-reads00 channels 217 292 389 572 972 982 1065 1066 1182 1370 1452 1543 1732 1776 1848 2095 2281 2502 2587 2733 2765 3242 3725 3727 4002 4525 4622
+at_slots channel-classes00 channels 292 572 972 982 1066 1182 1370 1452 1543 1776 2095 2281 2502 2733 3242 3725 3727 4002
+at_slots channel-edges00 channels 811 1148 1265 1274 1301 1409 1460 1463 2028 2180 2327 2411 2618 2759 2796 2875 2985 3038 3080 3144 3280 3438 4446 4598 4728
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-channels00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" channels
+# Restore integration/ from fe5fe38e and add Owner.kt, Lookup.kt and the hidden input and diagnostics from 70929fa0.
+at_slots entry-call00 hidden 5 126 303 358 390 500 525 551 568 851 1036 1262 1287 1307 1432 1623 1697 1954 2159 2184 2339 2368 2423 2619 2993 3092 3142 3223 3294 3410 3434 3486 3512 3619 3920 3948 3985 4375 4646
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-entry00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" hidden
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -1906,4 +1917,26 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-buil
 at_slots stock-full-now00 stock 207 261 265 585 631 804 908 925 1242 1365 1404 1502 1724 2183 2448 2670 3364 3394 3514 3696 4667
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-stock-now00 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" stock
+# Start again at ea345321 with integration/ from fe5fe38e.
+# Add Channels.kt and the channels input and diagnostics from 24cdf6b2.
+at_slots channel-classes-now00 channels 288 571 977 987 1069 1185 1373 1451 1540 1775 2090 2284 2502 2734 3241 3742 3744 4009
+at_slots channel-edges-now00 channels 1306 2799 3141
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-channels-now00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" channels
+# Restore integration/ from fe5fe38e and add Owner.kt, Lookup.kt and the hidden input and diagnostics from 70929fa0.
+at_slots entry-call-now00 hidden 6 125 299 358 394 498 524 550 567 856 1040 1267 1293 1312 1433 1622 1697 1952 2153 2179 2339 2368 2423 2622 2997 3092 3139 3224 3297 3420 3447 3504 3529 3638 3935 3958 3993 4389 4669
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-entry-now00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" hidden
+# Start again at ea345321. Use the same adapters as above for recheck-facades01 and recheck-lite-owners01.
+at_slots recheck-batch-fields01 batch-fields 179 1260 1473 3615 4325
+at_slots recheck-depot-routes01 depot-routes 295 371 1002
+at_slots recheck-generic-registry01 generic-registry 137 314 1837 2056 3920 4688
+at_slots recheck-job-index01 job-index 2372 2409 3321 3520 3739
+at_slots recheck-raw-types01 raw-types 2690
+at_slots recheck-scope01 scope 1472
+at_slots recheck-stock-levels01 stock-levels 295 371 1002 2426 2509
+at_slots recheck-unindexed-members01 unindexed-members 3462
+at_slots recheck-facades01 facades 1472
+# Use integration/ from 8a64bc3d.
+at_slots recheck-lite-owners01 lite-owners 1610 2563
 ```

@@ -915,3 +915,44 @@ Use the [paired lists](experiments.md#additional-selections-on-macos-arm64) at `
 - In `stock-full00` the two property reads left initialization unchanged. Reading bound getter parameters must initialize the enum default on the argument of `Comparable`, then another one on the argument of an indirect superclass. **Two additions**, 16 retained, two survivors and one compiler error (86 launches per revision, 255 / 245 s). A further 18 trials in `stock-callers00` with the same controls produced 15 survivors and three compiler errors (36 more launches, 103 s).
 
 Add `external-access00 external-creators00` together, then `stock-full00` separately to the [first twelve](#binary-ownership-and-public-warnings) [comparisons](incremental-score.md#track-pilot-detections-across-hosts). Replay reduced 224 appearances to 208 positions. The hosted schedule did not retry 179 of these leads, 27 survived, one had a partial retry and one was unconfirmed. The four-input simulation selects a detector for all 208 and retains alternatives for the six displaced hosted witnesses. No acceptance credit.
+
+### Generic parents and a private nested type
+
+Use the [paired lists](experiments.md#additional-selections-on-macos-arm64) at `b3864986` and `ea345321`. All 40 public differences repeated exactly on both revisions. Both profiles passed REPORT and STRICT with optimizations enabled and disabled, including 144 runtime checks across JDK 17, 21 and 25.
+
+- `channel-reads00` outside the index lost an extension function marker or truncated the generic parent list. Nine survived, nine failed compilation and seven applications failed (66 K2 launches in 149 s). With JVM fallback, `channel-classes00` and `channel-edges00` exposed both changes plus seven public warnings on successful calls. **Nine additions**, six previously unpaired across all 167 inputs, one exhausted and two with untried pairs. Of 43 trials, 12 survived, 17 failed compilation and five applications failed (114 launches in 273 s). At `ea345321` repeat the first 18 and the three detecting edges with the same controls (70 launches in 182 s).
+- `entry-call00` kept a public factory visible beside a private nested class of the same name. An extra warning on the otherwise safe `members` lookup **added one** after this input had survived. Of the 30 other changes, 27 retained earlier detections and three overlapped other profiles. Five survived, three failed compilation (292 launches per revision in 543 / 515 s).
+
+Add the two channel pilots together, then `entry-call00` separately to the [first fourteen](#binary-defaults-and-bound-getter-initialization) [comparisons](incremental-score.md#track-pilot-detections-across-hosts). Replay reduced 234 appearances to 218 sites. The hosted schedule left 188 untried, 28 survived, one had a partial retry and one was unconfirmed. The four-input simulation selects a detector for all 218 and keeps tested alternatives for the six displaced inputs. No acceptance credit.
+
+For an independent [unchanged-method comparison](incremental-score.md), pass each named selection below using `--base-pilot` at `b3864986` or `--head-pilot` at `ea345321`. Run adapters separately. Limit the comparison to the 236 distinct `(id, profile)` pairs in the 218 positions above. Each pair has `observations[profile].state == "reproduced"` for its base ID on at least one plan, with no contradictory trial. The ten final `recheck-*` selections repeated 28 application and two diagnostic changes (186 K2 launches in 483 s, reusing controls for `job-index` and `unindexed-members`).
+
+```text
+Ordinary base
+abstract-reviewed bills-inventory calendar23 channel-classes00 channel-edges00 chart-parents
+class-query-zw class-retention23 depot-checks elsewhere-mail entry-call00 external-access00
+external-creators00 factory-menus gates-turn22 gauge-batches23 head-access21 histogram-zw keep-replacement
+kilograms23 labels-registered layer-old23 loads-handles mail-report21 paths-zw00
+planned-away-annotation-keys planned-away-compatibility planned-away-factory-keys planned-away-scope
+prior-inherited projected-zw raw-initial21 reference-zw repeat-factory-stability repeat-fixed
+repeat-live-parents repeat-text revisit-job revisit-job-more revisit-token rows-published screen-keys
+station-visible stock-full00 store-fields store-headers00 store-late00 tag-lookup23 tag-others23
+ticket-final22 ticket-keys-now turnstile23 withdraw-first23 withdraw-more23
+
+Ordinary head
+access-live21 again-job-index again-station-labels again-text-relays again-ticket-keys bills-wide
+calendar-now23 channel-classes-now00 channel-edges-now00 chart-labels-live class-key-base class-key-views
+class-retention-now23 copy-old-keys copy-references entry-call-now00 external-access-now00
+external-creators-now00 gates-turn-now22 gauge-batches-now23 histogram-probe kilograms-now23 labels-live
+layer-old-now23 live-class-changes live-retained mail-flags21 menus-published menus-published-rows
+paths-xd00 query-factories recheck-batch-fields01 recheck-depot-routes01 recheck-generic-registry01
+recheck-job-index01 recheck-raw-types01 recheck-scope01 recheck-stock-levels01 recheck-unindexed-members01
+repeat-companions22 repeat-factory22 screen-keys-current stock-full-now00 store-headers-now00 tag-now23
+ticket-current22 traits-abstract turnstile-now23 withdraw-first-now23 withdraw-more-now23
+
+Adapters base
+lite-owners-final prices-final23 repeat-facade
+
+Adapters head
+prices-final-now23 recheck-facades01 recheck-lite-owners01
+```
