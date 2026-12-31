@@ -59,6 +59,7 @@ class OracleModesTest(unittest.TestCase):
         self.assertFalse(ADAPTER_PROFILES.intersection(names))
         self.assertNotIn("binary-slots", names)
         self.assertIn("private-table", names)
+        self.assertIn("outer-local", names)
         self.assertTrue({"compatibility", "class-queries", "rejections", "creator-rows"}.issubset(names))
         for name in names:
             with self.subTest(name=name):

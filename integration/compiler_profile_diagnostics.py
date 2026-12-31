@@ -23,7 +23,7 @@ WARNINGS = {
     "dsl-owners": ["27:47 createInstance", "28:43 createInstance", "30:42 isFinal"],
     "class-queries": ["37:26 typeParameters", "39:26 supertypes", "46:23 primaryConstructor"],
     "bindings": ["57:30 declaredMemberProperties"],
-    "outer-local": ["20:25 callBy", "20:43 parameters"],
+    "outer-local": ["20:25 callBy", "20:43 parameters", "22:15 constructors", "23:18 isFinal", "23:34 parameters"],
     "reified": ["23:39 declaredMemberExtensionProperties", "24:51 typeParameters", "25:36 declaredMemberFunctions",
                 "26:26 typeParameters", "31:62 parameters", "31:88 call", "32:18 parameters", "32:43 call"],
     "java-owners": ["18:29 call", "19:41 call"],
@@ -62,7 +62,7 @@ SAFE_SITES = {
     "bindings": ["47:69 name", "51:31 declaredMemberProperties", "52:30 declaredMemberExtensionProperties",
                  "53:29 declaredMembers", "54:28 declaredMemberFunctions", "55:27 declaredMemberFunctions",
                  "56:39 declaredMemberFunctions"],
-    "outer-local": ["19:41 members", "19:61 name"],
+    "outer-local": ["19:41 members", "19:61 name", "23:54 kind"],
     "reified": ["9:61 simpleName", "24:40 name", "24:79 isReified", "26:15 name", "26:54 isReified",
                 "28:45 memberProperties", "28:71 name", "29:31 declaredMemberFunctions", "30:44 declaredMemberFunctions"],
     "java-owners": ["17:33 memberFunctions", "20:33 superclasses", "21:34 allSupertypes", "23:40 createInstance"],
@@ -83,6 +83,10 @@ INNER_SITES = {
     (19, 61): ("KCallable", "GET|name|0||kotlin.String"),
     (20, 25): ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*"),
     (20, 43): ("KCallable", "GET|parameters|0||kotlin.collections.List"),
+    (22, 15): ("KClass", "GET|constructors|0||kotlin.collections.Collection"),
+    (23, 18): ("KCallable", "GET|isFinal|0||kotlin.Boolean"),
+    (23, 34): ("KCallable", "GET|parameters|0||kotlin.collections.List"),
+    (23, 54): ("KParameter", "GET|kind|0||kotlin.reflect.KParameter.Kind"),
 }
 # Full can execute all seven operations independently. A disappearing call is observable in
 # the published totals even if the application still produces the expected metadata.

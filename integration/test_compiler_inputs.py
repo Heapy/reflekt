@@ -2672,23 +2672,38 @@ class CompilerInputTest(unittest.TestCase):
         def warning(site, name):
             return f"i: OuterLocal.kt:{site} Reflekt REPORT: {name} (indexed operation may require JVM fallback)"
 
+        expected_value = profiles.PROFILES["outer-local"][-1]
+        self.assertEqual(expected_value, "outer.local|ABC/local|ABC/local|[[(true, [VALUE])], [(true, [INSTANCE])]]")
+        for rows in ("[[], []]", "[[(false, [VALUE])], [(false, [INSTANCE])]]",
+                     "[[(true, [VALUE])], [(true, [VALUE])]]"):
+            altered = "outer.local|ABC/local|ABC/local|" + rows
+            self.assertEqual(audit.sample(altered, expected_value), altered)
+
         control = "\n".join([
-            "i: Reflekt compilation report: calls=4 constants=0 direct=0 standard=1 "
-            "indexed=3 fallback=0 unsupported=0 supportedCoverage=100.0%",
+            "i: Reflekt compilation report: calls=8 constants=0 direct=0 standard=2 "
+            "indexed=6 fallback=0 unsupported=0 supportedCoverage=100.0%",
             decision("19:61", 1, "KCallable", "GET|name|0||kotlin.String", "Standard", "false"),
             decision("19:41", 2, "KClass", "GET|members|0||kotlin.collections.Collection", "Indexed", "false"),
             decision("20:43", 3, "KCallable", "GET|parameters|0||kotlin.collections.List", "Indexed", "true"),
             warning("20:43", "parameters"),
             decision("20:25", 4, "KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", "Indexed", "true"),
             warning("20:25", "callBy"),
+            decision("22:15", 5, "KClass", "GET|constructors|0||kotlin.collections.Collection", "Indexed", "true"),
+            warning("22:15", "constructors"),
+            decision("23:18", 6, "KCallable", "GET|isFinal|0||kotlin.Boolean", "Indexed", "true"),
+            warning("23:18", "isFinal"),
+            decision("23:34", 7, "KCallable", "GET|parameters|0||kotlin.collections.List", "Indexed", "true"),
+            warning("23:34", "parameters"),
+            decision("23:54", 8, "KParameter", "GET|kind|0||kotlin.reflect.KParameter.Kind", "Standard", "false"),
         ])
-        expected = ["20:25 callBy", "20:43 parameters"]
+        expected = ["20:25 callBy", "20:43 parameters", "22:15 constructors", "23:18 isFinal", "23:34 parameters"]
         self.assertEqual(reports.observations("outer-local", control), {"REPORT.fallback": expected})
         warning_only = control + "\n" + warning("19:41", "members")
         altered = warning_only.replace("Indexed risk=false", "Indexed risk=true")
         self.assertEqual(reports.risks(altered, "outer-local"), ["19:41 members", *expected])
         for bad in (warning_only, altered.replace("KClass", "KType"), altered.replace("19:41", "19:61"),
                     altered.replace("GET|members", "FUNCTION|members"),
+                    altered.replace("KParameter.Kind", "Any"), altered.replace("23:34", "20:43"),
                     altered.replace("kotlin.collections.Collection", "kotlin.Any")):
             with self.assertRaises(ValueError):
                 reports.risks(bad, "outer-local")

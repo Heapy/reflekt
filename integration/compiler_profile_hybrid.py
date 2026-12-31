@@ -202,7 +202,8 @@ RULES = (
      "detached-rows local-rows parent-rows restricted"),
     (r"^AnnotationInstance\.getter$", "array-roles histogram-keys spelling defaults binary-arrays"),
     (r"Annotation", "array-roles spelling defaults binary-arrays"),
-    (r"CallableModifiers\.modifierBits$", "actions receiver-types access-grants slots bridges"),
+    # Enumerate both value and outer-instance slots even when a constructor disappears.
+    (r"CallableModifiers\.modifierBits$", "actions receiver-types outer-local access-grants slots bridges"),
     (r"^ParameterLayout\.isStaticObjectProperty$", "gate-settings serialization slots binary-arguments"),
     # The serialization plugin emits a JVM static writer with a logical INSTANCE slot.
     (r"^ParameterLayout\.(getImplicitDispatchReceiver|getReflectionParameters)$", "serialization slots reified bridges"),

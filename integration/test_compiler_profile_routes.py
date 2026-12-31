@@ -1354,6 +1354,20 @@ class ProfileRoutesTest(unittest.TestCase):
             ["actions", "suite", "access-grants", "slots"],
         ])
 
+    def test_callable_modifiers_select_inner_constructors_only_with_paired_hits(self):
+        names = ["actions", "suite", "access-grants", "outer-local", "receiver-types"]
+        hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
+        hits["outer-local"][VERSIONS[-1]].remove(1)
+        for site in self.plan["sites"][:2]:
+            for target in site["targets"].values():
+                target["path"] = "CallableModifiers.kt"
+            site["method"] = "modifierBits"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:2]], [
+            ["actions", "suite", "receiver-types", "outer-local"],
+            ["actions", "suite", "receiver-types", "access-grants"],
+        ])
+
     def test_inherited_array_bounds_require_both_versions_and_keep_the_generic_route(self):
         names = ["java-arrays", "generic", "suite", "array-bounds"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}

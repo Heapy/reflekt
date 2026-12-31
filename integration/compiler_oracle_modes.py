@@ -247,7 +247,8 @@ def check(cp, root, profile, jar, *, applications=None):
 
 
 def mode_profiles(*, adapters=False):
-    checked = SOURCE_CONTRACTS.keys() | CHECKED_PROFILES | CLEAN_HISTORIES
+    # The outer-local contract checks each call against INNER_SITES in risks().
+    checked = SOURCE_CONTRACTS.keys() | CHECKED_PROFILES | CLEAN_HISTORIES | {"outer-local"}
     return sorted(checked if adapters else checked - ADAPTER_PROFILES)
 
 
