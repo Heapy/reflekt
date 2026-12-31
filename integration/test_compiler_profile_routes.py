@@ -526,8 +526,11 @@ class ProfileRoutesTest(unittest.TestCase):
             site["method"] = method
         rows = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
         self.assertEqual([row["planned"] for row in rows], [
-            ["service-discovery", "suite", "class-queries", last]
-            for last in ("published-types", "release-parents", "shelf", "published-types", "shelf")
+            ["service-discovery", "suite", "release-parents", "published-types"],
+            ["service-discovery", "suite", "release-parents", "class-queries"],
+            ["service-discovery", "suite", "class-queries", "shelf"],
+            ["service-discovery", "suite", "class-queries", "published-types"],
+            ["service-discovery", "suite", "class-queries", "shelf"],
         ])
 
     def test_release_parents_only_join_class_queries_with_two_sided_coverage(self):
@@ -543,9 +546,23 @@ class ProfileRoutesTest(unittest.TestCase):
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
         self.assertEqual([row["planned"] for row in table[:3]], [
-            ["service-discovery", "suite", "class-queries", "release-parents"],
+            ["service-discovery", "suite", "release-parents", "class-queries"],
             ["replacement", "suite", "class-queries", "service-discovery"],
             ["service-discovery", "suite", "class-queries", "replacement"],
+        ])
+
+    def test_dynamic_class_flags_complement_creation_only_for_paired_hierarchies(self):
+        names = ["creator-rows", "related-indexed", "release-parents", "abstract", "suite"]
+        hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
+        hits["release-parents"][VERSIONS[0]].remove(1)
+        for site in self.plan["sites"][:2]:
+            for target in site["targets"].values():
+                target["path"] = "ClassAnalyzer.kt"
+            site["method"] = "modifierBits"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:2]], [
+            ["abstract", "suite", "creator-rows", "release-parents"],
+            ["abstract", "suite", "creator-rows", "related-indexed"],
         ])
 
     def test_excluded_companions_are_exercised_from_a_separate_module_when_paired(self):
@@ -1023,7 +1040,7 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table[:3]], [
             ["lite-parents", "suite", "replacement", "class-queries"],
             ["replacement", "suite", "class-queries", "service-discovery"],
-            ["service-discovery", "suite", "class-queries", "published-types"],
+            ["service-discovery", "suite", "published-types", "class-queries"],
         ])
 
     def test_marker_edges_keep_the_replaced_parent_as_an_independent_input(self):

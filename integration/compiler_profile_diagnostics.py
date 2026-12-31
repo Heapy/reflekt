@@ -553,7 +553,9 @@ SOURCE_CONTRACTS = {
         (FULL_CLASS, "GET|allSuperclasses|0||kotlin.collections.Collection", (12, 10)),
         ("KClass", "GET|members|0||kotlin.collections.Collection", (22, 32)),
         ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (22, 69)),
-        ("KClass", "GET|isFinal|0||kotlin.Boolean", (23, 32)),
+        ("KClass", "GET|isFinal|0||kotlin.Boolean", (23, 32), (26, 28)),
+        ("KClass", "GET|isData|0||kotlin.Boolean", (26, 15)),
+        ("KClass", "GET|isAbstract|0||kotlin.Boolean", (26, 42)),
     ]),
     "static-orders": source_contract([], [
         ("KCallable", "GET|parameters|0||kotlin.collections.List", (43, 24)),

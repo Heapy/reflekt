@@ -2044,18 +2044,24 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual(passes(name), 2)
         self.assertNotIn(name, profiles.PARTIAL)
         self.assertEqual(reports.observations(name), {
-            "REPORT.calls": 8,
+            "REPORT.calls": 11,
             "REPORT.fallback": [f"{site} {call} (indexed operation may require JVM fallback)"
                                 for site, call in [("12:10", "allSuperclasses"), ("22:32", "members"),
-                                                  ("22:69", "call"), ("23:32", "isFinal")]],
+                                                  ("22:69", "call"), ("23:32", "isFinal"),
+                                                  ("26:15", "isData"), ("26:28", "isFinal"),
+                                                  ("26:42", "isAbstract")]],
         })
         expected = profiles.PROFILES[name][-1]
         self.assertEqual(expected.split("|"), [
             "directory", "Courier:[]", "true:[region]", "[Any, Channel, Source, Transport]:[region, access, origin]",
             "ready:true:[region, access, origin, kind]",
+            "[false:true:false, false:false:true, true:true:false, false:true:false]",
         ])
         for change in (expected.replace("true:[region]", "true:[]"), expected.replace("Source, ", ""),
-                       expected.replace("access, origin]", "origin, access]"), expected.replace(", kind", "")):
+                       expected.replace("access, origin]", "origin, access]"), expected.replace(", kind", ""),
+                       expected.replace("false:false:true", "true:false:true"),
+                       expected.replace("true:true:false", "false:true:false"),
+                       expected.replace("false:true:false]", "false:false:true]")):
             self.assertEqual(audit.sample(change, expected), change)
 
     def test_replacement_markers_defer_new_enum_defaults_until_the_correct_accessor_read(self):

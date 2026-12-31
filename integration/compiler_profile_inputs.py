@@ -168,7 +168,8 @@ PROFILES = {
                         "stores|Registry:[]|Main:[west, local]|true:[west, local]|true:[west, local, late]|null:[west, local, late, hidden, disk]"),
     "release-parents": ("CourierReader", None, "boundary.CourierReaderKt",
                         "directory|Courier:[]|true:[region]|[Any, Channel, Source, Transport]:[region, access, origin]|"
-                        "ready:true:[region, access, origin, kind]"),
+                        "ready:true:[region, access, origin, kind]|"
+                        "[false:true:false, false:false:true, true:true:false, false:true:false]"),
     "published-types": ("Consignment", None, "boundary.ConsignmentKt",
                         "consignment|0:0:[]|0:[kind, access]:{}:[kind, access]|"
                         "0:[kind, access, region, lot]:[]:[kind, access, region, lot]|"
