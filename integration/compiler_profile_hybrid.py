@@ -216,7 +216,7 @@ RULES = (
     (r"IndexScope\.(markerOrClass|hasOnlyMarkerInterfaces)$", "marker-edges replacement scope inherited"),
     (r"IndexScope\.linksMembers$", "derivations scope inherited"),
     (r"IndexScope\.(indexed|origin)$", "origin-queries scope inherited hidden"),
-    (r"IndexScope\.inCurrentModule$", "inherited hidden origin-queries scope"),
+    (r"IndexScope\.inCurrentModule$", "origin-queries hidden internal-paths inherited scope"),
     # A dependency can specialize createInstance. Only the Full variant can report a fallback and finish.
     (r"^QuerySpecialization\.guardedMembers$", "replacement"),
     (r"QuerySpecialization\.stable$", "derivations scope inherited creation-full creation hidden java-history factory-keys"),

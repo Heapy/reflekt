@@ -1038,7 +1038,7 @@ class ProfileRoutesTest(unittest.TestCase):
 
     def test_member_origins_complement_constructor_and_parameter_observers(self):
         names = ["suite", "scope", "inherited", "hidden", "origin-queries", "jvm-factories", "related-indexed",
-                 "method-parameters", "method-owners", "mixer"]
+                 "method-parameters", "method-owners", "mixer", "internal-paths"]
         hits = {name: {v: list(range(5)) for v in VERSIONS} for name in names}
         hits["origin-queries"][VERSIONS[-1]].remove(1)
         sites = [("IndexScope", "origin"), ("IndexScope", "indexed"), ("IndexScope", "inCurrentModule"),
@@ -1051,10 +1051,13 @@ class ProfileRoutesTest(unittest.TestCase):
         self.assertEqual([row["planned"] for row in table], [
             ["origin-queries", "suite", "scope", "inherited"],
             ["scope", "suite", "inherited", "hidden"],
-            ["inherited", "suite", "hidden", "origin-queries"],
+            ["origin-queries", "suite", "hidden", "internal-paths"],
             ["jvm-factories", "suite", "related-indexed", "origin-queries"],
             ["method-parameters", "suite", "mixer", "origin-queries"],
         ])
+        hits["hidden"][VERSIONS[-1]].remove(2)
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual(table[2]["planned"], ["origin-queries", "suite", "internal-paths", "inherited"])
 
     def test_unindexed_parent_and_companion_only_use_compatible_full_observers(self):
         names = ["inherited", "links", "compatibility", "suite"]
