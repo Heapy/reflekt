@@ -5,6 +5,7 @@ from compiler_mutation.plan import VERSIONS
 from compiler_observability import map_sites
 from compiler_pilot_deltas import fixture_signatures
 from compiler_pilot_schedule import Run, preview
+from compiler_profile_grade import availability
 from test_compiler_profile_routes import population
 from test_compiler_route_review import trial
 
@@ -25,7 +26,8 @@ class SchedulePreviewTest(unittest.TestCase):
         if miss:
             name, version, slot = miss
             hits[name][version].remove(slot)
-        rows = [dict(row, slot=i, observations={}, credit=None) for i, row in enumerate(map_sites(self.plan, hits))]
+        rows = [dict(row, slot=i, observations={}, credit=None, availability=availability(row, {}, None))
+                for i, row in enumerate(map_sites(self.plan, hits))]
         return Run(deepcopy(self.plan), fixture_signatures(names), rows, dict(hybrid=2, shards=1))
 
     def test_selects_with_the_real_planner_before_consulting_any_witnesses(self):
@@ -71,6 +73,47 @@ class SchedulePreviewTest(unittest.TestCase):
         result = preview(self.full, [first, second])
         self.assertEqual(result["counts"]["conflicting_repeats"], 1)
         self.assertEqual(result["counts"]["without_alternative"], 2)
+
+    def test_reopen_exhausted_sites_with_edited_or_newly_paired_inputs_only_once(self):
+        gap = self.full.rows[2]
+        gap["observations"] = {p: dict(status="survived") for p in gap["paired"]}
+        gap["availability"] = "exhausted"
+        self.full.signatures["foreign"] = "previous"
+        changed, added = self.run_for("foreign"), self.run_for("enums")
+        self.assertEqual(preview(self.full, [])["reopened"], [])
+        result = preview(self.full, [changed, added, added])
+        self.assertEqual(result["counts"]["reopened_sites"], 1)
+        self.assertEqual(result["counts"]["reopened_pairs"], 2)
+        row, = result["reopened"]
+        self.assertEqual((row["slot"], row["previous"], row["source"]), (2, "exhausted", gap["source"]))
+        self.assertEqual((row["newly_paired"], row["edited"], row["scheduled"]), (["enums"], ["foreign"], ["enums"]))
+        changed.rows[2]["observations"]["foreign"] = dict(status="compiler_error")
+        self.assertEqual(preview(self.full, [changed, added])["reopened"][0]["edited"], [])
+        trial(added.rows[2], "enums")
+        self.assertEqual(preview(self.full, [added])["reopened"], [])
+
+    def test_only_new_paired_coverage_reopens_a_one_version_site(self):
+        base = self.run_for("foreign", miss=("foreign", VERSIONS[0], 2))
+        one_side = self.run_for("enums", miss=("enums", VERSIONS[1], 2))
+        self.assertEqual(preview(base, [one_side])["reopened"], [])
+        result = preview(base, [self.run_for("foreign")])
+        row, = result["reopened"]
+        self.assertEqual((row["slot"], row["previous"], row["newly_paired"]), (2, "one_version", ["foreign"]))
+        self.assertEqual(row["edited"], [])
+
+    def test_disjoint_or_unreached_sites_keep_the_archived_reason_and_ignore_still_untried_pairs(self):
+        hits = {"foreign": {VERSIONS[0]: [0], VERSIONS[1]: [2]},
+                "suite": {VERSIONS[0]: [2], VERSIONS[1]: [0]}}
+        base = self.run_for("foreign", "suite")
+        for item, coverage in zip(base.rows, map_sites(self.plan, hits), strict=True):
+            item.update(coverage, availability=availability(coverage, {}, None))
+        update = self.run_for("enums")
+        result = preview(base, [update])
+        self.assertEqual([(r["id"], r["previous"]) for r in result["reopened"]],
+                         [("a", "disjoint"), ("b", "no_hits"), ("c", "disjoint")])
+        open_case = self.run_for("foreign", "suite")
+        open_case.rows[0].update(availability="untried", observations={"foreign": dict(status="survived")})
+        self.assertEqual(preview(open_case, [update])["reopened"], [])
 
     def test_keep_each_blocking_trial_even_without_a_previous_or_current_witness(self):
         extra = self.run_for("enums")

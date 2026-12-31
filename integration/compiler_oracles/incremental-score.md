@@ -77,6 +77,7 @@ Each pilot replaces both K2 coverage maps for its input. Conflicting maps fail t
 - Inspect `missing` and `stale_frozen` for current inputs without current controls. `pending_repeats` lists historical detections on edited fixtures without a new trial.
 - `at_risk` lists unselected or unconfirmed prior detectors and independently observed alternatives still selected. Repeated trials with different statuses or public values go to `conflicts`.
 - Check `pilot_leads` for new sites with no selected witness. A scheduled input can still be skipped after an earlier detection.
+- Use `reopened` to target previously exhausted or unpaired sites. Each row lists refreshed inputs with new paired coverage or edited fixtures that still reach the site. The preview omits already attempted pairs and sites with a confirmed witness. Check `scheduled` before assuming the next campaign will try an input.
 - `pilot_outcomes` counts every supplied trial, including repeats. Inspect `blocking_trials` even for unscheduled pairs. Each entry points into `evidence` by index (0 is the full campaign) and preserves the original verdict and per-version failures. The preview gives no pass or fail verdict.
 
 ### Track pilot detections across hosts

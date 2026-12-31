@@ -8,7 +8,7 @@ from typing import NamedTuple
 from compiler_incremental_score import observation
 from compiler_mutation.plan import digest
 from compiler_pilot_deltas import archived_replay, fixture_signatures, require_current_fixtures
-from compiler_profile_grade import BLOCKING
+from compiler_profile_grade import BLOCKING, NO_PAIR
 from compiler_profile_inputs import PROFILE_NAMES
 from compiler_profile_routes import route
 from compiler_route_review import coverage_map
@@ -47,6 +47,21 @@ def controls(run):
     return reach
 
 
+def reopened_inputs(old, row, changed, updated, active):
+    """Find new trials for exhausted or unpaired sites. A refreshed miss replaces both old hits."""
+    previous = old["availability"]
+    if previous != "exhausted" and previous not in NO_PAIR:
+        return None
+    ready = set(row["paired"]).intersection(updated) - active.keys()
+    new = ready.difference(old["paired"])
+    edited = ready.intersection(changed, old["paired"])
+    if not new and not edited:
+        return None
+    return dict(id=old["id"], slot=old["slot"], source=old["source"], method=old["method"],
+                operation=old["operation"], previous=previous, newly_paired=sorted(new), edited=sorted(edited),
+                scheduled=[p for p in row["planned"] if p in new or p in edited])
+
+
 def preview(base, pilots):
     reach = controls(base)
     current = fixture_signatures(base.signatures)
@@ -81,6 +96,7 @@ def preview(base, pilots):
     for failure in blockers:
         failure["scheduled"] = failure["profile"] in planned[failure["id"]]
     history, leads, conflicts = [], [], []
+    reopened = []
     counts = Counter(displaced=0, unconfirmed=0, without_alternative=0, unscheduled_leads=0)
     pending = defaultdict(list)
     for old, row in zip(base.rows, table, strict=True):
@@ -114,12 +130,16 @@ def preview(base, pilots):
             leads.append(dict(id=key, profiles=sorted(confirmed), selected=selected, planned=row["planned"]))
             if not selected:
                 counts["unscheduled_leads"] += 1
+        elif candidate := reopened_inputs(old, row, changed, updated, active):
+            reopened.append(candidate)
     counts.update(paired=sum(bool(row["paired"]) for row in table), planned=sum(len(row["planned"]) for row in table),
                   credited_in_archive=sum(bool(row["credit"]) for row in base.rows), pilot_leads=len(leads),
                   changed_without_retry=sum(map(len, pending.values())), conflicting_repeats=len(conflicts),
+                  reopened_sites=len(reopened), reopened_pairs=sum(
+                      len(r["newly_paired"]) + len(r["edited"]) for r in reopened),
                   blocking_pilot_trials=len(blockers), scheduled_blockers=sum(b["scheduled"] for b in blockers))
     return dict(purpose="pilot-schedule-preview-no-score", denominator=len(table), hybrid=budget,
-                pilot_outcomes=outcomes, blocking_trials=blockers,
+                pilot_outcomes=outcomes, blocking_trials=blockers, reopened=reopened,
                 counts=counts, profile_order=order, refreshed=sorted(updated), frozen=sorted(reach.keys() - updated.keys()),
                 stale_frozen=sorted(changed - updated.keys()), missing=sorted(PROFILE_NAMES - {"js"} - reach.keys()),
                 at_risk=history, pilot_leads=leads, conflicts=conflicts, pending_repeats=pending)
