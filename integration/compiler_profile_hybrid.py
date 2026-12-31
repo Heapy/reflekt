@@ -122,6 +122,8 @@ RULES = (
     # A class header can initialize an overridden enum before the annotation reader runs.
     (r"^AnnotationGenerator\.(initialize|overriddenDefaults)$", "market-local market-refresh live-policy array-roles defaults"),
     (r"^AnnotationGenerator\.argumentsOf$", "live-policy parcel-order offer-page schema-update array-roles spelling defaults"),
+    # A replacement annotation can change the default of an omitted argument.
+    (r"^AnnotationGenerator\.defaultValue$", "invoice-defaults spelling defaults binary-arrays"),
     (r"^AnnotationGenerator\.instance$",
      "live-policy hub-upgrade offer-page schema-update array-roles transit-labels spelling defaults"),
     (r"^AnnotationGenerator\.visitExpression$", "hub-upgrade indexed-layout spelling binary-arrays defaults"),
@@ -201,6 +203,8 @@ RULES = (
     (r"Annotation", "array-roles spelling defaults binary-arrays"),
     (r"CallableModifiers\.modifierBits$", "actions receiver-types access-grants slots bridges"),
     (r"^ParameterLayout\.isStaticObjectProperty$", "gate-settings serialization slots binary-arguments"),
+    # The serialization plugin emits a JVM static writer with a logical INSTANCE slot.
+    (r"^ParameterLayout\.(getImplicitDispatchReceiver|getReflectionParameters)$", "serialization slots reified bridges"),
     (r"ParameterLayout\.modifierBits$", "route-order static-orders lite-parents actions receiver-types slots bridges"),
     (r"CallableModifiers\.accessBits$", "access-grants accessors slots"),
     (r"CallableModifiers\.functionFlags$", "actions bridges intersections"),
