@@ -131,7 +131,8 @@ PROFILES = {
                          "invoice|[]|[zone, service]|[zone, service, label]|FAST:EAST:2:[]|true:[zone, service, label]"),
     "flag-board": ("FlagBoard", None, "boundary.FlagBoardKt", "flags|[false:true:Double[][]:Float[], true:true:Long[][]:Byte[]]"),
     "transfers": ("TransferQueue", None, "boundary.TransferQueueKt", "transfers|[large:Long[]:Byte[][], number:String[]:Integer[][]]"),
-    "stock": ("Stock", None, "boundary.StockKt", "stock|7:3:[]|0:[weight]|0:[weight, zone]|0:[weight, zone]"),
+    "stock": ("Stock", None, "boundary.StockKt", "stock|7:3:[]|0:[weight]|0:[weight, zone]|0:[weight, zone]|"
+              "4:5:[weight, zone]|0:[weight, zone, shape]|0:[weight, zone, shape, grade]"),
     "parcel-order": ("Parcels", None, "boundary.ParcelsKt", "parcel|[]|[default, explicit]|EXPRESS:[BOX]|true|[default, explicit]"),
     "hub-upgrade": ("Hubs", None, "boundary.HubsKt",
                     "hubs|true|new:7:true/new:3:true/[road:7:true]|new:7:true/shop:7:true/[new:5:true, new:7:true]"

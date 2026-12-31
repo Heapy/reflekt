@@ -113,16 +113,22 @@ class CompilerInputTest(unittest.TestCase):
         self.assertNotIn(name, profiles.PARTIAL)
         self.assertEqual(passes(name), 1)
         self.assertEqual(reports.observations(name), {
-            "REPORT.calls": 8,
+            "REPORT.calls": 14,
             "REPORT.fallback": [f"{site} {call} (indexed operation may require JVM fallback)"
                                 for site, call in [("28:30", "getter"), ("28:37", "parameters"),
                                                    ("29:27", "getter"), ("29:34", "parameters"),
-                                                   ("30:35", "getter"), ("30:42", "parameters")]],
+                                                   ("30:38", "getter"), ("30:45", "parameters"),
+                                                   ("34:28", "getter"), ("34:35", "parameters"),
+                                                   ("35:30", "getter"), ("35:37", "parameters")]],
         })
         expected = profiles.PROFILES[name][-1]
-        self.assertEqual(expected.split("|"), ["stock", "7:3:[]", "0:[weight]", "0:[weight, zone]", "0:[weight, zone]"])
+        self.assertEqual(expected.split("|"), [
+            "stock", "7:3:[]", "0:[weight]", "0:[weight, zone]", "0:[weight, zone]",
+            "4:5:[weight, zone]", "0:[weight, zone, shape]", "0:[weight, zone, shape, grade]",
+        ])
         for change in (expected.replace("7:3:[]", "7:3:[weight]"), expected.replace("0:[weight]", "0:[]"),
-                       expected.replace("weight, zone", "weight"), expected.replace("0:", "1:")):
+                       expected.replace("weight, zone", "weight"), expected.replace("0:", "1:"),
+                       expected.replace(", shape", ""), expected.replace(", grade", "")):
             self.assertEqual(audit.sample(change, expected), change)
 
     def test_class_discovery_separates_header_hierarchy_and_companion_initialization(self):

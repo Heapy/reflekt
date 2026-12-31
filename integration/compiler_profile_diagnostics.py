@@ -391,10 +391,10 @@ SOURCE_CONTRACTS = {
         ("KCallable", "GET|annotations|0||kotlin.collections.List", (21, 21)),
     ]),
     "stock": source_contract([
-        ("KProperty0", "FUNCTION|get|0||*", (27, 25), (27, 40)),
+        ("KProperty0", "FUNCTION|get|0||*", (27, 25), (27, 40), (33, 27), (33, 43)),
     ], [
-        ("KProperty0", "GET|getter|0||kotlin.reflect.KProperty0.Getter", (28, 30), (29, 27), (30, 35)),
-        ("KCallable", "GET|parameters|0||kotlin.collections.List", (28, 37), (29, 34), (30, 42)),
+        ("KProperty0", "GET|getter|0||kotlin.reflect.KProperty0.Getter", (28, 30), (29, 27), (30, 38), (34, 28), (35, 30)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (28, 37), (29, 34), (30, 45), (34, 35), (35, 37)),
     ]),
     "parcel-order": source_contract([], [
         ("KCallable", "GET|annotations|0||kotlin.collections.List", (26, 22), (28, 29)),
