@@ -2336,16 +2336,20 @@ class CompilerInputTest(unittest.TestCase):
         name = "private-table"
         self.assertEqual(reports.report_source(name), profiles.FIXTURES / "PrivateQueries.kt")
         contract = reports.observations(name)
-        self.assertEqual(contract["REPORT.calls"], 28)
+        self.assertEqual(contract["REPORT.calls"], 31)
         self.assertEqual(contract["REPORT.fallback"], sorted(f"{site} ({reports.INDEXED_REASON})" for site in (
             "6:37 constructors", "6:59 visibility", "7:32 primaryConstructor", "7:52 visibility",
             "8:31 nestedClasses", "9:34 companionObject", "10:35 declaredMemberProperties",
             "11:31 declaredMemberExtensionProperties", "12:32 declaredMemberExtensionFunctions",
             "13:31 members", "16:22 createInstance", "23:29 declaredMemberExtensionProperties",
-            "26:29 declaredMemberExtensionFunctions",
+            "26:29 declaredMemberExtensionFunctions", "30:23 members",
         )))
         expected = profiles.PROFILES[name][-1]
-        self.assertEqual(expected.rsplit("|", 1)[1], "[[title], [caption], [], [route], [route], []]")
+        groups, lookup = expected.rsplit("|", 2)[1:]
+        self.assertEqual(groups, "[[title], [caption], [], [route], [route], []]")
+        self.assertEqual(lookup, "ambiguous")
+        selected = expected.rsplit("|", 1)[0] + "|route"
+        self.assertEqual(audit.sample(selected, expected), selected)
         for lost in ("[caption]", "[route]"):
             observed = expected.replace(lost, "[]", 1)
             self.assertNotEqual(observed, expected)

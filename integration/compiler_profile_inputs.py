@@ -455,7 +455,7 @@ PROFILES = {
               "[channels, cursor, dictionary, letters, names, stream]"),
     "private-table": ("PrivateOwner", None, "boundary.PrivateQueriesKt",
                       "binary.private-table|[PRIVATE, PUBLIC]|PRIVATE|[Hidden, Nested]|Hidden|[id, secret]|"
-                      "[extension]|[shout]|concealed:visible|ambiguous|[[title], [caption], [], [route], [route], []]"),
+                      "[extension]|[shout]|concealed:visible|ambiguous|[[title], [caption], [], [route], [route], []]|ambiguous"),
     "payload": ("Payload", None, "boundary.PayloadKt", "payload.tables|true:true|true:true|"
                 "[first=1, middle=2, tail=3]|[false:false, true:true, false:false]"),
     "creation": ("Creation", None, "boundary.CreationKt", "binary.creation|default|rejected|mixed|rejected"),

@@ -54,7 +54,8 @@ RULES = (
     (r"IncrementalFacts\.(missing|supplies(\$covered)?)$", "parent-rows local-rows"),
     (r"IncrementalFacts\.(memberMask|blocks)$", "stored private-table hidden local-rows"),
     (r"IncrementalFacts\.blockedQueries$", "creator-rows stored private-table hidden parent-rows"),
-    (r"IncrementalFacts\.(publish|hiddenCreator)$", "creator-rows binary-slots private-table hidden parent-rows"),
+    (r"^IncrementalFacts\.publish$", "creator-rows marker-edges private-table binary-slots hidden parent-rows"),
+    (r"^IncrementalFacts\.hiddenCreator$", "creator-rows binary-slots private-table hidden parent-rows"),
     # A frozen provider reader can distinguish unavailable members from a partial inherited list.
     (r"^IncrementalFacts\.record$", "menu-registry binary-slots marker-edges parent-rows"),
     (r"PortableJvmTokens\.(publish|publishAnnotations(?:\$.*)?|savedAnnotations|restore)$",

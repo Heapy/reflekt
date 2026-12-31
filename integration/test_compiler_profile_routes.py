@@ -243,6 +243,7 @@ class ProfileRoutesTest(unittest.TestCase):
             "CompilerSymbols.arrayHashes_delegate$lambda$0$0": "annotation-keys histogram-keys transit-labels array-roles",
         }
         additional = [
+            ("IncrementalFacts.publish", "creator-rows marker-edges private-table binary-slots"),
             ("ReflectionLowering.visitCall", "compatibility migration exact-lookup compound"),
             ("TypeAnalyzer.branches", "packet-edges channels compatibility links"),
             ("AnnotationGenerator.argumentsOf", "live-policy parcel-order offer-page schema-update"),
@@ -367,10 +368,13 @@ class ProfileRoutesTest(unittest.TestCase):
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
         self.assertEqual([row["planned"] for row in table], [
-            ["creator-rows", "suite", "binary-slots"], ["creator-rows", "suite", "binary-slots"],
-            ["creator-rows", "suite", "stored"], ["binary-slots", "suite", "private-table"],
+            ["creator-rows", "suite", "binary-slots"], ["creator-rows", "suite", "private-table"],
+            ["creator-rows", "suite", "stored"], ["private-table", "suite", "binary-slots"],
             ["stored", "suite", "private-table"],
         ])
+        hits["private-table"][VERSIONS[0]].remove(1)
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
+        self.assertEqual(table[1]["planned"], ["creator-rows", "suite", "binary-slots"])
 
     def test_indexed_hidden_members_still_check_unindexed_queries(self):
         names = ["hidden", "private-table", "stored", "binary-slots"]
@@ -382,7 +386,10 @@ class ProfileRoutesTest(unittest.TestCase):
             site["method"] = method
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:4]],
-                         [["stored"], ["stored"], ["private-table"], ["binary-slots"]])
+                         [["stored"], ["stored"], ["private-table"], ["private-table"]])
+        hits["private-table"][VERSIONS[-1]].remove(3)
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
+        self.assertEqual(table[3]["planned"], ["binary-slots"])
 
     def test_literal_class_checks_dsl_owners_and_binary_array_literals_separately(self):
         names = ["related-indexed", "binary-layout", "dsl-owners"]

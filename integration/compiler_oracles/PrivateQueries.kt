@@ -26,6 +26,11 @@ fun main() {
         names(Routes::class.declaredMemberExtensionFunctions),
         names(Routes::class.declaredMemberExtensionProperties),
     )
+    val route = try {
+        Routes::class.members.single { it.name == "route" }.name
+    } catch (_: IllegalArgumentException) {
+        "ambiguous"
+    }
     println("binary.private-table|$constructors|$primary|$nested|$companion|$properties|$fields|$methods|" +
-        "$hidden:$visible|$created|$split")
+        "$hidden:$visible|$created|$split|$route")
 }

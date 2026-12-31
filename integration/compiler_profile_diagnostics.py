@@ -270,7 +270,7 @@ SOURCE_CONTRACTS = {
     "private-table": source_contract([
         ("KClass", "GET|simpleName|0||kotlin.String", (8, 61), (9, 51)),
         ("KCallable", "GET|name|0||kotlin.String", (10, 69), (11, 74), (12, 74), (13, 51), (13, 73),
-         (14, 52), (14, 72), (20, 80)),
+         (14, 52), (14, 72), (20, 80), (30, 43), (30, 61)),
         ("KClass", "GET|members|0||kotlin.collections.Collection", (14, 32)),
         (FULL_CLASS, "GET|declaredMemberProperties|1||kotlin.collections.Collection", (22, 29)),
         (FULL_CLASS, "GET|declaredMemberExtensionFunctions|0||kotlin.collections.Collection", (24, 29)),
@@ -285,7 +285,7 @@ SOURCE_CONTRACTS = {
         (FULL_CLASS, "GET|declaredMemberProperties|1||kotlin.collections.Collection", (10, 35)),
         (FULL_CLASS, "GET|declaredMemberExtensionProperties|1||kotlin.collections.Collection", (11, 31), (23, 29)),
         (FULL_CLASS, "GET|declaredMemberExtensionFunctions|0||kotlin.collections.Collection", (12, 32), (26, 29)),
-        ("KClass", "GET|members|0||kotlin.collections.Collection", (13, 31)),
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (13, 31), (30, 23)),
         (FULL_CLASS, "FUNCTION|createInstance|1||*", (16, 22)),
     ]),
     "channels": source_contract([
