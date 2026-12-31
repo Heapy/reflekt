@@ -1580,6 +1580,17 @@ at_slots prior-price23 lite-parents 62 2528 3258 3785
 at_slots prices-final23 lite-parents 62 70 140 335 356 480 976 1019 1210 1654 1684 1720 1939 2232 2438 2528 2766 3258 3785 3838 4026 4039 4055 4061 4609
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-price23 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" lite-parents
+# Keep b3864986. Use integration/ from deec8cc0.
+at_slots withdraw-first23 publish-order 42 798 1129 1196 1774 1941 2305 2569 2832 3058 3604 3711 4049
+at_slots withdraw-more23 publish-order 173 2693 3738 4108
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-withdraw23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" publish-order
+# Restore integration/ from d8baccf8.
+# Add Couriers.kt and its profile and diagnostics from e7efa932.
+at_slots parcel-name23 courier-calls 871 951 1131 1386 1548 1580 1647 1658 1721 1942 2153 2682 2879 2968 3024 3276 3385 3806 4074 4555 4593
+at_slots supply-extra23old courier-calls 975 2025 2671 3329 3437 3934
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-supply23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" courier-calls
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -1829,4 +1840,16 @@ at_slots prior-price-now23 lite-parents 60 2530 3258 3798
 at_slots prices-final-now23 lite-parents 60 70 140 332 356 480 981 1024 1213 1652 1682 1721 1937 2230 2438 2530 2770 3258 3798 3850 4034 4046 4063 4069 4628
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-price-now23 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" lite-parents
+# Keep ea345321. Use integration/ from deec8cc0.
+at_slots withdraw-first-now23 publish-order 42 802 1131 1200 1773 1939 2306 2572 2833 3059 3622 3728 4056
+at_slots withdraw-more-now23 publish-order 174 3756 4118 4342
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-withdraw-now23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" publish-order
+# Restore integration/ from d8baccf8.
+at_slots prior-supply23 courier-calls 364 732 875 980 1133 1389 1423 1576 1616 1646 1776 1940 2146 2360 2687 2843 2868 2972 3335 3450 3817 4082 4384 4436 4550 4574 4575 4613
+# Add Couriers.kt and its profile and diagnostics from e7efa932.
+at_slots parcel-name-now23 courier-calls 732 875 1106 1133 1389 1576 1646 1776 1940 2146 2687 2843 2868 2972 3817 4082 4384 4436 4550 4574 4575 4613
+at_slots supply-extra23 courier-calls 364 980 1190 1423 1616 2360 3024 3335 3450 3533 4540
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-supply-now23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" courier-calls
 ```
