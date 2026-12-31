@@ -1591,6 +1591,13 @@ at_slots parcel-name23 courier-calls 871 951 1131 1386 1548 1580 1647 1658 1721 
 at_slots supply-extra23old courier-calls 975 2025 2671 3329 3437 3934
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-supply23 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" courier-calls
+# Start again at b3864986.
+at_slots store-headers00 store-providers 81 321 860 1500 2225 2301 2439 2455 2697 2753 2811 3103 3712 3734 4329 4627
+at_slots store-late00 store-providers 380 514 645 1179 1765 2038 2645 2906 3515 3574
+at_slots store-linked00 store-providers 622 631 754 816 879 914 922 1132 1169 1185 1223 1464 1501 1668 1708 1920 1965 2303 2980 3303 3378 3464 3911 4275 4308 4361
+# Use integration/ from 8a64bc3d for the mode checks.
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-store00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" store-providers
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -1852,4 +1859,9 @@ at_slots parcel-name-now23 courier-calls 732 875 1106 1133 1389 1576 1646 1776 1
 at_slots supply-extra23 courier-calls 364 980 1190 1423 1616 2360 3024 3335 3450 3533 4540
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-supply-now23 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" courier-calls
+# Start again at ea345321.
+at_slots store-headers-now00 store-providers 81 316 384 513 645 865 1182 1499 1764 2035 2221 2302 2439 2455 2651 2701 2756 2812 2907 3102 3532 3590 3729 3752 4345 4648
+# Use integration/ from 8a64bc3d for the mode checks.
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-store-now00 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" store-providers
 ```

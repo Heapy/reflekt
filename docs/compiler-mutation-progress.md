@@ -18,7 +18,7 @@ Compared with `33c60d07`, 3,256 positions are unchanged, 639 modified and 846 ne
 
 Across [all three earlier campaigns and follow-ups](../integration/compiler_oracles/incremental-score.md#check-all-earlier-detectors), 1,452 of 1,535 unchanged sites retained a previous detector and 56 had another. Of 27 gaps, seven lacked a retry, one had a partial retry, two had compiler errors and 17 survived every previous input. Those 17 involve ten Java array projections and seven nested enum defaults.
 
-[Paired follow-ups](../integration/compiler_oracles/campaign-history.md#follow-ups-to-c01ffd46) found **192 distinct additional witnesses** on the same 4,741 positions. All 27 gaps have local reproductions, including [seven nested enums](../integration/compiler_oracles/pilot-results.md#property-annotation-defaults) and [ten Java arrays](../integration/compiler_oracles/pilot-results.md#constructor-bounds-and-inherited-java-arrays). The 192 comprise 145 sites with untried pairs, 29 exhausted sites and 18 newly paired sites. No acceptance credit.
+[Paired follow-ups](../integration/compiler_oracles/campaign-history.md#follow-ups-to-c01ffd46) found **199 distinct additional witnesses** on the same 4,741 positions. All 27 gaps have local reproductions, including [seven nested enums](../integration/compiler_oracles/pilot-results.md#property-annotation-defaults) and [ten Java arrays](../integration/compiler_oracles/pilot-results.md#constructor-bounds-and-inherited-java-arrays). The 199 comprise 152 sites with untried pairs, 29 exhausted sites and 18 newly paired sites. No acceptance credit.
 
 The 448 unpaired positions include 244 behind version guards and 32 without direct callers. If 237 branches with throwing successors and 118 runtime checks stay uncredited, even retrying **every paired site** caps detections at **3,968**, 62 below target. The [conditional analysis](../integration/compiler_oracles/campaign-history.md#runtime-contracts-and-throwing-branches) counts overlaps once. New inputs can change coverage. It establishes no equivalences.
 
@@ -54,6 +54,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| b3864986 | [Companion discovery](../integration/compiler_oracles/pilot-results.md#dynamic-companion-discovery) exposed missing enum initialization at seven sites. All repeated at ea345321. | 7 / 26 |
 | ea345321 | [Inherited equality](../integration/compiler_oracles/pilot-results.md#static-dispatch-and-inherited-equality) kept seven and added three on common sites plus one newly reached. None of the four counted on the older compiler. | 3 / 28 |
 | b3864986 | [File initialization](../integration/compiler_oracles/pilot-results.md#static-dispatch-and-inherited-equality) exposed an unexpected operation and kept all 11 earlier detections. | 1 / 17 |
 | b3864986 | [Projected varargs and Lite defaults](../integration/compiler_oracles/pilot-results.md#projected-varargs-and-lite-defaults) retained three and 17 respectively. Four further changes were at newly paired sites for these inputs. | 6 / 28 and 1 / 21 |
