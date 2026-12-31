@@ -1739,6 +1739,21 @@ at_slots replay-reified03 reified 1037 2888 4606 4723
 # Use the repeat-facade checkout with mutationAdapters and the adapter-inclusive pin.
 at_slots replay-facades03 facades 52 1199 3347 4026 4571
 # Return to the ordinary plan without adapters for subsequent trials.
+# Use the tables-paired03 checkout for the original defaults fixture.
+at_slots delivery-before03 defaults 76 1129 1941 3056 3373 3402 3695 4155 4279
+at_slots delivery-wrap-before03 defaults 608
+# Use integration/ from 9b84411b plus Defaults.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from 3807b46f.
+at_slots delivery-values03 defaults 76 1129 1941 3056 3373 3402 3695 4155 4279
+at_slots delivery-wrap03 defaults 254 308 365 526 553 608 755 1027 1570 1799 1878 2003 2622 2776 2938 2971 2999 3184 3345 4326 4562 4735
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-delivery03 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" defaults
+# Use the parcel-name23 checkout for the next two selections.
+at_slots ship-methods04 courier-calls 444 603 2420 3983
+at_slots ship-dispatch04 courier-calls 451 673 1110 1305 1636 1979 2441 2605 2926 3025 4143 4186 4434
+# Use the bills-inventory, form-extras-keep03 and gates-turn22 checkouts respectively.
+at_slots bill-shapes04 bill-totals 229 301 359 373 606 787 815 1226 1238 1329 2902 2982 3187 3490 3740 3815 3856 3995 4047 4154
+at_slots labels-reader04 route-order 434 1009 1148 1460 2077 2213 2327 2537 3038 3166 3438 3618 3671 4087 4242 4273 4446 4557 4598
+at_slots field-loads04 gate-settings 313 453 756 1332 1850 4144 4265
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -2136,4 +2151,12 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-form
 at_slots tables-now03 private-table 33 191 498 550 567 609 705 1621 1713 1782 2941 3297 3738 3995 4369 4430 4700
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-tables-now03 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" private-table
+# Use integration/ from 9b84411b plus Defaults.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from 3807b46f.
+at_slots delivery-values-now03 defaults 76 1131 1939 3057 3382 3412 3712 4166 4294
+at_slots delivery-wrap-now03 defaults 604
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-delivery-now03 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" defaults
+# Use the parcel-name-now23 checkout for the next two selections.
+at_slots ship-methods-now04 courier-calls 130 1460 2543 2963
+at_slots ship-dispatch-now04 courier-calls 672 1336
 ```
