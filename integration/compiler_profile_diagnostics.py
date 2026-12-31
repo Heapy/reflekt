@@ -940,6 +940,17 @@ SOURCE_CONTRACTS = {
             ("KCallable", "GET|typeParameters|0||kotlin.collections.List", (35, 44)),
         ],
     ),
+    "internal-paths": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (26, 74), (32, 17), (36, 39), (39, 57), (42, 64), (45, 61)),
+        (FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (42, 31)),
+    ], [
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (23, 18), (41, 67)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (27, 25)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (27, 50), (27, 80), (32, 81), (45, 89)),
+        ("KCallable", "GET|visibility|0||kotlin.reflect.KVisibility", (28, 11), (32, 37)),
+        (FULL_CLASS, "GET|memberFunctions|0||kotlin.collections.Collection", (35, 66), (38, 44), (46, 26), (47, 38)),
+        (FULL_CLASS, "GET|memberProperties|1||kotlin.collections.Collection", (43, 68), (44, 34), (45, 32)),
+    ]),
     "erased-gauges": source_contract([
         ("KCallable", "GET|name|0||kotlin.String", (32, 38), (33, 37), (75, 51)),
         ("KParameter", "GET|type|0||kotlin.reflect.KType", (37, 64)),

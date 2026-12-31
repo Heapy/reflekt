@@ -44,6 +44,26 @@ def facades(fallback=False):
 
 
 class SourceBoundWarnings(TestCase):
+    def test_internal_overload_lookup_binds_warnings_to_the_declared_or_inherited_query(self):
+        baseline = observations("internal-paths")
+        self.assertEqual(baseline["REPORT.calls"], 23)
+        warnings = baseline["REPORT.fallback"]
+        self.assertEqual(len(warnings), 16)
+        self.assertIn(f"41:67 members ({INDEXED})", warnings)
+        self.assertIn(f"43:68 memberProperties ({INDEXED})", warnings)
+        self.assertNotIn(f"42:31 declaredMemberFunctions ({INDEXED})", warnings)
+        summary = "calls=1 constants=0 direct=0 standard=0 indexed=1 fallback=0 unsupported=0 supportedCoverage=100.0%"
+        signature = ("KOTLIN|kotlin.reflect.full|kotlin.reflect.KClass|GET|declaredMemberFunctions|0||"
+                     "kotlin.collections.Collection|false")
+        changed = report("InternalQueries", summary, [("42:31", signature, "Indexed", INDEXED)])
+        self.assertEqual(observations("internal-paths", changed)["REPORT.fallback"],
+                         [f"42:31 declaredMemberFunctions ({INDEXED})"])
+        for invalid in (changed.replace("42:31 Reflekt REPORT", "43:68 Reflekt REPORT"),
+                        changed.replace("declaredMemberFunctions", "memberFunctions"),
+                        changed.rsplit("\n", 1)[0]):
+            with self.assertRaises(ValueError):
+                observations("internal-paths", invalid)
+
     def test_command_help_warning_needs_the_public_message_on_the_enum_query(self):
         summary = ("calls=3 constants=1 direct=0 standard=1 indexed=1 fallback=0 unsupported=0 "
                    "supportedCoverage=100.0%")
