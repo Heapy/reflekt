@@ -1050,3 +1050,18 @@ The [shared query](../binary-arguments/Query.kt) reports receiver errors as `wro
 - Both changes survived every paired hosted input. [Separate declarations](experiments.md#additional-selections-on-macos-arm64) now distinguish an ordinary property beside a private extension property from an ordinary method beside a private extension method. On both K2s one change dropped `caption` and another added warnings for two empty extension groups. The original 21 decisions still match the archived logs. The new contract checks all 28 positions.
 - `private-table` kept all 11 prior detections and added two. Two mutations survived and two failed compilation on each revision (136 K2 launches in 246 / 269 s, plus 36 runtime checks each). A prototype extending `hidden` instead lost two earlier detections to compiler errors. Keep that input unchanged.
 - Add `tables-paired03` as comparison 30. The 316 appearances cover 261 additional sites. Previously 228 lacked a retry, 31 survived, one had a partial retry and one was unconfirmed. Compare with `tables-now03` on the newer compiler. All 279 pairs on 260 unchanged positions repeated identically.
+
+### Edited input retries and blocking evidence
+
+- The four [replay selections](experiments.md#additional-selections-on-macos-arm64) kept all 47 pending detections (27 binary arguments, 11 abstract constructions, four reified shapes, five facades). With existing controls they required 188 additional K2 launches in 617 s.
+- Three `ClassAnalyzer.literalClass` changes produced invalid IR at the separately compiled query. The library logged its markers. The query failed without the expected markers on both K2s and both compiler revisions. The verifier retained three `harness_error` outcomes on each revision. On the earlier compiler two more trials survived, three failed compilation and two failed at runtime (56 launches in 117 s, then 30 in 59 s on the newer compiler).
+- Run these two failed pilots separately with the `tables-paired03` and `tables-now03` inputs respectively. Use each ordinary plan and expect merge exit 1.
+
+```bash
+# b3864986
+at_slots columns-literal03 columns 179 199 315 728 2561 3066 3503 3543 4514 4614
+# ea345321
+at_slots columns-edges-now03 columns 2564 3067 4634
+```
+
+[Preview](incremental-score.md#preview-changed-inputs-on-one-compiler) at `1364baa1` with the previous 74 pilots, `tables-paired03`, the four retries and `columns-literal03`. Independently replaying all 80 pilots took 120 s. All 261 leads and alternatives for the ten displacements remained scheduled. No conflicting observations or pending repeats. Of 1,143 trials the three blockers were outside this four-input schedule. Widening the budget needs a fresh review.

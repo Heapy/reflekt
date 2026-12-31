@@ -1732,6 +1732,13 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-form
 at_slots tables-paired03 private-table 34 189 500 551 568 613 703 1622 1712 1782 2939 3294 3721 3987 4354 4418 4676
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-tables03 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" private-table
+# Use the same input snapshots as query-reports02, abstract-reviewed and shapes-earlier01 respectively.
+at_slots replay-binary-arguments03 binary-arguments 698 793 1633 1788 1917 2019 2041 2244 2492 2530 2551 2814 2920 3091 3193 3332 3377 3579 3811 3900 3943 3954 4140 4213 4386 4402 4721
+at_slots replay-abstract03 abstract 448 1241 1542 1605 2008 2380 2708 2719 3416 3451 3823
+at_slots replay-reified03 reified 1037 2888 4606 4723
+# Use the repeat-facade checkout with mutationAdapters and the adapter-inclusive pin.
+at_slots replay-facades03 facades 52 1199 3347 4026 4571
+# Return to the ordinary plan without adapters for subsequent trials.
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
