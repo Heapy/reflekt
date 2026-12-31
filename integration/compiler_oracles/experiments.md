@@ -1566,6 +1566,20 @@ at_slots tag-others23 local-rows 18 179 315 528 555 630 981 1137 1411 1415 1560 
 at_slots tag-add23 local-rows 851 1727 1916 2045 3474 3863
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-local23 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" local-rows
+# Start again at b3864986.
+at_slots counter-erasure23 erased-gauges 55 62 335 680 1563 1614 1720 1821 1957 2348 2582 2931 3015 3070 3230 3241 3264 3338 3693 3785 3842 4000 4184
+at_slots layer-check23 nested-defaults 177 325 376 424 426 466 539 697 710 770 908 1101 1123 1159 2307 2405 2448 2550 2609 2812 3154 3172 3374 3549 3761 3947 3993 4004 4122 4346
+# Use integration/ from a6917b4b and Gauges.kt and its profile and diagnostics from 9018a965.
+at_slots gauge-batches23 erased-gauges 55 62 70 272 335 588 680 1001 1563 1614 1720 1821 1957 2348 2582 2931 3015 3070 3230 3241 3264 3338 3585 3693 3785 3842 4000 4052 4184
+at_slots gauge-others23 erased-gauges 590 881 901 1705 2222 2357 2578 2669 2992 3775 4087
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-gauge23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" erased-gauges
+# Return to the parents-traits snapshot above with mutationAdapters.
+at_slots prior-price23 lite-parents 62 2528 3258 3785
+# Use integration/ from 9018a965 and LiteParents.kt and its profile and diagnostics from d8baccf8.
+at_slots prices-final23 lite-parents 62 70 140 335 356 480 976 1019 1210 1654 1684 1720 1939 2232 2438 2528 2766 3258 3785 3838 4026 4039 4055 4061 4609
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-price23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" lite-parents
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -1804,4 +1818,15 @@ at_slots tag-now23 local-rows 18 180 310 527 554 630 749 986 1140 1412 1416 1556
 at_slots tag-add-now23 local-rows 856 1726 1913 2042 3491 3876
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-local-now23 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" local-rows
+# Keep ea345321. Use integration/ from a6917b4b and Gauges.kt and its profile and diagnostics from 9018a965.
+at_slots gauge-batches-now23 erased-gauges 53 60 70 93 270 332 473 587 684 848 1388 1537 1558 1612 1721 1818 1955 2933 3230 3346 3591 3602 3798 4059 4133 4245 4541 4643 4662
+at_slots gauge-others-now23 erased-gauges 589 885 904 1704 2218 2676 2944 2996 3880 4096 4126
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-gauge-now23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" erased-gauges
+# Return to the traits-live snapshot above with mutationAdapters.
+at_slots prior-price-now23 lite-parents 60 2530 3258 3798
+# Use integration/ from 9018a965 and LiteParents.kt and its profile and diagnostics from d8baccf8.
+at_slots prices-final-now23 lite-parents 60 70 140 332 356 480 981 1024 1213 1652 1682 1721 1937 2230 2438 2530 2770 3258 3798 3850 4034 4046 4063 4069 4628
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-price-now23 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" lite-parents
 ```
