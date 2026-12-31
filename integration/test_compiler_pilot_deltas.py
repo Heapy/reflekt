@@ -5,6 +5,8 @@ import unittest
 from unittest.mock import patch
 
 import compiler_profile_inputs as inputs
+from compiler_mutation.plan import VERSIONS
+from compiler_profile_diagnostics import observations
 from compiler_pilot_deltas import (
     compare, fixture_signatures, read_ledger, replay, require_campaign, require_current_fixtures,
 )
@@ -30,6 +32,20 @@ class PilotDeltasTest(unittest.TestCase):
         with patch.dict(inputs.PROFILES, {"stamp-methods": (*inputs.PROFILES["stamp-methods"][:3], "changed")}):
             with self.assertRaisesRegex(ValueError, "checkout: stamp-methods$"):
                 require_current_fixtures(selected)
+
+    def test_changed_public_report_on_either_version_invalidates_only_that_profile(self):
+        selected = fixture_signatures(["binary-arguments"])
+        unrelated = fixture_signatures(["actions"])
+        for target in VERSIONS:
+            def earlier(name, *, version):
+                if name == "binary-arguments" and version == target:
+                    return {}
+                return observations(name, version=version)
+
+            with self.subTest(target=target), patch("compiler_profile_diagnostics.observations", earlier):
+                require_current_fixtures(unrelated)
+                with self.assertRaisesRegex(ValueError, "checkout: binary-arguments$"):
+                    require_current_fixtures(selected)
 
     def test_generated_sources_support_files_and_frozen_callers_cannot_be_substituted(self):
         for name, mapping, key, substitute in (

@@ -19,7 +19,8 @@ def read_ledger(archive, expected):
 def fixture_signatures(profiles):
     """Fingerprint selected inputs in the trusted checkout, independently of unrelated pilots."""
     import compiler_profile_inputs as inputs
-    from compiler_mutation.plan import ROOT, digest, file_hash
+    from compiler_profile_diagnostics import observations
+    from compiler_mutation.plan import ROOT, VERSIONS, digest, file_hash
     from compiler_mutation import runner
 
     def signature(name):
@@ -55,7 +56,8 @@ def fixture_signatures(profiles):
         if name in inputs.PORTABLE_PROFILES or name == "js":
             files["catalog"] = inputs.CATALOG
         sources = {role: (path.relative_to(ROOT).as_posix(), file_hash(path)) for role, path in files.items()}
-        return digest(dict(profile=inputs.PROFILES[name], sources=sources, generated=generated,
+        reports = {v: observations(name, version=v) for v in VERSIONS}
+        return digest(dict(profile=inputs.PROFILES[name], sources=sources, generated=generated, reports=reports,
                            indexed=name in inputs.INDEXED_LIBRARIES, includes=inputs.INCLUDES.get(name)))
 
     return {name: signature(name) for name in sorted(profiles)}

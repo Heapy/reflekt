@@ -447,7 +447,8 @@ def main():
     parser.add_argument("--asm", type=Path)
     parser.add_argument("--check-head-fixtures", action="store_true",
                         help="Require every head pilot to use the current profile inputs, including generated "
-                             "sources, callers, libraries and expected application output. Historical runs are unchanged.")
+                             "sources, callers, libraries, application output and public diagnostics for each compiler. "
+                             "Historical runs are unchanged.")
     parser.add_argument("--suggest-pilots", type=int, nargs=2, metavar=("PROFILES", "MARKED"),
                         help="Suggest untried changed sites within profile and marked K2 pass limits. "
                              "Excludes controls and uninstrumented confirmation. Advisory only.")
