@@ -462,7 +462,8 @@ PROFILES = {
     "rejections": ("RejectedConstructors", None, "boundary.RejectedConstructorsKt",
                    "binary.rejections|rejected|rejected|rejected|rejected|[]"),
     "defaults": ("Defaults", None, "boundary.DefaultsKt",
-                 "annotation.defaults|[]|[COLD, WARM]|Hidden:Hidden|0|INTERNAL|boundary.Row|[COLD, WARM]|WARM|[entries]"),
+                 "annotation.defaults|[]|[COLD, WARM]|Hidden:Hidden|0|INTERNAL|boundary.Row|[COLD, WARM]|WARM|[entries]|"
+                 "[]:[MAIL, PICKUP]:MAIL:[MAIL, PICKUP]"),
     "generic": ("Generic", None, "boundary.GenericKt",
                 "generic.tokens|[In:IN:CharSequence, Out:OUT:Number, Key:INVARIANT:Comparable]|T:true:true|true:true:IN|"
                 "[[Ljava.lang.Comparable;|true|[Out, T]|(7, 3)|[9]|false"),

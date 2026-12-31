@@ -45,5 +45,26 @@ fun main() {
     val selected = methods.getValue("valueOf").call("WARM")
     val fields = type.staticProperties.map { it.name }.sorted()
     println("annotation.defaults|$before|$initialized|$token:$fresh|$count|${Row::class.visibility}|" +
-        "${Row::class.qualifiedName}|$all|$selected|$fields")
+        "${Row::class.qualifiedName}|$all|$selected|$fields|" + delivery(Delivery::class))
+}
+
+enum class Delivery {
+    MAIL, PICKUP;
+
+    init { events += name }
+}
+
+@Suppress("UNCHECKED_CAST")
+private fun delivery(type: KClass<*>): String {
+    events.clear()
+    val lookup = type.staticFunctions.single { it.name == "valueOf" } as (Any?) -> Any
+    val before = events.toList()
+    try {
+        events += "accepted:${lookup(1)}"
+    } catch (_: IllegalArgumentException) {
+        // A bad argument still triggers initialization of the static owner.
+    }
+    val rejected = events.toList()
+    val value = lookup("MAIL")
+    return "$before:$rejected:$value:$events"
 }

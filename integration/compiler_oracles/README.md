@@ -126,7 +126,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | creation | A plain external library includes public, required and competing private constructors. Literal creation must distinguish required private arguments from omitted defaults. |
 | creation-full | The same dependency and calls with the production fallback installed. A regression that requires missing metadata in the minimal runtime can separately expose an incorrect constructor decision and warning here. |
 | rejections | Reject a mandatory argument at either end and ambiguous defaultable constructors, including a private overload. A denied private owner must run neither its initializer nor its default. |
-| defaults | A private array component, overridden nested enum defaults, defensive copies, visibility and enum statics are checked independently of JVM fallback. |
+| defaults | Check private array components, overridden nested enum defaults, defensive copies, visibility and enum statics. Invoke a second enum’s typed lookup with an invalid argument and then a valid one. Check initialization before rejection and exact fallback warnings. |
 | generic | F-bounded class and method type parameters, declaration and use-site variance, a nullable generic matrix, star projections, and distinct Nothing and Void tokens. |
 | slots | Inherited, anonymous and quoted contexts keep their names and parameter order. Full inspects the slots and calls the getter. Ordinary Kotlin evaluates omissions because of [F2](../../docs/library-bugs.md). |
 | dsl-owners | Preserve calls on a computed Reflekt receiver and on an unrelated API named classOf. Check three public fallback warnings and the event order alongside a literal Reflekt lookup. |

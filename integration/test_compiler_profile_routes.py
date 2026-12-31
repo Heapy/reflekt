@@ -232,7 +232,10 @@ class ProfileRoutesTest(unittest.TestCase):
             "LiteralAnalyzer.indexCovers": "related-indexed bindings factory-keys unindexed-members",
             "MemberGenerator.companion": "compatibility pickup class-queries serialization",
             "CallableMetadataGenerator.register": "static-orders mail-annotations slots defaults",
+            "FileInitialization.initializationEntry": "publish-order defaults compound abstract",
+            "FileInitialization.prepareStaticArguments": "defaults publish-order static-orders post-arguments",
             "FileInitialization.inInitializedFile": "publish-order post-arguments abstract compound",
+            "ReferenceGenerator.checkValueArguments": "defaults ticket-sales parcel-rates handles",
             "CompilerSymbols.arrayHashes_delegate$lambda$0": "annotation-keys histogram-keys transit-labels array-roles",
             "CompilerSymbols.arrayHashes_delegate$lambda$0$0": "annotation-keys histogram-keys transit-labels array-roles",
         }

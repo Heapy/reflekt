@@ -803,6 +803,16 @@ SOURCE_CONTRACTS = {
         ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (22, 26), (23, 25), (24, 23), (25, 24)),
         ("KCallable", "GET|parameters|0||kotlin.collections.List", (23, 43), (25, 43)),
     ]),
+    "defaults": source_contract([
+        ("KClass", "GET|annotations|0||kotlin.collections.List", (35, 28)),
+        ("KCallable", "GET|name|0||kotlin.String", (43, 57), (46, 49), (60, 51)),
+        ("KClass", "GET|visibility|0||kotlin.reflect.KVisibility", (47, 89)),
+        ("KClass", "GET|qualifiedName|0||kotlin.String", (48, 23)),
+    ], [
+        (FULL_CLASS, "GET|staticFunctions|0||kotlin.collections.Collection", (43, 24), (60, 23)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (44, 43), (45, 48)),
+        (FULL_CLASS, "GET|staticProperties|0||kotlin.collections.Collection", (46, 23)),
+    ]),
     "nested-defaults": source_contract(
         [("KClass", "GET|annotations|0||kotlin.collections.List", (15, 36), (16, 33), (18, 34))],
         [("KClass", "GET|annotations|0||kotlin.collections.List", (14, 33), (17, 30))],

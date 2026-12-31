@@ -94,6 +94,21 @@ class CompilerInputTest(unittest.TestCase):
         self.assertEqual([warning.split()[0] for warning in contract["REPORT.fallback"]
                           if " parameters " in warning], ["56:45", "61:45"])
 
+    def test_static_lookup_initializes_its_owner_on_rejection_before_a_successful_retry(self):
+        name = "defaults"
+        self.assertEqual(passes(name), 1)
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 11)
+        self.assertEqual(contract["REPORT.fallback"], [f"{site} ({reports.INDEXED_REASON})" for site in (
+            "43:24 staticFunctions", "44:43 call", "45:48 call", "46:23 staticProperties", "60:23 staticFunctions",
+        )])
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.rsplit("|", 1)[1], "[]:[MAIL, PICKUP]:MAIL:[MAIL, PICKUP]")
+        for event in ("[]", "[MAIL]", "[MAIL, PICKUP, accepted:MAIL]"):
+            observed = expected.replace(":[MAIL, PICKUP]:", f":{event}:")
+            self.assertNotEqual(observed, expected)
+            self.assertEqual(audit.sample(observed, expected), observed)
+
     def test_static_calls_order_argument_reads_annotation_loading_and_bodies(self):
         name = "static-orders"
         self.assertNotIn(name, profiles.PARTIAL)
