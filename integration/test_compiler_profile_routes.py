@@ -1506,6 +1506,20 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:4]], [["actions"]] * 3 + [["abstract"]])
 
+    def test_static_method_flags_require_the_enum_view_on_both_targets(self):
+        names = ["transfers", "slots", "actions", "suite", "member-contract"]
+        hits = {name: {v: [0, 1] for v in VERSIONS} for name in names}
+        hits["member-contract"][VERSIONS[0]].remove(1)
+        for site in self.plan["sites"][:2]:
+            for target in site["targets"].values():
+                target["path"] = "CallableModifiers.kt"
+            site["method"] = "methodBits"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:2]], [
+            ["actions", "suite", "member-contract", "slots"],
+            ["actions", "suite", "slots", "transfers"],
+        ])
+
     def test_binary_method_modality_keeps_a_paired_annotation_probe(self):
         names = ["archived-annotations", "transfers", "actions", "slots", "suite", "bridges"]
         hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
