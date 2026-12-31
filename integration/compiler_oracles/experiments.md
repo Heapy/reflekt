@@ -1686,6 +1686,17 @@ at_slots enum-read03 array-roles 723 830 1118 1297 1593 1698 2074 2168 2833 4172
 at_slots enum-kept03 array-roles 797 827 842 1250 1418 1549 1660 1679 1680 1813 1884 1943 2103 2178 2577 2614 2870 3232 3429 3554 3908 3981 4113
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-enum03 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" array-roles
+# Start with b3864986.
+at_slots invoice-prior02 invoice-defaults 25 1416 1479 2574 2654 3519 3851 4363 4584
+at_slots depot-shape02 binary-arguments 680 1821 1957 2387 2415 3072 3230 4087
+# Use integration/ from ebb50ffa with the invoice sources, input and diagnostics from 95d8a39d.
+at_slots invoice-change02 invoice-defaults 25 73 677 754 1132 1416 1479 1501 2047 2574 2654 2980 3303 3378 3519 3851 4363 4584
+at_slots invoice-extra02 invoice-defaults 1001 1174 1772 2053 2152 2365 2370 3678 4067 4652
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-invoice02 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" invoice-defaults
+# Start again with integration/ from ebb50ffa and only BinaryArguments.kt from 37555bb1.
+at_slots foreign-guard02 binary-arguments 124 471 591 680
+at_slots foreign-rest02 binary-arguments 698 793 1633 1788 1917 2019 2041 2244 2492 2530 2551 2814 2920 3091 3193 3332 3377 3579 3811 3900 3943 3954 4140 4213 4386 4402 4721
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -2046,4 +2057,13 @@ at_slots enum-read-now03 array-roles 94 946 1121 1193 1426 2163 2506 2658 3279 4
 at_slots enum-kept-now03 array-roles 801 833 847 1254 1419 1545 1657 1677 1678 1809 1883 1941 2098 2173 2581 2616 2872 3232 3440 3570 3923 3990 4124
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-enum-now03 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" array-roles
+# Start with ea345321 and the original binary-arguments launcher.
+at_slots foreign-original02 binary-arguments 95 684 715 911 1765 2012 3480 4185 4286 4486 4663
+# Use integration/ from ebb50ffa with the invoice sources, input and diagnostics from 95d8a39d.
+at_slots invoice-change-now02 invoice-defaults 25 73 681 758 1135 1417 1478 1500 2044 2578 2661 2984 3307 3387 3538 3864 4378 4604
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-invoice-now02 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" invoice-defaults
+# Start again with integration/ from ebb50ffa and only BinaryArguments.kt from 37555bb1.
+at_slots foreign-guard-now02 binary-arguments 95 684 715 911 1765 2012 3480 4185 4286 4486 4663
+at_slots foreign-rest-now02 binary-arguments 124 471 700 797 1633 1788 1914 2017 2037 2247 2492 2532 2554 2815 2920 3091 3193 3339 3386 3596 3822 3917 3954 3964 4152 4225 4399 4413 4744
 ```

@@ -6,6 +6,8 @@ The [full campaign at `c01ffd46`](https://github.com/Heapy/reflekt/actions/runs/
 
 The newer `ea345321` compiler has 4,760 sites. Its [minimum and target](../integration/compiler_mutation/README.md#acceptance) require 1,904 and 4,046 kills respectively. Both await a fresh full campaign. Targeted results carry no acceptance credit.
 
+One historical detection per campaign [changed only caught exception kinds](../integration/compiler_oracles/pilot-results.md#binary-dispatch-failures). The next run must include the stricter launcher from `37555bb1`. The published results stand. Setting one site aside as a sensitivity check still leaves `c01ffd46` 55 above minimum.
+
 ### What survived at c01ffd46
 
 Of 2,788 uncredited sites, 2,003 have untried pairs, 337 exhausted every paired input, 63 reached only on 2.4.21, 220 only on 2.5.0 and 165 on neither. The optimistic ceiling with these inputs is **3,956 / 4,741 (83.44%)**. Even if every open site yielded a witness, at least 74 more sites would need new coverage or observations. Start with exhausted portable JVM tokens (28), metadata payloads (26) and class indexing (20). Exhaustion does not establish equivalence.
@@ -18,7 +20,7 @@ Compared with `33c60d07`, 3,256 positions are unchanged, 639 modified and 846 ne
 
 Across [all three earlier campaigns and follow-ups](../integration/compiler_oracles/incremental-score.md#check-all-earlier-detectors), 1,452 of 1,535 unchanged sites retained a previous detector and 56 had another. Of 27 gaps, seven lacked a retry, one had a partial retry, two had compiler errors and 17 survived every previous input. Those 17 involve ten Java array projections and seven nested enum defaults.
 
-[Paired follow-ups](../integration/compiler_oracles/campaign-history.md#follow-ups-to-c01ffd46) found **243 distinct additional witnesses** on the same 4,741 positions. All 27 gaps have local reproductions, including [seven nested enums](../integration/compiler_oracles/pilot-results.md#property-annotation-defaults) and [ten Java arrays](../integration/compiler_oracles/pilot-results.md#constructor-bounds-and-inherited-java-arrays). The 243 comprise 184 sites with untried pairs, 35 exhausted sites and 24 newly paired sites. At `ea345321` [261 pairs on 242 unchanged positions](../integration/compiler_oracles/pilot-results.md#inherited-enum-members) produced identical observations. One receiver check belongs to a modified method. No acceptance credit.
+[Paired follow-ups](../integration/compiler_oracles/campaign-history.md#follow-ups-to-c01ffd46) found **252 distinct additional witnesses** on the same 4,741 positions. All 27 gaps have local reproductions, including [seven nested enums](../integration/compiler_oracles/pilot-results.md#property-annotation-defaults) and [ten Java arrays](../integration/compiler_oracles/pilot-results.md#constructor-bounds-and-inherited-java-arrays). The 252 comprise 193 sites with untried pairs, 35 exhausted sites and 24 newly paired sites. At `ea345321` [270 pairs on 251 unchanged positions](../integration/compiler_oracles/pilot-results.md#replacement-value-arguments) produced identical observations. One receiver check belongs to a modified method. No acceptance credit.
 
 The 448 unpaired positions include 244 behind version guards and 32 without direct callers. If 237 branches with throwing successors and 118 runtime checks stay uncredited, even retrying **every paired site** caps detections at **3,968**, 62 below target. The [conditional analysis](../integration/compiler_oracles/campaign-history.md#runtime-contracts-and-throwing-branches) counts overlaps once. Adding the [99 empty collection checks](../integration/compiler_oracles/campaign-history.md#empty-collection-checks) to that assumption gives 3,882. New inputs can change coverage. No equivalences established.
 
@@ -58,6 +60,7 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| b3864986 | [Replacement value arguments](../integration/compiler_oracles/pilot-results.md#replacement-value-arguments) distinguished zero from null while retaining three earlier detections. | 9 / 18 |
 | b3864986 | [Inherited enum members](../integration/compiler_oracles/pilot-results.md#inherited-enum-members) exposed a protected method reported as internal. | 1 / 10 |
 | b3864986 | [Constructor visibility](../integration/compiler_oracles/pilot-results.md#constructor-visibility) retained all 17 earlier detections and exposed a public constructor reported as protected. | 1 / 26 |
 | b3864986 | [Command and method parameters](../integration/compiler_oracles/pilot-results.md#command-and-method-parameters) exposed missing parameters, a dependent generic bound, class flags, lookup warnings and visibility. | 3 / 19, 1 / 7, 3 / 11 and 2 / 13 |
