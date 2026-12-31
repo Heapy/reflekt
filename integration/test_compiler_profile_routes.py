@@ -139,6 +139,8 @@ class ProfileRoutesTest(unittest.TestCase):
             "QuerySpecialization.specialize": "compatibility exact-lookup hidden links",
             "QuerySpecialization.creation": "rejections jvm-factories hidden creation-full",
             "ReflectionLowering.visitCall": "compatibility migration handles links",
+            "ReflectionLowering.analyzeLiteral": "compatibility migration compound handles",
+            "MemberGenerator.callerFlags": "admissions manifests actions access-grants",
             "ReflectionOperation.getMayFallback": "access-grants accessors lite-shadow revoked-defaults",
             "IncrementalFacts.blocks": "stored private-table local-rows scope",
             "IncrementalFacts.blockedQueries": "stored private-table parent-rows local-rows",
@@ -231,6 +233,7 @@ class ProfileRoutesTest(unittest.TestCase):
             "CompilerSymbols.arrayHashes_delegate$lambda$0$0": "annotation-keys histogram-keys transit-labels array-roles",
         }
         additional = [
+            ("ReflectionLowering.visitCall", "compatibility migration exact-lookup compound"),
             ("TypeAnalyzer.branches", "packet-edges channels compatibility links"),
             ("AnnotationGenerator.argumentsOf", "live-policy parcel-order offer-page schema-update"),
             ("AnnotationGenerator.instance", "live-policy hub-upgrade offer-page schema-update"),
@@ -1822,7 +1825,7 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=3)
         self.assertEqual([row["planned"] for row in table],
                          [["compatibility", "suite", "migration"]] * 2 +
-                         [["compatibility", "suite", "exact-lookup"], ["migration", "suite", "compound"],
+                         [["compatibility", "suite", "exact-lookup"], ["migration", "suite", "exact-lookup"],
                           ["exact-lookup", "suite", "links"]])
 
     def test_choose_full_backed_annotation_queries_only_with_paired_reach(self):
