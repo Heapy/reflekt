@@ -1675,6 +1675,10 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-perm
 at_slots pick-flags01 actions 680 1119 1395 1821 1957 3230
 at_slots pick-static01 static-orders 680 1821 1957 3230
 at_slots pick-local01 local-rows 754 1132 1501 1604 1623 2322 2640 2980 3297 3303 3378
+# Use integration/ from 4fa9694a plus AccessGrants.kt, its input, library and diagnostics from 3a4d2a6f.
+at_slots card-read06 access-grants 242 243 655 847 1334 1395 1828 1834 1860 1973 2115 2442 2540 2725 2950 3069 3192 3256 3331 3487 3609 3614 3637 4221 4650 4703
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-card-read06 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" access-grants
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -2022,4 +2026,12 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-stam
 at_slots bridge-body01 courier-calls 1292 1469 2280 2489 2595 2958 4434
 at_slots bills-slot01 bill-totals 4557
 at_slots pick-flags-now01 actions 684 1397 1818 1955 3230
+# Use integration/ from 4fa9694a plus AccessGrants.kt, its input, library and diagnostics from 3a4d2a6f.
+at_slots card-read-now06 access-grants 242 243 657 852 1338 1397 1823 1829 1857 1973 2110 2441 2542 2727 2953 3070 3192 3256 3338 3505 3627 3633 3655 4233 4673 4725
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-card-read-now06 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" access-grants
+# Use the same snapshots as actions-now01, recheck-stock-levels01 and recheck-depot-routes01 respectively.
+at_slots emit-actions02 actions 95 715 911 1765 2012 3480 4185 4286 4486 4663
+at_slots emit-stock02 stock-levels 95 715 911 1765 2012 3480 4185 4286 4486 4663
+at_slots emit-depots02 depot-routes 95 715 911 1765 2012 3480 4185 4286 4486 4663
 ```
