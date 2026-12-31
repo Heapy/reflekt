@@ -1291,7 +1291,10 @@ class CompilerInputTest(unittest.TestCase):
         self.assertIn("Key:INVARIANT:[Comparable<Key>]", expected)
         self.assertIn("T:INVARIANT:[CharSequence, Comparable<T>]", expected)
         self.assertEqual(expected.count("merge["), 2)
-        for changed in ("decoder.registry|[]|[]", expected.replace("[Number]", "[Any?]")):
+        self.assertIn("pair[A:INVARIANT:[CharSequence], B:INVARIANT:[Comparable<A>]][A?, B]->Pair<B,A?>", expected)
+        for changed in ("decoder.registry|[]|[]", expected.replace("[Number]", "[Any?]"),
+                        expected.replace("Comparable<A>", "Comparable<Key>"),
+                        expected.replace("A?, B]", "A?, Key]"), expected.replace("Pair<B,", "Pair<Key,")):
             self.assertNotEqual(changed, expected)
             self.assertEqual(audit.sample(changed, expected), changed)
 

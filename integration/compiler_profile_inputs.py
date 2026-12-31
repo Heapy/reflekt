@@ -233,7 +233,8 @@ PROFILES = {
                          "decoder.registry|[[Source:IN:[CharSequence], Value:OUT:[Number], Key:INVARIANT:[Comparable<Key>]]]|"
                          "[default[][]->Value, keys[][]->List<Key?>, merge[T:INVARIANT:[CharSequence, Comparable<T>]]"
                          "[Key, T?, List<in T>]->Pair<Value,T?>, merge[T:INVARIANT:[Comparable<T>]]"
-                         "[List<*>, Array<T?>]->T?, read[][Source]->Value]"),
+                         "[List<*>, Array<T?>]->T?, pair[A:INVARIANT:[CharSequence], B:INVARIANT:[Comparable<A>]]"
+                         "[A?, B]->Pair<B,A?>, read[][Source]->Value]"),
     "factory-keys": ("FactoryKeys", None, "boundary.FactoryKeysKt", "factory.overloads|sent|a-b|lib|wide:item|ambiguous"),
     "source-keys": ("Returns", "KeyReader", "boundary.KeyReaderKt", "binary.references|[true, true, true]|mail|7|next:ok"),
     "facade-keys": ("Messages", "MessageReader", "boundary.MessageReaderKt",
