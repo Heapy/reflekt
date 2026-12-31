@@ -1717,6 +1717,17 @@ at_slots screen-roles02 route-order 217 972 1265 1266 1455 1732 2095 2220 2413 2
 at_slots screen-roles-keep02 route-order 31 151 210 1132 1291 1501 1956 3181 3303 4632
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-screen-mark02 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
+# Use the current fixtures at c6b937aa for these three inputs.
+at_slots parent-edges03 parent-rows 126 147 851 1623 1840 1895 2050 3092 3142
+at_slots loads-guard03 stock-levels 591 1119 3930
+at_slots depots-guard03 depot-routes 591 1119 3930
+# Use the same input as screen-roles02.
+at_slots form-tags-before03 route-order 972 3258 3725
+# Use integration/ from 5f3c0e0c plus ScreenLayout.kt, RouteOrder.kt and compiler_profile_inputs.py from c6b937aa.
+at_slots form-extras03 route-order 144 972 1040 1864 2482 2502 2874 3158 3258 3725
+at_slots form-extras-keep03 route-order 31 151 210 1132 1291 1501 1956 3181 3303 3378 4632
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-form-extras03 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -2105,5 +2116,9 @@ at_slots bits-extension-annotations02 extension-annotations 380 2063 2573
 # Use integration/ from b88b1642 plus ScreenLayout.kt, RouteOrder.kt and compiler_profile_inputs.py from cd99d974.
 at_slots screen-roles-now02 route-order 31 153 210 217 977 1135 1271 1272 1297 1454 1500 1731 1954 2090 2216 2413 2502 2990 3180 3307 3387 3742 3804 3953 4053 4652
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-screen-mark-now02 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
+# Use integration/ from 5f3c0e0c plus ScreenLayout.kt, RouteOrder.kt and compiler_profile_inputs.py from c6b937aa.
+at_slots form-extras-now03 route-order 31 144 153 210 977 1044 1135 1297 1500 1861 1954 2483 2502 2878 3156 3180 3258 3307 3387 3742 4652
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-form-extras-now03 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
 ```
