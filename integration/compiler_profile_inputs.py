@@ -235,7 +235,8 @@ PROFILES = {
                      "[[]:[]:[open, built], []:[open]:[open, built], []:[]:[open, built], "
                      "[]:[]:[open, built], []:[]:[open, built], []:[open]:[open, built]]"),
     "live-policy": ("PolicyReader", None, "boundary.PolicyReaderKt",
-                    "live.policy|replacement|[]|[DONE, EAST, START, WEST]|[(0, [0])]"),
+                    "live.policy|replacement|[]|[DONE, EAST, START, WEST]|[(0, [0])]|"
+                    "[([START], [[EAST]]), ([], [[EAST]])]"),
     "job-binding": ("JobBinding", None, "boundary.JobBindingKt", "jobs.routing|11|11|[enqueue, work, enqueue, work]"),
     "catalog-keys": ("Directory", "DirectoryReader", "boundary.DirectoryReaderKt",
                      "catalog.keys|7/7/[]|2/2/[]|2/2/[]|1/1/[]|1/1/[]"),

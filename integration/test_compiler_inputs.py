@@ -2101,17 +2101,21 @@ class CompilerInputTest(unittest.TestCase):
                         expected.replace("[[EAST]]", "[[]]"), expected.replace("true:", "false:")):
             self.assertEqual(audit.sample(changed, expected), changed)
 
-    def test_explicit_arrays_are_read_after_the_dependency_changes_its_defaults(self):
+    def test_replacement_updates_omitted_arrays_and_preserves_explicit_empties(self):
         name = "live-policy"
         self.assertEqual(profiles.units(name), ["PolicyReader", "CurrentPolicy"])
         self.assertEqual(profiles.dependencies(Path("base"), name), [Path("base/InitialPolicy-external")])
         self.assertNotIn(name, profiles.PARTIAL)
         self.assertEqual(passes(name), 2)
-        self.assertEqual(reports.observations(name), {"REPORT.calls": 1, "REPORT.fallback": []})
+        self.assertEqual(reports.observations(name), {"REPORT.calls": 3, "REPORT.fallback": []})
         expected = profiles.PROFILES[name][-1]
-        self.assertEqual(expected, "live.policy|replacement|[]|[DONE, EAST, START, WEST]|[(0, [0])]")
+        self.assertEqual(expected, "live.policy|replacement|[]|[DONE, EAST, START, WEST]|[(0, [0])]|"
+                                   "[([START], [[EAST]]), ([], [[EAST]])]")
         for changed in (expected.replace("replacement", "original"), expected.replace("EAST, ", ""),
-                        expected.replace("(0, [0])", "(1, [1])")):
+                        expected.replace("(0, [0])", "(1, [1])"),
+                        expected.replace("([START], [[EAST]])", "([], [])"),
+                        expected.replace("([], [[EAST]])", "([START], [[EAST]])"),
+                        expected.replace("([], [[EAST]])", "([], [])")):
             self.assertEqual(audit.sample(changed, expected), changed)
 
     def test_feature_lookup_checks_expanded_markers_and_binary_creation_with_fallback(self):

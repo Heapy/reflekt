@@ -779,7 +779,9 @@ SOURCE_CONTRACTS = {
         ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (43, 25)),
         ("KClass", "GET|constructors|0||kotlin.collections.Collection", (86, 23)),
     ]),
-    "live-policy": source_contract([("KClass", "GET|annotations|0||kotlin.collections.List", (14, 33))], []),
+    "live-policy": source_contract([
+        ("KClass", "GET|annotations|0||kotlin.collections.List", (14, 33), (17, 36), (18, 33)),
+    ], []),
     "job-binding": source_contract(
         [(FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (35, 38))],
         [("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (38, 30))],

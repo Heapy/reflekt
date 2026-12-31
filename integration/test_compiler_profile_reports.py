@@ -54,19 +54,24 @@ class PublicReportTest(unittest.TestCase):
     def test_library_replacement_cannot_mask_a_missing_or_malformed_caller_report(self):
         empty = ("info: reflekt compilation report: calls=0 constants=0 direct=0 standard=0 "
                  "indexed=0 fallback=0 unsupported=0 supportedCoverage=n/a")
-        query = ("info: reflekt compilation report: calls=1 constants=0 direct=1 standard=0 "
-                 "indexed=0 fallback=0 unsupported=0 supportedCoverage=100.0%\n"
-                 "PolicyReader.kt:14:33: info: reflekt decision 1 KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|"
-                 "GET|annotations|0||kotlin.collections.List|false Direct risk=false")
+        header = ("info: reflekt compilation report: calls=3 constants=0 direct=3 standard=0 "
+                  "indexed=0 fallback=0 unsupported=0 supportedCoverage=100.0%")
+        decision = ("KOTLIN|kotlin.reflect.KClass|kotlin.reflect.KClass|"
+                    "GET|annotations|0||kotlin.collections.List|false Direct risk=false")
+        sites = ("14:33", "17:36", "18:33")
+        query = "\n".join([header] + [f"PolicyReader.kt:{site}: info: reflekt decision {number} {decision}"
+                                     for number, site in enumerate(sites, 1)])
 
         def observe(reader, dependency):
             logs = {"PolicyReader": reader, "CurrentPolicy": dependency}
             return observations("live-policy", PROFILES["live-policy"][-1], logs, True)
 
-        self.assertEqual(observe(query, empty)["values"]["REPORT.calls"], 1)
+        self.assertEqual(observe(query, empty)["values"]["REPORT.calls"], 3)
         self.assertEqual(observe(empty, empty)["values"]["REPORT.calls"], 0)
         for reader, library in [(query, ""), ("", empty), (empty, query), (query, query),
                                 (query.replace("14:33", "15:33"), empty),
+                                (query.replace("17:36", "17:37"), empty),
+                                (query.replace("18:33", "17:36"), empty),
                                 (query.replace("PolicyReader", "CurrentPolicy"), empty)]:
             with self.subTest(reader=reader, library=library):
                 self.assertEqual(observe(reader, library)["status"], "report_error")
