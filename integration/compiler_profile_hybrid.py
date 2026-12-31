@@ -55,6 +55,8 @@ RULES = (
     (r"IncrementalFacts\.(memberMask|blocks)$", "stored private-table hidden local-rows"),
     (r"IncrementalFacts\.blockedQueries$", "creator-rows stored private-table hidden parent-rows"),
     (r"IncrementalFacts\.(publish|hiddenCreator)$", "creator-rows binary-slots private-table hidden parent-rows"),
+    # A frozen provider reader can distinguish unavailable members from a partial inherited list.
+    (r"^IncrementalFacts\.record$", "menu-registry binary-slots marker-edges parent-rows"),
     (r"PortableJvmTokens\.(publish|publishAnnotations(?:\$.*)?|savedAnnotations|restore)$",
      "portable-tags portable-binary portable-views catalog"),
     (r"TypeAnalyzer\.(extensionMarker|hasTypeMarkers)$", "receiver-types route-order hierarchy generic"),
@@ -236,6 +238,7 @@ RULES = (
     (r"^IndexGenerator\.annotationNames$", "print-registry partitions scope settings"),
     (r"^IndexGenerator\.generatePart$", "partitions settings print-registry scope"),
     (r"IndexPartitions\.|IndexGenerator\.|^Discovery\.generate$", "partitions scope settings"),
+    (r"^MetadataBatches\.batchHelpers$", "chart-labels payload wide-signature partitions"),
     (r"MetadataPayloads\.|MetadataBatches\.", "payload wide-signature partitions"),
     (r"^ReferenceGenerator\.argument$", "parcel-rates handles bridges accessors"),
     (r"^ParameterLayout\.unboxesValue$", "ticket-sales parcel-rates slots reified bridges"),

@@ -145,6 +145,8 @@ class ProfileRoutesTest(unittest.TestCase):
             "IncrementalFacts.blocks": "stored private-table local-rows scope",
             "IncrementalFacts.blockedQueries": "stored private-table parent-rows local-rows",
             "IncrementalFacts.publish": "creator-rows binary-slots parent-rows scope",
+            "IncrementalFacts.record": "menu-registry binary-slots marker-edges parent-rows",
+            "MetadataBatches.batchHelpers": "chart-labels payload wide-signature partitions",
             "GenericTokens.classToken": "java-arrays generic definite receiver-types",
             "GenericTokens.declare": "generic generic-registry generic-key definite",
             "GenericTokens.signatureToken": "generic generic-registry generic-key definite",
