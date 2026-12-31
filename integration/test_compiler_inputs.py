@@ -72,6 +72,28 @@ class CompilerInputTest(unittest.TestCase):
             "64:16 returnType (indexed operation may require JVM fallback)",
         ])
 
+    def test_command_registry_retains_inherited_and_inline_defaults_as_value_parameters(self):
+        name = "actions"
+        self.assertNotIn(name, profiles.PARTIAL)
+        expected = profiles.PROFILES[name][-1]
+        _, methods, parameters, extensions, fields, primary = expected.split("|")
+        self.assertIn("accept:PUBLIC:[open]", methods)
+        self.assertIn("retry:PUBLIC:[final]", methods)
+        self.assertNotIn("inherited", methods)
+        self.assertEqual(parameters, "[retry:true:false, id:false:false, id:false:false, priority:true:false, "
+                                     "labels:false:true, start:true:false, limit:true:false, block:false:false]")
+        self.assertEqual((extensions, primary), ("[route]", "[key]"))
+        self.assertIn("tag:false:true", fields)
+        for key in ("retry", "start", "limit"):
+            for value in ("", f"{key}:false:false, "):
+                changed = expected.replace(f"{key}:true:false, ", value)
+                self.assertNotEqual(audit.sample(changed, expected), expected)
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 27)
+        self.assertEqual(len(contract["REPORT.fallback"]), 18)
+        self.assertEqual([warning.split()[0] for warning in contract["REPORT.fallback"]
+                          if " parameters " in warning], ["56:45", "61:45"])
+
     def test_static_calls_order_argument_reads_annotation_loading_and_bodies(self):
         name = "static-orders"
         self.assertNotIn(name, profiles.PARTIAL)

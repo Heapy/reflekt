@@ -360,10 +360,11 @@ PROFILES = {
     "aliases": ("Aliases", None, "boundary.AliasesKt",
                 "routes.alias|left/1|left|left|right|true|no match|no match|no match"),
     "actions": ("Actions", None, "boundary.ActionsKt", "actions.registry|"
-                "[dispatch:PUBLIC:[abstract], emit:INTERNAL:[final, infix], get:PRIVATE:[final, operator], "
-                "nativeCall:PUBLIC:[final, external], receive:PROTECTED:[open], submit:PUBLIC:[final, inline], "
-                "waitFor:PUBLIC:[final, suspend]]|"
-                "[id:false:false, id:false:false, priority:true:false, labels:false:true, block:false:false]|[route]|"
+                "[accept:PUBLIC:[open], dispatch:PUBLIC:[abstract], emit:INTERNAL:[final, infix], "
+                "get:PRIVATE:[final, operator], nativeCall:PUBLIC:[final, external], receive:PROTECTED:[open], "
+                "retry:PUBLIC:[final], submit:PUBLIC:[final, inline], waitFor:PUBLIC:[final, suspend]]|"
+                "[retry:true:false, id:false:false, id:false:false, priority:true:false, labels:false:true, "
+                "start:true:false, limit:true:false, block:false:false]|[route]|"
                 "[DEFAULT:true:false, current:false:false, key:false:false, tag:false:true]|[key]"),
     "callbacks": ("Callbacks", None, "boundary.CallbacksKt",
                   "handlers.callbacks|[3, 5, 3, 7, 11]|276|0|0|rejected|20|rejected"),

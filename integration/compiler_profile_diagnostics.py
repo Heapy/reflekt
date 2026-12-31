@@ -205,6 +205,30 @@ APPLICATION_EXTENSIONS = {
 }
 
 SOURCE_CONTRACTS = {
+    "actions": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (54, 64), (55, 39), (58, 69), (60, 22)),
+        ("KParameter", "GET|kind|0||kotlin.reflect.KParameter.Kind", (56, 70)),
+        ("KParameter", "GET|name|0||kotlin.String", (57, 22), (61, 66)),
+        ("KParameter", "GET|isOptional|0||kotlin.Boolean", (57, 33)),
+        ("KParameter", "GET|isVararg|0||kotlin.Boolean", (57, 50)),
+    ], [
+        ("KCallable", "GET|isAbstract|0||kotlin.Boolean", (43, 18)),
+        ("KCallable", "GET|isOpen|0||kotlin.Boolean", (44, 18)),
+        ("KCallable", "GET|isFinal|0||kotlin.Boolean", (45, 18)),
+        ("KFunction", "GET|isInline|0||kotlin.Boolean", (46, 18)),
+        ("KFunction", "GET|isExternal|0||kotlin.Boolean", (47, 18)),
+        ("KFunction", "GET|isInfix|0||kotlin.Boolean", (48, 18)),
+        ("KFunction", "GET|isOperator|0||kotlin.Boolean", (49, 18)),
+        ("KCallable", "GET|isSuspend|0||kotlin.Boolean", (50, 18)),
+        (FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (54, 26)),
+        ("KCallable", "GET|visibility|0||kotlin.reflect.KVisibility", (55, 50)),
+        ("KCallable", "GET|parameters|0||kotlin.collections.List", (56, 45), (61, 45)),
+        (FULL_CLASS, "GET|declaredMemberExtensionFunctions|0||kotlin.collections.Collection", (58, 27)),
+        (FULL_CLASS, "GET|declaredMemberProperties|1||kotlin.collections.Collection", (59, 24), (59, 58)),
+        ("KProperty", "GET|isConst|0||kotlin.Boolean", (60, 33)),
+        ("KProperty", "GET|isLateinit|0||kotlin.Boolean", (60, 47)),
+        (FULL_CLASS, "GET|primaryConstructor|1||kotlin.reflect.KFunction", (61, 25)),
+    ]),
     "hidden": source_contract([
         ("KCallable", "GET|name|0||kotlin.String", (7, 65), (8, 51), (10, 52), (11, 47), (11, 82)),
         ("KClass", "GET|members|0||kotlin.collections.Collection", (8, 31), (10, 32)),
