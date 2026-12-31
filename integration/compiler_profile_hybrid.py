@@ -92,7 +92,9 @@ RULES = (
     (r"^CallableMetadataGenerator\.emitAnyMethod$", "member-contract courier-calls intersections route-registry slots"),
     (r"^CallableMetadataGenerator\.registrationFlags$", "member-contract intersections route-registry array-roles slots defaults"),
     (r"^CallableMetadataGenerator\.generate$", "member-contract intersections route-registry slots defaults"),
-    (r"^CallableMetadataGenerator\.emitFull$", "catalog-keys facts platform-types route-registry slots defaults bridges"),
+    # A class without generic methods exposes a repeated declaration through its type parameter count.
+    (r"^CallableMetadataGenerator\.emitFull$",
+     "catalog-keys facts class-queries platform-types route-registry slots defaults bridges"),
     # Frozen discovery can return an empty member list even when the ordinary caller needs fallback.
     (r"^MetadataGenerator\.generate(\$|$)", "generic-registry local-rows array-roles slots defaults bridges"),
     (r"^MetadataGenerator\.emitMembers(\$|$)", "member-contract menu-registry route-registry slots defaults"),

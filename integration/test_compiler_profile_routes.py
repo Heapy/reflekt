@@ -161,7 +161,7 @@ class ProfileRoutesTest(unittest.TestCase):
             "CallableMetadataGenerator.generate": "member-contract intersections route-registry slots",
             "CallableMetadataGenerator.emitAnyMethod": "member-contract courier-calls intersections route-registry",
             "CompactMetadata.hasStandardAnyParameters": "courier-calls slots defaults bridges",
-            "CallableMetadataGenerator.emitFull": "catalog-keys facts platform-types route-registry",
+            "CallableMetadataGenerator.emitFull": "catalog-keys facts class-queries platform-types",
             "CallableMetadataGenerator.emitParameters$lambda$2": "binary-arguments dispatch-orders slots defaults",
             "CallableMetadataGenerator.emitParameter": "member-contract erased-gauges slots defaults",
             "ParameterLayout.differentErasure": "erased-gauges numeric-slots platform-types kotlin-relays",
@@ -247,6 +247,7 @@ class ProfileRoutesTest(unittest.TestCase):
             "CompilerSymbols.arrayHashes_delegate$lambda$0$0": "annotation-keys histogram-keys transit-labels array-roles",
         }
         additional = [
+            ("CallableMetadataGenerator.emitFull", "catalog-keys facts platform-types route-registry"),
             ("IncrementalFacts.publish", "creator-rows marker-edges private-table binary-slots"),
             ("ReflectionLowering.visitCall", "compatibility migration exact-lookup compound"),
             ("TypeAnalyzer.branches", "packet-edges channels compatibility links"),
