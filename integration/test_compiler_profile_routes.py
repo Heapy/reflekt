@@ -173,6 +173,8 @@ class ProfileRoutesTest(unittest.TestCase):
             "AnnotationAccess.needsAnnotationScan$lambda$0$loadsEnum": "mail-annotations station-labels gate-settings batch-fields",
             "AnnotationAccess.loadsEnum": "mail-annotations station-labels gate-settings batch-fields",
             "AnnotationAccess.annotationFields$lambda$0$collect": "station-labels batch-fields mail-annotations static-orders",
+            "AnnotationAccess.hasNestedHeaders": "store-providers service-discovery creator-rows defaults",
+            "AnnotationAccess.mayInitializeEnum": "mail-annotations store-providers static-orders release-marks",
             "AnnotationAccess.hasStaticAnnotations$copied": "station-labels batch-fields mail-annotations static-orders",
             "MetadataGenerator.emitFieldAnnotations": "mail-annotations batch-fields station-labels release-marks",
             "MetadataGenerator.emitFieldAnnotations$lambda$1": "mail-annotations batch-fields station-labels release-marks",

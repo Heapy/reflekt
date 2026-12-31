@@ -139,7 +139,10 @@ RULES = (
     (r"^MemberGenerator\.optionalValue$", "column-labels"),
     (r"^MemberGenerator\.memberAnnotations$",
      "mail-annotations batch-fields release-marks static-orders post-arguments archived-annotations member-contract enum-layers"),
-    (r"^MemberGenerator\.annotations$|^AnnotationAccess\.(mayInitializeEnum|replaceable(\$.*)?)$",
+    (r"^AnnotationAccess\.hasNestedHeaders$", "store-providers service-discovery creator-rows defaults"),
+    (r"^AnnotationAccess\.mayInitializeEnum$",
+     "mail-annotations store-providers static-orders release-marks post-arguments archived-annotations member-contract enum-layers"),
+    (r"^MemberGenerator\.annotations$|^AnnotationAccess\.replaceable(\$.*)?$",
      "mail-annotations release-marks static-orders post-arguments archived-annotations member-contract enum-layers"),
     (r"^AnnotationAccess\.(marked|needsCallerHeaders(\$.*)?)$"
      r"|^MemberGenerator\.callerFlags$|^MetadataGenerator\.constructors$",
