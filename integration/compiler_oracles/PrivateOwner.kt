@@ -12,3 +12,13 @@ class Piece private constructor(val id: Int = 1) {
     private fun concealed() = secret
     fun visible() = id
 }
+
+class Labels {
+    val title = "label"
+    private val String.caption get() = trim()
+}
+
+class Routes {
+    fun route() = "default"
+    private fun String.route() = uppercase()
+}

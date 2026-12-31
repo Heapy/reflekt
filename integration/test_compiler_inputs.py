@@ -2317,6 +2317,25 @@ class CompilerInputTest(unittest.TestCase):
         for change in (expected.replace("hidden, ", ""), expected.replace("Entry:item", "visible:item")):
             self.assertEqual(audit.sample(change, expected), change)
 
+    def test_binary_extensions_block_only_the_matching_private_member_group(self):
+        name = "private-table"
+        self.assertEqual(reports.report_source(name), profiles.FIXTURES / "PrivateQueries.kt")
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 28)
+        self.assertEqual(contract["REPORT.fallback"], sorted(f"{site} ({reports.INDEXED_REASON})" for site in (
+            "6:37 constructors", "6:59 visibility", "7:32 primaryConstructor", "7:52 visibility",
+            "8:31 nestedClasses", "9:34 companionObject", "10:35 declaredMemberProperties",
+            "11:31 declaredMemberExtensionProperties", "12:32 declaredMemberExtensionFunctions",
+            "13:31 members", "16:22 createInstance", "23:29 declaredMemberExtensionProperties",
+            "26:29 declaredMemberExtensionFunctions",
+        )))
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.rsplit("|", 1)[1], "[[title], [caption], [], [route], [route], []]")
+        for lost in ("[caption]", "[route]"):
+            observed = expected.replace(lost, "[]", 1)
+            self.assertNotEqual(observed, expected)
+            self.assertEqual(audit.sample(observed, expected), observed)
+
     def test_binary_creator_ambiguity_is_checked_after_loading_indexed_declarations(self):
         profile = "creator-rows"
         self.assertEqual(profiles.units(profile), ["CreatorRows", "CreatorQueries"])
