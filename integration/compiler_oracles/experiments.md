@@ -1862,6 +1862,38 @@ at_slots shelf-equal-rest05 collection-views 111 615 1151 1189 1441 1455 1670 19
 at_slots shelf-2537-05 collection-views 2537
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-equals-zw05 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" collection-views
+# Use the same checkout as the indicated selection for each input.
+# schedule-gate-settings04
+at_slots trial-gate-settings05 gate-settings 268 2425 2524 3020 3251 4560
+# schedule-bill-totals04
+at_slots trial-bill-totals05 bill-totals 165 838 1762 2357 2408 2484 2578 2742 3824 4284 4407
+# registry-record04
+at_slots trial-menu-registry05 menu-registry 1772 2111 2230 2962 3701 3933
+# schedule-column-labels04
+at_slots trial-column-labels05 column-labels 385 2246
+# schedule-access-grants04
+at_slots trial-access-grants05 access-grants 752 1731 2446 2775 4441
+# class-retention23
+at_slots trial-class-queries05 class-queries 849 3527
+# stock-full00
+at_slots trial-stock05 stock 1777 1905 2122 2515
+# schedule-erased-gauges04
+at_slots trial-erased-gauges05 erased-gauges 1023 2001 3795
+# ship-dispatch04
+at_slots trial-courier-calls05 courier-calls 2647 4215
+# schedule-binary-arguments04
+at_slots trial-binary-arguments05 binary-arguments 3248 3930
+# schedule-defaults04
+at_slots trial-defaults05 defaults 3271
+# invoice-change02
+at_slots invoice-factory05 invoice-defaults 81 177 224 325 376 424 466 697 862 918 1381 2448 2464 2550 2787 2873 2906 3154 3172 3445 3496 3761 3774 3993 4075 4122 4333
+# Use b3864986 unchanged. Slot 3172 was not paired on this input.
+at_slots policy-before05 live-policy 177 325 376 424 466 697 2550 3154 3993 4637
+# Use integration/ from e9bd2fa6 with PolicyReader.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from 511f8ca2.
+at_slots policy-read05 live-policy 177 325 376 424 466 697 2550 3154 3172 3993 4637
+at_slots policy-extra05 live-policy 826 862 1073 1408 1423 1666 2321 2388 2448 2850 3317 3774 4122 4689
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-policy-zw05 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" live-policy
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -2297,4 +2329,8 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-rece
 at_slots shelf-both-now05 collection-views 110 611 1153 1194 1201 1271 1441 1454 1667 1918 1947 2388 2592 2990 3037 3072 3530 3742 4268 4280 4361 4647
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-equals-xd05 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" collection-views
+# Use integration/ from e9bd2fa6 with PolicyReader.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from 511f8ca2.
+at_slots policy-now05 live-policy 178 321 379 428 467 699 2553 3150 3171 4001 4657
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-policy-xd05 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" live-policy
 ```
