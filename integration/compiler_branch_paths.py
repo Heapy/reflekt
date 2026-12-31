@@ -10,7 +10,7 @@ from compiler_mutation.plan import TOOLS, VERSIONS, digest, file_hash
 from compiler_profile_grade import NO_PAIR
 
 BRANCHES = {"boolean-test", "zero-test", "null-test", "range-test", "identity-test"}
-KINDS = {"target_throws", "fallthrough_throws", "both_throw", "same_destination", "iterator", "other"}
+KINDS = {"target_throws", "fallthrough_throws", "both_throw", "same_destination", "iterator", "empty_shortcut", "other"}
 THROWING = {"target_throws", "fallthrough_throws", "both_throw"}
 CONTRACT_FILES = {"symbols/AdapterContract.kt", "symbols/InvokerContract.kt"}
 
@@ -32,6 +32,8 @@ def sensitivity(bodies, unmatched, branches):
     exhausted = {key for key, row in unmatched.items() if row["availability"] == "exhausted"}
     throwing = {row["id"] for row in branches
                 if row["id"] in unmatched and THROWING.intersection(row["paths"].values())}
+    shortcuts = {row["id"] for row in branches
+                 if row["id"] in unmatched and set(row["paths"].values()) == {"empty_shortcut"}}
     contracts = set()
     files = {}
     for path in sorted(CONTRACT_FILES):
@@ -48,7 +50,14 @@ def sensitivity(bodies, unmatched, branches):
                     if_contracts_uncredited=len(bodies) - len(fixed | contracts),
                     if_both_uncredited=len(bodies) - len(fixed | throwing | contracts))
 
-    return dict(contracts=files, throwing=len(throwing), overlap=len(throwing & contracts),
+    combined = throwing | contracts | shortcuts
+    guards = dict(uncredited=len(shortcuts), unpaired=len(shortcuts & unpaired), exhausted=len(shortcuts & exhausted),
+                  overlap=len(shortcuts & (throwing | contracts)),
+                  artifacts=Counter(unmatched[key]["artifacts"] for key in shortcuts),
+                  trials=Counter(t for key in shortcuts for t in unmatched[key]["trials"].values()),
+                  frozen_with_contracts_and_throws=len(bodies) - len(combined | unpaired | exhausted),
+                  retry_all_paired_with_contracts_and_throws=len(bodies) - len(combined | unpaired))
+    return dict(contracts=files, throwing=len(throwing), overlap=len(throwing & contracts), empty_shortcuts=guards,
                 frozen=ceiling(unpaired | exhausted), retry_all_paired=ceiling(unpaired))
 
 

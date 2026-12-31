@@ -135,6 +135,14 @@ At `c01ffd46`, the 63 `AdapterContract` and 55 `InvokerContract` sites produced 
 
 If these 118 positions and all 237 with a throwing continuation on either K2 remain uncredited, their union has 344 sites. Eleven overlap. Of the 344, 19 also lack paired coverage. The conditional ceiling falls from 3,956 to 3,675 with exhausted inputs fixed, or from 4,293 to 3,968 if every pair can be retried. A caller could handle the exception, or a new program could reveal a different lookup. These assumptions never change the grade.
 
+### Empty collection checks
+
+`sensitivity.empty_shortcuts` matches Kotlin's early exits in inlined `any`, `all` and `none`. Test the same local with `instanceof Collection`, call `isEmpty` and compare the resulting Boolean and destination with those of an exhausted iterator. Match both K2s. Keep the following `isEmpty` mutation separate. Reversing it can skip nonempty inputs.
+
+At `c01ffd46` all 99 matching guards went uncredited. Of these, 80 have untried pairs, ten exhausted their inputs and nine lack a pair. The 319 survivals at 84 sites left emitted files unchanged. Six sites had only compiler errors (24 trials). At `33c60d07` all 81 went uncredited with 268 unchanged survivals and 24 compiler errors. A normal list still traverses its elements when the optimization is bypassed. A different iterable can fail the cast, and iteration can have side effects. These observations do not prove equivalence.
+
+Four current guards also check runtime contracts. If all 99 remain uncredited alongside those contracts and throwing successors, the conditional ceiling is 3,599 with exhausted inputs fixed or 3,882 if every pair can be retried. Keep all sites and the original grade. Prioritize neighboring predicates and the nonempty cases when choosing inputs.
+
 ### Version-specific paths
 
 The [version scan](../compiler_version_paths.py) checks adjacent calls to static boolean getters with opposite constant bodies. Comparing direct calls before and after resolving the guards adds recursive helpers and instance methods on final classes without inherited dispatch. In both `646b0741` and `33c60d07` this explains 74 of 113 single-version hits, up from 53. The extra 21 were `ReflectionOrder.metadataNames` (11) and `TypeAnalyzer.mentions` (10). At `1777b518` the count rose from 37 to 48. The three pinned control bundles contradicted no predictions. Static helpers without direct calls contained 16 unseen sites at `33c60d07` and 15 at each earlier revision.
@@ -278,7 +286,8 @@ python3 integration/compiler_version_paths.py --compiler "$compiler/compiler.jar
   --plan-id "${pins[5]}" --controls "$(dirname "$compiler")" "${pins[3]}" --out "$frozen/versions.json"
 # Run the synthetic control-flow tests with the same compiler-embeddable JAR.
 asm=$(PYTHONPATH=integration python3 -c 'from compiler_branch_paths import default_asm; print(default_asm())')
-javac -proc:none -cp "$asm" -d "$frozen" integration/compiler_oracles/VersionPaths{,Test}.java
+javac -proc:none -cp "$asm" -d "$frozen" integration/compiler_oracles/{Branch,Version}Paths{,Test}.java
+java -cp "$frozen:$asm" BranchPathsTest
 java -cp "$frozen:$asm" VersionPathsTest
 ```
 

@@ -44,7 +44,53 @@ public final class BranchPaths implements Opcodes {
         return null;
     }
 
-    private static String kind(JumpInsnNode jump, Set<AbstractInsnNode> throwsHere) {
+    // Kotlin's inline any/all/none skip iteration on empty collections. Match only the
+    // instanceof guard. Reversing the following isEmpty test can skip nonempty inputs.
+    private static boolean emptyShortcut(JumpInsnNode jump, AbstractInsnNode previous) {
+        if (jump.getOpcode() != IFEQ || !(previous instanceof TypeInsnNode type) ||
+            type.getOpcode() != INSTANCEOF || !type.desc.equals("java/util/Collection")) return false;
+        AbstractInsnNode load = previous.getPrevious();
+        while (load != null && load.getOpcode() < 0) load = load.getPrevious();
+        if (!(load instanceof VarInsnNode source) || source.getOpcode() != ALOAD) return false;
+
+        AbstractInsnNode test = destination(jump.getNext());
+        AbstractInsnNode loop = destination(jump.label);
+        if (!loads(test, source.var) || !loads(loop, source.var)) return false;
+        AbstractInsnNode cast = destination(test.getNext());
+        if (!(cast instanceof TypeInsnNode check) || check.getOpcode() != CHECKCAST || !check.desc.equals(type.desc))
+            return false;
+        AbstractInsnNode empty = destination(cast.getNext());
+        if (!call(empty, type.desc, "isEmpty", "()Z") ||
+            !(destination(empty.getNext()) instanceof JumpInsnNode iterate) ||
+            iterate.getOpcode() != IFEQ || destination(iterate.label) != loop) return false;
+
+        AbstractInsnNode iterator = destination(loop.getNext());
+        if (!call(iterator, "java/lang/Iterable", "iterator", "()Ljava/util/Iterator;") ||
+            !(destination(iterator.getNext()) instanceof VarInsnNode store) || store.getOpcode() != ASTORE) return false;
+        AbstractInsnNode read = destination(store.getNext());
+        if (!loads(read, store.var)) return false;
+        AbstractInsnNode more = destination(read.getNext());
+        if (!call(more, "java/util/Iterator", "hasNext", "()Z") ||
+            !(destination(more.getNext()) instanceof JumpInsnNode done) || done.getOpcode() != IFEQ) return false;
+        AbstractInsnNode shortcut = destination(iterate.getNext());
+        AbstractInsnNode exhausted = destination(done.label);
+        if (shortcut == null || exhausted == null ||
+            (shortcut.getOpcode() != ICONST_0 && shortcut.getOpcode() != ICONST_1) ||
+            shortcut.getOpcode() != exhausted.getOpcode()) return false;
+        AbstractInsnNode join = destination(shortcut.getNext());
+        return join != null && join == destination(exhausted.getNext());
+    }
+
+    private static boolean loads(AbstractInsnNode n, int slot) {
+        return n instanceof VarInsnNode load && load.getOpcode() == ALOAD && load.var == slot;
+    }
+
+    private static boolean call(AbstractInsnNode n, String owner, String name, String descriptor) {
+        return n instanceof MethodInsnNode call && call.getOpcode() == INVOKEINTERFACE &&
+                call.owner.equals(owner) && call.name.equals(name) && call.desc.equals(descriptor);
+    }
+
+    static String kind(JumpInsnNode jump, Set<AbstractInsnNode> throwsHere) {
         AbstractInsnNode fall = jump.getNext();
         if (throwsHere.contains(fall) || throwsHere.contains(jump.label)) {
             if (throwsHere.contains(fall) && throwsHere.contains(jump.label)) return "both_throw";
@@ -54,6 +100,7 @@ public final class BranchPaths implements Opcodes {
         if (taken != null && taken == destination(fall)) return "same_destination";
         AbstractInsnNode previous = jump.getPrevious();
         while (previous != null && previous.getOpcode() < 0) previous = previous.getPrevious();
+        if (emptyShortcut(jump, previous)) return "empty_shortcut";
         if (previous instanceof MethodInsnNode call && call.name.equals("hasNext") && call.desc.equals("()Z") &&
             (call.owner.equals("java/util/Iterator") || call.owner.equals("java/util/ListIterator"))) return "iterator";
         return null;

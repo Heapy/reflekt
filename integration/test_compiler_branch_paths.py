@@ -65,6 +65,36 @@ class BranchPathsTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "complete paired body inventory"):
             classify(dict(plan, sites=[*sites, sites[0]]), branches(lines))
 
+    def test_collection_fast_paths_are_paired_advisory_hints_only(self):
+        branches_by_id = []
+        sites = []
+        cases = ["normal", "contract", "one-sided", "unpaired", "exhausted", "credited"]
+        for i, label in enumerate(cases):
+            name = chr(ord("a") + i)
+            path = "plugin/symbols/InvokerContract.kt" if label == "contract" else "plugin/Check.kt"
+            sites.append(dict(self.site, id=name, method=label, operation="zero-test",
+                              targets={v: dict(instruction=i, path=path) for v in VERSIONS}))
+            for v in VERSIONS:
+                hint = "other" if label == "one-sided" and v == VERSIONS[0] else "empty_shortcut"
+                branches_by_id.append(f"{v}\tA\t{label}\t()V\t{i}\t153\t{hint}")
+        plan = dict(self.plan, sites=sites, selected=list("abcdef"))
+        rows = [dict(id=k, availability=a, artifacts="unchanged", trials={"types": "survived"}, outcomes=["survived"])
+                for k, a in zip("abcde", ["untried"] * 3 + ["one_version", "exhausted"], strict=True)]
+        rows[3].update(artifacts="no_survival", trials={}, outcomes=[])
+        gaps = dict(purpose="survivor-triage-no-score", plan=digest(plan), denominator=6,
+                    uncredited=5, frozen_ceiling=4, sites=rows)
+        report = classify(plan, branches(branches_by_id), gaps)
+        self.assertEqual(report["denominator"], 6)
+        self.assertEqual(report["counts"]["target_difference"], {"bodies": 1, "uncredited": 1,
+                                                                 "survived": 1, "untried": 1, "trials": 1})
+        self.assertEqual(report["counts"]["empty_shortcut"]["bodies"], 5)
+        self.assertEqual(report["sensitivity"]["frozen"]["unconstrained"], 4)
+        self.assertEqual(report["sensitivity"]["empty_shortcuts"], {
+            "uncredited": 4, "unpaired": 1, "exhausted": 1, "overlap": 1,
+            "artifacts": {"unchanged": 3, "no_survival": 1}, "trials": {"survived": 3},
+            "frozen_with_contracts_and_throws": 2, "retry_all_paired_with_contracts_and_throws": 2,
+        })
+
     def test_differing_paths_cannot_be_collapsed_into_a_paired_hint(self):
         self.lines[0] = self.lines[0].replace("target_throws", "iterator")
         result = classify(self.plan, branches(self.lines))
