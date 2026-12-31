@@ -1814,6 +1814,38 @@ at_slots screen-statics04 route-order 31 144 151 210 972 1040 1118 1132 1291 150
 at_slots screen-extra04 route-order 86 1148 1460 2077 2213 2537 3038 3166 3618 3671 4273 4598
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-views-zw04 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
+# Use b3864986 unchanged.
+at_slots schedule-static-orders04 static-orders 276 662 721 1449 2108 2144 2399 2738 2990
+at_slots next-static-orders05 static-orders 1280 1915 3225 4398
+at_slots next-exact-lookup05 exact-lookup 63 1746 1758 2631 3390 3869
+# For these seven inputs use the matching reopen-<profile>04 checkout.
+at_slots schedule-bill-totals04 bill-totals 162 1402 2973 2987 3018 3890 4198
+at_slots schedule-gate-settings04 gate-settings 846 909 1379 1743 1890 1893 3252 3723 3860
+at_slots schedule-column-labels04 column-labels 3549 4589
+at_slots schedule-chart-labels04 chart-labels 1149 1283 1348 1901 2698 3425 3563 3950 4706
+at_slots schedule-binary-arguments04 binary-arguments 1119 2118 3246 3506
+at_slots schedule-defaults04 defaults 199 227 908 1592 3094 4545
+at_slots schedule-java-arrays04 java-arrays 792 1265 1543 1675 1964 2733 4626 4693
+# Use card-read06, channel-classes00, enum-read03 and decoder-both01 respectively.
+at_slots schedule-access-grants04 access-grants 463 681 1166 1174 1270 1368 1552 1621 1669 2053 2202 2365 2370 2556 3539 3652 3852 4067 4188
+at_slots schedule-channels04 channels 1145
+at_slots schedule-array-roles04 array-roles 112 239 350 869 1424 1571 2333 2907 3094 3407 3442 3493 3793 3818 4322 4334 4544
+at_slots schedule-generic-registry04 generic-registry 4626
+# Use gauge-others23 and actions-flags01 respectively.
+at_slots schedule-erased-gauges04 erased-gauges 2816
+at_slots schedule-actions04 actions 2545 3355
+# Use invoice-change02 for both.
+at_slots next-invoice-defaults05 invoice-defaults 199 678 1228 3543 4412
+at_slots invoice-rest05 invoice-defaults 472 541 979 1659 2049 3213 3817 3990 4572
+# Use station-static04, histogram-zw, screen-statics04 and kilograms23 respectively.
+at_slots next-station-labels05 station-labels 1332 4206 4365
+at_slots next-histogram-keys05 histogram-keys 123 3312
+at_slots next-route-order05 route-order 62 1066 2528 2949 3242
+at_slots parcel-entry05 parcel-rates 62 209 504 680 695 967 1119 1821 1957 2263 2474 2528 3200 3230 3930
+# Use b3864986 with mutationAdapters and verify the adapter-inclusive digest.
+at_slots serialize-layout04 serialization 28 59 62 440 960 1706 2474 2528 2559 2738 2798 3461 3653 4423 4580
+at_slots serialize-keep05 serialization 731 2114 3456 3798
+# Return to the ordinary plan for subsequent trials.
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -2232,4 +2264,12 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ambi
 at_slots screen-statics-now04 route-order 31 144 153 210 977 1044 1121 1135 1297 1500 1861 1954 2163 2483 2502 2757 2878 3156 3180 3258 3307 3387 3742 4183 4497 4652
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-views-xd04 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
+# Use ea345321 unchanged.
+at_slots orders-recheck04 static-orders 2225 3426 3907 4467
+# Use invoice-change-now02 and kilograms-now23 respectively.
+at_slots invoice-reader-now05 invoice-defaults 1232
+at_slots parcel-entry-now05 parcel-rates 60
+# Use ea345321 with mutationAdapters and verify the adapter-inclusive digest.
+at_slots serialize-layout-now05 serialization 28 735 2109 3471 3671 3809 4438
+# Return to the ordinary plan for subsequent trials.
 ```
