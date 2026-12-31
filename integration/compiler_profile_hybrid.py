@@ -169,6 +169,7 @@ RULES = (
     (r"^InheritedDeclaration\.argumentDescriptor$", "archived-annotations binary-arguments transfers extension-annotations"),
     (r"^InheritedDeclaration\.inheritedDeclaration$", "supplier-types method-owners hierarchy intersections"),
     (r"^InheritedDeclaration\.classDeclaration$", "method-owners courier-calls binary-arguments erased-gauges"),
+    (r"^InheritedDeclaration\.matchesDescriptor$", "courier-calls method-owners archived-annotations erased-gauges"),
     (r"^InheritedDeclaration\.physicalDeclaration$",
      "method-owners courier-calls stamp-methods binary-arguments erased-gauges"),
     (r"InheritedDeclaration\.(annotationDeclaration|annotationMethod|reflectiveDeclaration)$",

@@ -197,6 +197,7 @@ class ProfileRoutesTest(unittest.TestCase):
             "InterfaceBridge.dispatchBridge": "binary-arguments depot-routes stock-levels actions",
             "InterfaceBridge.dispatchBridge$lambda$1$0": "binary-arguments depot-routes stock-levels actions",
             "InheritedDeclaration.classDeclaration": "method-owners courier-calls binary-arguments erased-gauges",
+            "InheritedDeclaration.matchesDescriptor": "courier-calls method-owners archived-annotations erased-gauges",
             "InheritedDeclaration.physicalDeclaration": "method-owners courier-calls stamp-methods binary-arguments",
             "ParameterLayout.invocationTarget": "erased-gauges method-owners numeric-slots kotlin-relays",
             "InheritedDeclaration.descriptor": "archived-annotations binary-arguments flag-board extension-annotations",
