@@ -1846,6 +1846,22 @@ at_slots parcel-entry05 parcel-rates 62 209 504 680 695 967 1119 1821 1957 2263 
 at_slots serialize-layout04 serialization 28 59 62 440 960 1706 2474 2528 2559 2738 2798 3461 3653 4423 4580
 at_slots serialize-keep05 serialization 731 2114 3456 3798
 # Return to the ordinary plan for subsequent trials.
+# Use b3864986 unchanged.
+at_slots receipt-prior05 static-orders 62 2528 3785 4442
+at_slots shelf-plain05 collection-views 111 615 1151 1189 1265 1441 1455 1670 1921 2387 2589 2985 3035 3072 3725 4255
+at_slots shelf-older05 collection-views 1197 1949 3513 4266 4344 4626
+# Use integration/ from b0d2a4cc with StaticOrders.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from d6baac56.
+at_slots receipt-read05 static-orders 62 662 721 775 1104 1345 2144 2528 2599 2990 3450 3455 3540 3605 3785 4442
+at_slots receipt-more05 static-orders 81 96 276 514 1280 1369 1449 1577 1769 1915 2108 2399 2738 2906 3225 3234 3324 3846 4398
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-receipt-zw05 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" static-orders
+# Start again from b0d2a4cc. Apply only the changes from d6baac56..e246e189 to CollectionViews.kt,
+# compiler_profile_diagnostics.py and compiler_profile_inputs.py.
+at_slots shelf-equals05 collection-views 1197 1265 2985 3725 4266 4344
+at_slots shelf-equal-rest05 collection-views 111 615 1151 1189 1441 1455 1670 1921 1949 2387 2589 3035 3072 3513 4255 4626
+at_slots shelf-2537-05 collection-views 2537
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-equals-zw05 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" collection-views
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -2272,4 +2288,13 @@ at_slots parcel-entry-now05 parcel-rates 60
 # Use ea345321 with mutationAdapters and verify the adapter-inclusive digest.
 at_slots serialize-layout-now05 serialization 28 735 2109 3471 3671 3809 4438
 # Return to the ordinary plan for subsequent trials.
+# Use integration/ from b0d2a4cc with StaticOrders.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from d6baac56.
+at_slots receipt-read-now05 static-orders 60 779 1108 2225 2530 3426 3464 3470 3559 3623 3791 3798 3907 4347 4455 4467
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-receipt-xd05 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" static-orders
+# Start again from b0d2a4cc. Apply only the changes from d6baac56..e246e189 to CollectionViews.kt,
+# compiler_profile_diagnostics.py and compiler_profile_inputs.py.
+at_slots shelf-both-now05 collection-views 110 611 1153 1194 1201 1271 1441 1454 1667 1918 1947 2388 2592 2990 3037 3072 3530 3742 4268 4280 4361 4647
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-equals-xd05 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" collection-views
 ```
