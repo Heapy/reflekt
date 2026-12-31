@@ -1617,6 +1617,8 @@ class CompilerInputTest(unittest.TestCase):
         self.assertNotIn(name, profiles.INDEXED_LIBRARIES)
         hashes = profiles.source_hashes()
         self.assertEqual(hashes["integration/binary_arguments.py"], profiles.file_hash(root.parent / "binary_arguments.py"))
+        wrapper = profiles.FIXTURES / "BinaryArguments.kt"
+        self.assertEqual(hashes["integration/compiler_oracles/BinaryArguments.kt"], profiles.file_hash(wrapper))
         for file in ("Query.kt", "Inherited.kt", "expected.txt"):
             self.assertEqual(hashes["integration/binary-arguments/" + file], profiles.file_hash(root / file))
 
