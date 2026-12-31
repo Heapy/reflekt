@@ -72,6 +72,27 @@ class SchedulePreviewTest(unittest.TestCase):
         self.assertEqual(result["counts"]["conflicting_repeats"], 1)
         self.assertEqual(result["counts"]["without_alternative"], 2)
 
+    def test_keep_each_blocking_trial_even_without_a_previous_or_current_witness(self):
+        extra = self.run_for("enums")
+        # The planner picks enums and suite ahead of foreign.
+        skipped = self.run_for("foreign")
+        for index, status in enumerate(("harness_error", "timed_out", "unstable")):
+            skipped.rows[index]["observations"]["foreign"] = dict(
+                status=status, versions={v: dict(status=status, reason="test") for v in VERSIONS})
+        extra.rows[0]["observations"]["enums"] = dict(status="compiler_error")
+        extra.rows[2]["observations"]["enums"] = dict(status="timed_out")
+        result = preview(self.full, [extra, skipped, skipped])
+        self.assertEqual(result["counts"]["pilot_leads"], 0)
+        self.assertEqual(result["pilot_outcomes"], dict(harness_error=2, unstable=2, timed_out=3, compiler_error=1))
+        self.assertEqual(result["counts"]["blocking_pilot_trials"], 7)
+        self.assertEqual(result["counts"]["scheduled_blockers"], 1)
+        first, *rest = result["blocking_trials"]
+        self.assertEqual(first, dict(evidence_index=1, id="c", profile="enums", scheduled=True,
+                                     trial=dict(status="timed_out")))
+        self.assertEqual([b["evidence_index"] for b in rest], [2, 2, 2, 3, 3, 3])
+        self.assertFalse(any(b["scheduled"] for b in rest))
+        self.assertEqual(rest[0]["trial"], skipped.rows[0]["observations"]["foreign"])
+
     def test_frozen_edits_and_missing_controls_are_explicit(self):
         self.full.signatures.update(foreign="old", suite="old")
         updated = self.run_for("foreign")

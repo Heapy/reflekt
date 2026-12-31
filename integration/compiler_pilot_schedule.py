@@ -8,6 +8,7 @@ from typing import NamedTuple
 from compiler_incremental_score import observation
 from compiler_mutation.plan import digest
 from compiler_pilot_deltas import archived_replay, fixture_signatures, require_current_fixtures
+from compiler_profile_grade import BLOCKING
 from compiler_profile_inputs import PROFILE_NAMES
 from compiler_profile_routes import route
 from compiler_route_review import coverage_map
@@ -52,7 +53,9 @@ def preview(base, pilots):
     changed = {p for p, signature in base.signatures.items() if signature != current[p]}
     updated = {}
     repeats = defaultdict(lambda: defaultdict(set))
-    for pilot in pilots:
+    blockers = []
+    outcomes = Counter()
+    for index, pilot in enumerate(pilots, 1):
         if inventory(pilot.plan) != inventory(base.plan):
             raise ValueError("Different compiler or mutation inventory")
         for profile, hits in controls(pilot).items():
@@ -61,6 +64,9 @@ def preview(base, pilots):
             updated[profile] = hits
         for row in pilot.rows:
             for profile, trial in row["observations"].items():
+                outcomes[trial["status"]] += 1
+                if trial["status"] in BLOCKING:
+                    blockers.append(dict(evidence_index=index, id=row["id"], profile=profile, trial=trial))
                 repeats[row["id"]][profile].add(observation(profile, trial, row["credit"]))
 
     # Replace the entire control map, including misses. Never combine one-sided hits or
@@ -71,6 +77,9 @@ def preview(base, pilots):
     if type(budget) is not int or budget < 1:
         raise ValueError("Expected a full hybrid campaign")
     table = route(base.plan, reach, {}, order, shards=base.options["shards"], hybrid=budget)
+    planned = {row["id"]: row["planned"] for row in table}
+    for failure in blockers:
+        failure["scheduled"] = failure["profile"] in planned[failure["id"]]
     history, leads, conflicts = [], [], []
     counts = Counter(displaced=0, unconfirmed=0, without_alternative=0, unscheduled_leads=0)
     pending = defaultdict(list)
@@ -107,8 +116,10 @@ def preview(base, pilots):
                 counts["unscheduled_leads"] += 1
     counts.update(paired=sum(bool(row["paired"]) for row in table), planned=sum(len(row["planned"]) for row in table),
                   credited_in_archive=sum(bool(row["credit"]) for row in base.rows), pilot_leads=len(leads),
-                  changed_without_retry=sum(map(len, pending.values())), conflicting_repeats=len(conflicts))
+                  changed_without_retry=sum(map(len, pending.values())), conflicting_repeats=len(conflicts),
+                  blocking_pilot_trials=len(blockers), scheduled_blockers=sum(b["scheduled"] for b in blockers))
     return dict(purpose="pilot-schedule-preview-no-score", denominator=len(table), hybrid=budget,
+                pilot_outcomes=outcomes, blocking_trials=blockers,
                 counts=counts, profile_order=order, refreshed=sorted(updated), frozen=sorted(reach.keys() - updated.keys()),
                 stale_frozen=sorted(changed - updated.keys()), missing=sorted(PROFILE_NAMES - {"js"} - reach.keys()),
                 at_risk=history, pilot_leads=leads, conflicts=conflicts, pending_repeats=pending)
@@ -130,7 +141,7 @@ def main():
     with args.out.open("x") as stream:
         json.dump(result, stream, sort_keys=True, indent=2)
         stream.write("\n")
-    print(json.dumps({k: result[k] for k in ("counts", "stale_frozen", "missing")}, indent=2))
+    print(json.dumps({k: result[k] for k in ("counts", "pilot_outcomes", "stale_frozen", "missing")}, indent=2))
 
 
 if __name__ == "__main__":
