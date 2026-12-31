@@ -205,6 +205,19 @@ APPLICATION_EXTENSIONS = {
 }
 
 SOURCE_CONTRACTS = {
+    "channels": source_contract([
+        ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (25, 28)),
+        ("KType", "GET|arguments|0||kotlin.collections.List", (25, 56), (26, 20)),
+        ("KTypeProjection", "GET|type|0||kotlin.reflect.KType", (25, 75), (27, 20)),
+        ("KTypeProjection", "GET|variance|0||kotlin.reflect.KVariance", (28, 19)),
+        ("KType", "GET|isMarkedNullable|0||kotlin.Boolean", (28, 36)),
+        (FULL_CLASS, "GET|allSuperclasses|0||kotlin.collections.Collection", (32, 33)),
+        ("KClass", "GET|simpleName|0||kotlin.String", (32, 58)),
+        (FULL_CLASS, "GET|allSupertypes|0||kotlin.collections.Collection", (33, 35), (34, 32), (36, 33)),
+        ("KClass", "GET|supertypes|0||kotlin.collections.List", (35, 31)),
+    ], [
+        (FULL_ELEMENT, "FUNCTION|hasAnnotation|1||kotlin.Boolean", (20, 10)),
+    ]),
     "route-order": source_contract([], []),
     "menu-registry": source_contract([], []),
     "abstract": source_contract([], [

@@ -320,6 +320,9 @@ PROFILES = {
                          "collection.views|[" + ", ".join(["distinct"] * 9) + "]|"
                          "[Iterable<E>, Collection<E?>?, List<E?>, Set<E>, Map<E,E?>, Entry<E,E?>, "
                          "Iterator<E>, ListIterator<E>, List<E?>]|[true, true]|16"),
+    "channels": ("Channels", None, "boundary.ChannelsKt",
+                 "channels|[Any, Group, Slot]|INVARIANT:false:receiver|INVARIANT:false:plain|"
+                 "OUT:true:receiver|OUT:true:receiver"),
     "receiver-types": ("ReceiverTypes", None, "boundary.ReceiverTypesKt",
                        "receiver.types|[receiver, plain]|[ordinary:plain:plain:read-only, renderer:receiver:receiver:receiver]|"
                        "[receiver, receiver]|true|[apply:plain, copy:plain, factory:receiver, nested:plain, table:receiver]|"
@@ -552,7 +555,9 @@ DEPENDENCY_READERS = {"published-defaults": "ForeignReaders"}
 FOLLOW_UP = {**UNINDEXED, **REPLACEMENTS, **DEPENDENCY_READERS, "stored": "StoredQueries", "creator-rows": "CreatorQueries",
              "chart-labels": "ChartLabels",
              "replacement": "Replacement", **PORTABLE_READERS, "portable-tags": "TagReader"}
-INCLUDES = {name: "boundary.Sentinel" for name in (*UNINDEXED, "literals", "links", "spelling", "integral-text", "compatibility")}
+INCLUDES = {name: "boundary.Sentinel" for name in (
+    *UNINDEXED, "literals", "links", "spelling", "integral-text", "compatibility", "channels",
+)}
 INCLUDES["exact-lookup"] = "boundary.Table"
 INCLUDES["packet-edges"] = "boundary.Sentinel"
 INCLUDES["published-defaults"] = "boundary.*"
@@ -580,7 +585,7 @@ PARTIAL = {*UNINDEXED, *DEPENDENCY_READERS, "factory-keys", "stored", "parent-ro
            "compatibility", "parent-shapes", "dsl-owners", "class-queries", "bindings", "migration", "owned", "inherited",
            "revoked-defaults", "product", "dispatch-views", "mixer", "projected-keys",
            "creation-full", "rejections", "restricted", "reified", "exact-lookup", "origin-queries", "detached-rows",
-           "marker-edges", "unindexed-members", "creator-rows", "nested-defaults", "feature-flags", "shelf-views"}
+           "marker-edges", "unindexed-members", "creator-rows", "nested-defaults", "feature-flags", "shelf-views", "channels"}
 LIBRARIES = {"inherited": TOOLS / "Library.kt", "creation": FIXTURES / "BinaryConstructors.kt"}
 for profile in PORTABLE_READERS:
     LIBRARIES[profile] = FIXTURES / "CompileOnlyMarker.kt"

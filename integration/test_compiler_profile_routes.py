@@ -181,6 +181,10 @@ class ProfileRoutesTest(unittest.TestCase):
             "MemberGenerator.callables": "unindexed-members exact-lookup bindings accessors",
             "CallableAnalyzer.constructorsFor": "unindexed-members related-indexed restricted hidden",
             "TypeAnalyzer.branches": "packet-edges compatibility links hierarchy",
+            "ParentGenerator.live": "compatibility channels inherited links",
+            "ParentGenerator.erased": "hierarchy channels generic inherited",
+            "ParentGenerator.typeToken": "receiver-types channels hierarchy generic",
+            "ParentGenerator.markedEdge$lambda$0": "receiver-types channels hierarchy generic",
             "TypeAnalyzer.hasFlexibleArrayElements": "java-arrays generic platform-types receiver-types",
             "TypeAnalyzer.containsFlexibleArray": "java-arrays generic platform-types receiver-types",
             "AnnotationGenerator.instance": "live-policy hub-upgrade schema-update array-roles",
@@ -227,6 +231,7 @@ class ProfileRoutesTest(unittest.TestCase):
             "CompilerSymbols.arrayHashes_delegate$lambda$0$0": "annotation-keys histogram-keys transit-labels array-roles",
         }
         additional = [
+            ("TypeAnalyzer.branches", "packet-edges channels compatibility links"),
             ("AnnotationGenerator.argumentsOf", "live-policy parcel-order offer-page schema-update"),
             ("AnnotationGenerator.instance", "live-policy hub-upgrade offer-page schema-update"),
             ("IndexGenerator.generatePart", "partitions settings print-registry scope"),

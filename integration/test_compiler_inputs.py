@@ -108,6 +108,24 @@ class CompilerInputTest(unittest.TestCase):
                        expected.replace("true:[west, local]", "false:[west, local]"), expected.replace(", hidden", "")):
             self.assertEqual(audit.sample(change, expected), change)
 
+    def test_unindexed_generic_parents_keep_receiver_markers_and_projections(self):
+        name = "channels"
+        self.assertIn(name, profiles.PARTIAL)
+        self.assertEqual(profiles.INCLUDES[name], "boundary.Sentinel")
+        self.assertEqual(passes(name), 1)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 14,
+            "REPORT.fallback": ["20:10 hasAnnotation (indexed operation may require JVM fallback)"],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), [
+            "channels", "[Any, Group, Slot]", "INVARIANT:false:receiver", "INVARIANT:false:plain",
+            "OUT:true:receiver", "OUT:true:receiver",
+        ])
+        for change in (expected.replace("Any, Group, Slot", "Group"), expected.replace("receiver", "plain"),
+                       expected.replace("OUT:true:", "INVARIANT:true:"), expected.replace("OUT:true:", "OUT:false:")):
+            self.assertEqual(audit.sample(change, expected), change)
+
     def test_bound_getter_visits_type_arguments_on_both_parent_paths(self):
         name = "stock"
         self.assertNotIn(name, profiles.PARTIAL)
