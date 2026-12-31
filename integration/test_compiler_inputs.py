@@ -1557,14 +1557,16 @@ class CompilerInputTest(unittest.TestCase):
             self.assertNotIn(profiles.LIBRARIES[name], command)
             self.assertEqual(command[-1], profiles.FIXTURES / "TransferQueue.kt")
         self.assertEqual(reports.observations(name), {
-            "REPORT.calls": 9,
+            "REPORT.calls": 10,
             "REPORT.fallback": [f"{site} {call} (indexed operation may require JVM fallback)"
-                                for site, call in [("12:32", "members"), ("14:28", "parameters"), ("21:21", "annotations")]],
+                                for site, call in [("12:32", "members"), ("14:28", "parameters"),
+                                                  ("21:21", "annotations"), ("21:82", "isAbstract")]],
         })
         expected = profiles.PROFILES[name][-1]
-        self.assertEqual(expected, "transfers|[large:Long[]:Byte[][], number:String[]:Integer[][]]")
-        for change in ("transfers|[large:long:byte, number:String:int]",
-                       "transfers|[large:String[]:Integer[][], number:Long[]:Byte[][]]"):
+        self.assertEqual(expected, "transfers|[large:Long[]:Byte[][]:true, number:String[]:Integer[][]:true]")
+        for change in ("transfers|[large:long:byte:true, number:String:int:true]",
+                       "transfers|[large:String[]:Integer[][]:true, number:Long[]:Byte[][]:true]",
+                       expected.replace("true", "false", 1), expected.replace("true]", "false]")):
             observed = audit.sample(change, expected)
             self.assertEqual(observed, change)
             self.assertEqual(witness(name, dict(status="value_change", witnesses={"application": [expected, observed]})),

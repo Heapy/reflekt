@@ -196,7 +196,7 @@ RULES = (
     (r"ParameterLayout\.modifierBits$", "actions static-orders lite-parents receiver-types slots bridges"),
     (r"CallableModifiers\.accessBits$", "access-grants accessors slots"),
     (r"CallableModifiers\.functionFlags$", "actions bridges intersections"),
-    (r"CallableModifiers\.methodBits$", "actions slots bridges"),
+    (r"CallableModifiers\.methodBits$", "actions slots transfers archived-annotations bridges"),
     (r"\.(abstractCreation|modifierBits|companionDeclaration)", "abstract related-indexed enums"),
     (r"LiteralAnalyzer\.indexCovers$", "class-queries stored related-indexed bindings factory-keys unindexed-members"),
     (r"^MemberGenerator\.companion$", "compatibility pickup class-queries serialization"),

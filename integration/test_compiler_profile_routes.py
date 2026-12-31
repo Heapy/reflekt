@@ -1500,6 +1500,23 @@ class ProfileRoutesTest(unittest.TestCase):
         table = route(self.plan, hits, self.previous, names, shards=1, hybrid=1)
         self.assertEqual([row["planned"] for row in table[:4]], [["actions"]] * 3 + [["abstract"]])
 
+    def test_binary_method_modality_keeps_a_paired_annotation_probe(self):
+        names = ["archived-annotations", "transfers", "actions", "slots", "suite", "bridges"]
+        hits = {name: {v: [0, 1, 2] for v in VERSIONS} for name in names}
+        hits["transfers"][VERSIONS[0]].remove(1)
+        hits["actions"][VERSIONS[-1]].remove(2)
+        hits["slots"][VERSIONS[-1]].remove(2)
+        for site in self.plan["sites"][:3]:
+            for target in site["targets"].values():
+                target["path"] = "CallableModifiers.kt"
+            site["method"] = "methodBits"
+        table = route(self.plan, hits, self.previous, names, shards=1, hybrid=4)
+        self.assertEqual([row["planned"] for row in table[:3]], [
+            ["actions", "suite", "slots", "transfers"],
+            ["actions", "suite", "slots", "archived-annotations"],
+            ["transfers", "suite", "archived-annotations", "bridges"],
+        ])
+
     def test_suspend_result_routes_require_both_versions_to_exercise_the_branch(self):
         names = ["handles", "suspend-results"]
         hits = {name: {v: [0, 1, 2, 3] for v in VERSIONS} for name in names}

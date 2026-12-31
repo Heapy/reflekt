@@ -130,7 +130,8 @@ PROFILES = {
     "invoice-defaults": ("Invoice", None, "boundary.InvoiceKt",
                          "invoice|[]|[zone, service]|[zone, service, label]|FAST:EAST:2:[]|true:[zone, service, label]"),
     "flag-board": ("FlagBoard", None, "boundary.FlagBoardKt", "flags|[false:true:Double[][]:Float[], true:true:Long[][]:Byte[]]"),
-    "transfers": ("TransferQueue", None, "boundary.TransferQueueKt", "transfers|[large:Long[]:Byte[][], number:String[]:Integer[][]]"),
+    "transfers": ("TransferQueue", None, "boundary.TransferQueueKt",
+                  "transfers|[large:Long[]:Byte[][]:true, number:String[]:Integer[][]:true]"),
     "stock": ("Stock", None, "boundary.StockKt", "stock|7:3:[]|0:[weight]|0:[weight, zone]|0:[weight, zone]|"
               "4:5:[weight, zone]|0:[weight, zone, shape]|0:[weight, zone, shape, grade]"),
     "parcel-order": ("Parcels", None, "boundary.ParcelsKt", "parcel|[]|[default, explicit]|EXPRESS:[BOX]|true|[default, explicit]"),
