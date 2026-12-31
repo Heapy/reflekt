@@ -1679,6 +1679,13 @@ at_slots pick-local01 local-rows 754 1132 1501 1604 1623 2322 2640 2980 3297 330
 at_slots card-read06 access-grants 242 243 655 847 1334 1395 1828 1834 1860 1973 2115 2442 2540 2725 2950 3069 3192 3256 3331 3487 3609 3614 3637 4221 4650 4703
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-card-read06 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" access-grants
+# Use the same snapshot as reference-zw.
+at_slots enum-prior03 array-roles 723 830 1118 1297 1593 1698 2074 2168 2833 4172
+# Use integration/ from ebb50ffa plus ArrayRoles.kt, its input and diagnostics from 4240cfdf.
+at_slots enum-read03 array-roles 723 830 1118 1297 1593 1698 2074 2168 2833 4172
+at_slots enum-kept03 array-roles 797 827 842 1250 1418 1549 1660 1679 1680 1813 1884 1943 2103 2178 2577 2614 2870 3232 3429 3554 3908 3981 4113
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-enum03 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" array-roles
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -2034,4 +2041,9 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-card
 at_slots emit-actions02 actions 95 715 911 1765 2012 3480 4185 4286 4486 4663
 at_slots emit-stock02 stock-levels 95 715 911 1765 2012 3480 4185 4286 4486 4663
 at_slots emit-depots02 depot-routes 95 715 911 1765 2012 3480 4185 4286 4486 4663
+# Use integration/ from ebb50ffa plus ArrayRoles.kt, its input and diagnostics from 4240cfdf.
+at_slots enum-read-now03 array-roles 94 946 1121 1193 1426 2163 2506 2658 3279 4183
+at_slots enum-kept-now03 array-roles 801 833 847 1254 1419 1545 1657 1677 1678 1809 1883 1941 2098 2173 2581 2616 2872 3232 3440 3570 3923 3990 4124
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-enum-now03 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" array-roles
 ```
