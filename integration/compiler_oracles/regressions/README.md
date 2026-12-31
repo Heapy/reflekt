@@ -1,5 +1,7 @@
 # Reflection regressions
 
+**Custom type annotations.** [TypeLabels](TypeLabels.kt) queries `findAnnotation` and `hasAnnotation` on an application-defined runtime `@Target(TYPE)` annotation. Full reads all six labels. The standalone index reads none. With Full on the index classpath only the constructor and method parameters expose labels. The property, result, nested nullable list element and concrete parent argument lose theirs. The unannotated return type agrees everywhere. Both K2s reproduced this twice per classpath at `b3864986` and `ea345321` with optional passes enabled and disabled. Clarify support beyond [extension function markers](../../../docs/architecture.md) for Kotlin calls. No mutation credit.
+
 **Nullable nested constructor argument.** [WrapperEntry](WrapperEntry.kt) passes a boxed `Size(Count(5))` or null to a `Size?` constructor. Full throws `IllegalArgumentException` before the body in all six combinations of value and invocation (`call`, `callBy`, typed). Both indexed classpaths enter the body with the supplied argument. The 18 controls agree for `Count?`, non-null `Size` and a nullable wrapper with a nullable inner property. Reproduced twice per classpath at `b3864986` and `ea345321` on both K2s with optional passes enabled and disabled. Check whether Full’s unboxing of a boxed JVM slot should be emulated. Keep this compatibility decision separate from erased generic calls and mutation credit.
 
 **Inferred Java arrays.** [ZoneTypes](ZoneTypes.kt) compares a Kotlin method returning `TimeZone.getAvailableIDs()` with an explicit `Array<String>` and a scalar Java getter. Full reports an invariant array and no nullable marks for both array methods, on both declaring and inheriting classes. The index reports `OUT` on the inferred declaration, then invariant with both array and element marked nullable on the inherited method. Scalar and explicit controls agree. Both indexed classpaths repeated these differences twice on both K2s at `b3864986` and `ea345321` with optional passes enabled and disabled. Compare direct signature generation with `GenericTokens` on a fake override. Test variance and nullability separately. No mutation credit.
@@ -67,4 +69,8 @@ PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_ow
   "$jar" integration/compiler_mutation/build/inputs.json WrapperEntry
 PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
   "$jar" integration/compiler_mutation/build/inputs.json WrapperEntry --disable-passes
+PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
+  "$jar" integration/compiler_mutation/build/inputs.json TypeLabels
+PYTHONPATH=integration python3 integration/compiler_oracles/regressions/check_owner.py \
+  "$jar" integration/compiler_mutation/build/inputs.json TypeLabels --disable-passes
 ```
