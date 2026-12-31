@@ -445,11 +445,16 @@ def main():
                         help="Replay a fresh JVM hybrid schedule for head coverage and previous witness selection. "
                              "Keeps scheduled pairs out of pilot suggestions. Supplies no trials or credit.")
     parser.add_argument("--asm", type=Path)
+    parser.add_argument("--check-head-fixtures", action="store_true",
+                        help="Require every head pilot to use the current profile inputs, including generated "
+                             "sources, callers, libraries and expected application output. Historical runs are unchanged.")
     parser.add_argument("--suggest-pilots", type=int, nargs=2, metavar=("PROFILES", "MARKED"),
                         help="Suggest untried changed sites within profile and marked K2 pass limits. "
                              "Excludes controls and uninstrumented confirmation. Advisory only.")
     parser.add_argument("--out", type=Path, required=True)
     args = parser.parse_args()
+    if args.check_head_fixtures and not args.head_pilot:
+        parser.error("--check-head-fixtures requires --head-pilot")
     if args.suggest_pilots and min(args.suggest_pilots) < 1:
         parser.error("--suggest-pilots requires positive limits")
     asm = args.asm or default_asm()
@@ -460,7 +465,9 @@ def main():
         for kind in ("pilot", "campaign"):
             for checkout, archive, bundle, results, summary in getattr(args, side + "_" + kind):
                 pins.append(dict(side=side, kind=kind, bundle=bundle, results=results, summary=summary))
-                rows = replay(pin, checkout, archive, bundle, results, summary, campaign=kind == "campaign")
+                check = args.check_head_fixtures and side == "head" and kind == "pilot"
+                rows = replay(pin, checkout, archive, bundle, results, summary, campaign=kind == "campaign",
+                              check_fixtures=check)
                 yield measured_profiles(archive, bundle), rows
 
     dispatch = None
@@ -470,6 +477,8 @@ def main():
     result = report(base, head, ledgers("base", args.base[2]), ledgers("head", args.head[2]),
                     full_campaign=bool(args.head_campaign), suggest_pilots=args.suggest_pilots, dispatch=dispatch)
     result["evidence"] = pins
+    if args.check_head_fixtures:
+        result["head_pilot_fixtures_checked"] = True
     with args.out.open("x") as stream:
         json.dump(result, stream, sort_keys=True, indent=2)
         stream.write("\n")

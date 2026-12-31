@@ -1,6 +1,7 @@
 """Replay targeted pilots under their original trusted launchers. Compare credits on one complete compiler plan."""
 from argparse import ArgumentParser
 from collections import Counter, defaultdict
+from contextlib import redirect_stdout
 from hashlib import sha256
 import json
 from pathlib import Path
@@ -15,15 +16,76 @@ def read_ledger(archive, expected):
     return json.loads(data)
 
 
-def replay(plan, checkout, archive, bundle, results, summary, *, campaign=False):
+def fixture_signatures(profiles):
+    """Fingerprint selected inputs in the trusted checkout, independently of unrelated pilots."""
+    import compiler_profile_inputs as inputs
+    from compiler_mutation.plan import ROOT, digest, file_hash
+    from compiler_mutation import runner
+
+    def signature(name):
+        if name == "suite":
+            files = [*runner.SOURCES, runner.TOOLS / "Library.kt", Path(runner.__file__)]
+            return digest({p.relative_to(ROOT).as_posix(): file_hash(p) for p in files})
+        if name not in inputs.PROFILES:
+            raise ValueError(f"Unknown pilot fixture: {name}")
+        files = {}
+        generated = {}
+        history = inputs.history
+        if name in history.NAMES:
+            edits = {history.NAME: history.SOURCES, history.HEADER: history.HEADER_SOURCES,
+                     history.RETENTION: history.RETENTION_SOURCES}
+            files.update(edits[name])
+            files["driver"] = inputs.FIXTURES / "History.kt"
+            files["scenario"] = Path(history.__file__)
+        else:
+            for i, unit in enumerate(inputs.units(name)):
+                if unit in inputs.GENERATORS:
+                    generated[i] = inputs.GENERATORS[unit]()
+                else:
+                    files[f"unit-{i}"] = inputs.FIXTURES / (unit + ".kt")
+        caller = inputs.PROFILES[name][1]
+        if caller:
+            files["caller"] = inputs.FIXTURES / (caller + ".kt")
+        for role, sources in (("library", inputs.LIBRARIES), ("java", inputs.JAVA_LIBRARIES),
+                              ("extra", inputs.ADDITIONAL_SOURCES)):
+            if name in sources:
+                files[role] = sources[name]
+        if name in inputs.PARTIAL:
+            files.update(adapter=inputs.ADAPTER, service=inputs.SERVICE)
+        if name in inputs.PORTABLE_PROFILES or name == "js":
+            files["catalog"] = inputs.CATALOG
+        sources = {role: (path.relative_to(ROOT).as_posix(), file_hash(path)) for role, path in files.items()}
+        return digest(dict(profile=inputs.PROFILES[name], sources=sources, generated=generated,
+                           indexed=name in inputs.INDEXED_LIBRARIES, includes=inputs.INCLUDES.get(name)))
+
+    return {name: signature(name) for name in sorted(profiles)}
+
+
+def require_current_fixtures(verified):
+    if not isinstance(verified, dict) or not verified:
+        raise ValueError("Expected fixture signatures from the verified pilot")
+    current = fixture_signatures(verified)
+    changed = [name for name in current if verified[name] != current[name]]
+    if changed:
+        raise ValueError("Pilot fixtures differ from current checkout: " + ", ".join(changed))
+
+
+def replay(plan, checkout, archive, bundle, results, summary, *, campaign=False, check_fixtures=False):
     """The trusted checkout is explicit. Never select Python code from the evidence."""
     root, folder = Path(checkout).resolve(strict=True), Path(archive).resolve(strict=True)
     if root.is_relative_to(folder) or not (root / "integration/recheck_compiler_profiles.py").is_file():
         raise ValueError("Expected a separate trusted dispatcher checkout")
     # Two pilots can have different fixtures and observers on the same compiler. Isolate their imports.
     action = "verify-campaign" if campaign else "verify"
-    subprocess.run([sys.executable, "-I", "-B", Path(__file__).resolve(), action, folder,
-                    bundle, plan, results, summary], cwd=root, stdout=subprocess.DEVNULL, check=True)
+    if check_fixtures:
+        if campaign:
+            raise ValueError("Current fixture comparison applies only to pilots")
+        action = "verify-fixtures"
+    result = subprocess.run([sys.executable, "-I", "-B", Path(__file__).resolve(), action, folder,
+                             bundle, plan, results, summary], cwd=root, check=True,
+                            stdout=subprocess.PIPE if check_fixtures else subprocess.DEVNULL)
+    if check_fixtures:
+        require_current_fixtures(json.loads(result.stdout))
     return read_ledger(folder, results)
 
 
@@ -47,6 +109,7 @@ def verify(archive, bundle, plan, results, summary, *, campaign=False):
         require_campaign(manifest["options"], json.loads(data))
     elif not manifest["options"].get("pilot_sites"):
         raise ValueError("Expected an explicit site pilot")
+    return manifest["profiles"]
 
 
 def compare(before, after, *, campaign=False):
@@ -132,7 +195,11 @@ def main():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:2] in (["verify"], ["verify-campaign"]):
-        verify(*sys.argv[2:], campaign=sys.argv[1] == "verify-campaign")
+    if sys.argv[1:2] in (["verify"], ["verify-campaign"], ["verify-fixtures"]):
+        # Older launchers also print a campaign summary. Keep the subprocess protocol unambiguous.
+        with redirect_stdout(None):
+            names = verify(*sys.argv[2:], campaign=sys.argv[1] == "verify-campaign")
+        if sys.argv[1] == "verify-fixtures":
+            print(json.dumps(fixture_signatures(names)))
     else:
         main()

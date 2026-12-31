@@ -2,8 +2,12 @@ from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
-from compiler_pilot_deltas import compare, read_ledger, replay, require_campaign
+import compiler_profile_inputs as inputs
+from compiler_pilot_deltas import (
+    compare, fixture_signatures, read_ledger, replay, require_campaign, require_current_fixtures,
+)
 
 
 def pilot(name, states):
@@ -16,6 +20,37 @@ def pilot(name, states):
 
 
 class PilotDeltasTest(unittest.TestCase):
+    def test_selected_fixture_signatures_cover_all_profiles_and_ignore_unrelated_changes(self):
+        signatures = fixture_signatures(inputs.PROFILE_NAMES)
+        self.assertEqual(signatures.keys(), inputs.PROFILE_NAMES)
+        require_current_fixtures(signatures)
+        selected = {name: signatures[name] for name in ("transfers", "stamp-methods")}
+        with patch.dict(inputs.PROFILES, {"actions": inputs.PROFILES["stock"]}):
+            require_current_fixtures(selected)
+        with patch.dict(inputs.PROFILES, {"stamp-methods": (*inputs.PROFILES["stamp-methods"][:3], "changed")}):
+            with self.assertRaisesRegex(ValueError, "checkout: stamp-methods$"):
+                require_current_fixtures(selected)
+
+    def test_generated_sources_support_files_and_frozen_callers_cannot_be_substituted(self):
+        for name, mapping, key, substitute in (
+            ("partitions", inputs.GENERATORS, "Parts", lambda: "package changed"),
+            ("transfers", inputs.LIBRARIES, "transfers", inputs.FIXTURES / "Actions.kt"),
+            ("java-arrays", inputs.JAVA_LIBRARIES, "java-arrays", inputs.LIBRARIES["supplier-types"]),
+            ("module", inputs.ADDITIONAL_SOURCES, "module", inputs.FIXTURES / "Actions.kt"),
+            ("method-owners", inputs.PROFILES, "method-owners",
+             ("MethodOwners", "Actions", *inputs.PROFILES["method-owners"][2:])),
+            ("header-history", inputs.history.HEADER_SOURCES, "Model.kt", inputs.FIXTURES / "Actions.kt"),
+        ):
+            with self.subTest(name=name):
+                original = fixture_signatures([name])
+                with patch.dict(mapping, {key: substitute}), self.assertRaisesRegex(ValueError, name):
+                    require_current_fixtures(original)
+
+    def test_incomplete_or_unregistered_fixture_checks_fail(self):
+        for invalid in ({}, [], {"deleted-prototype": "unused"}, {"actions": None}):
+            with self.subTest(invalid=invalid), self.assertRaises(ValueError):
+                require_current_fixtures(invalid)
+
     def test_campaign_requires_a_gate_eligible_complete_baseline(self):
         summary = dict(current_score={"eligible": True}, planned_sites=7, paired_sites=7)
         options = dict(hybrid=3, shards=2, max_sites=None, per_site=None)
