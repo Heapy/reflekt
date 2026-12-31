@@ -114,17 +114,21 @@ class CompilerInputTest(unittest.TestCase):
         self.assertNotIn(name, profiles.PARTIAL)
         self.assertEqual(passes(name), 1)
         self.assertEqual(reports.observations(name), {
-            "REPORT.calls": 2,
+            "REPORT.calls": 5,
             "REPORT.fallback": [f"{site} {call} (indexed operation may require JVM fallback)"
-                                for site, call in [("43:24", "parameters"), ("45:25", "callBy")]],
+                                for site, call in [("43:24", "parameters"), ("45:25", "callBy"),
+                                                   ("60:16", "call"), ("66:24", "call")]],
         })
         expected = profiles.PROFILES[name][-1]
         self.assertEqual(expected.split("|"), [
             "orders", "[]:pen:[has, get, sale, item]", "[]:pen/null:[has, get, has, coupon, quote]",
-            "[]:pen/2/3:[ship, has, get, has, has, reserve]",
+            "[]:pen/2/3:[ship, has, get, has, has, reserve]", "[]:rejected:[]:7:[load, receipt]",
         ])
         for change in (expected.replace("sale, ", ""), expected.replace("has, coupon", "coupon, has"),
-                       expected.replace("ship, has", "has, ship"), expected.replace("pen/2/3", "pen/0/0")):
+                       expected.replace("ship, has", "has, ship"), expected.replace("pen/2/3", "pen/0/0"),
+                       expected.replace("rejected:[]", "rejected:[load]"), expected.replace("rejected", "accepted"),
+                       expected.replace("[load, receipt]", "[load, receipt, receipt]")):
+            self.assertNotEqual(change, expected)
             self.assertEqual(audit.sample(change, expected), change)
 
     def test_companion_lookup_reads_private_siblings_until_the_first_match(self):

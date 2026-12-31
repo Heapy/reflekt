@@ -618,9 +618,12 @@ SOURCE_CONTRACTS = {
         ("KClass", "GET|isData|0||kotlin.Boolean", (26, 15)),
         ("KClass", "GET|isAbstract|0||kotlin.Boolean", (26, 42)),
     ]),
-    "static-orders": source_contract([], [
+    "static-orders": source_contract([
+        ("KClass", "GET|constructors|0||kotlin.collections.Collection", (57, 33)),
+    ], [
         ("KCallable", "GET|parameters|0||kotlin.collections.List", (43, 24)),
         ("KCallable", "FUNCTION|callBy|0|kotlin.collections.Map|*", (45, 25)),
+        ("KCallable", "FUNCTION|call|0|kotlin.Array...|*", (60, 16), (66, 24)),
     ]),
     "release-marks": source_contract([
         ("KClass", "GET|members|0||kotlin.collections.Collection", (25, 30), (26, 29)),

@@ -183,7 +183,8 @@ PROFILES = {
                         "0:[kind, access, region, lot]:[]:[kind, access, region, lot]|"
                         "0:[kind, access, region, lot]:{}:[kind, access, region, lot]"),
     "static-orders": ("StaticOrders", None, "boundary.StaticOrdersKt",
-                      "orders|[]:pen:[has, get, sale, item]|[]:pen/null:[has, get, has, coupon, quote]|[]:pen/2/3:[ship, has, get, has, has, reserve]"),
+                      "orders|[]:pen:[has, get, sale, item]|[]:pen/null:[has, get, has, coupon, quote]|"
+                      "[]:pen/2/3:[ship, has, get, has, has, reserve]|[]:rejected:[]:7:[load, receipt]"),
     "release-marks": ("MarkReader", None, "boundary.MarkReaderKt",
                       "release|alpha:[]|[key]:[read]|[body]:[read, write]|QUERY:[EDIT]"),
     "service-discovery": ("ServiceDiscovery", None, "boundary.ServiceDiscoveryKt",
