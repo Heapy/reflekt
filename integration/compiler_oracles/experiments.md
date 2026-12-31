@@ -1697,6 +1697,17 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-invo
 # Start again with integration/ from ebb50ffa and only BinaryArguments.kt from 37555bb1.
 at_slots foreign-guard02 binary-arguments 124 471 591 680
 at_slots foreign-rest02 binary-arguments 698 793 1633 1788 1917 2019 2041 2244 2492 2530 2551 2814 2920 3091 3193 3332 3377 3579 3811 3900 3943 3954 4140 4213 4386 4402 4721
+# Use integration/ from 018a534a with BinaryArguments.kt from 37555bb1 and its diagnostic contract from 6193143a.
+at_slots query-reports02 binary-arguments 82 124 471 591 680 1909 2236 2703 2897 3390 3460 3921 4158 4225
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-binary02 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" binary-arguments
+# Use the same input as screen-keys.
+at_slots schema-before02 route-order 1132 1501 3303 3378
+# Use integration/ from 018a534a with both route-order sources and the response from b88b1642.
+at_slots schema-paired02 route-order 31 151 210 754 914 1132 1223 1291 1501 1668 1708 1920 1956 2303 2980 3181 3303 3378 4632
+at_slots schema-parents02 route-order 292 389 1021 1151 1265 1409 1441 1455 1634 1792 1848 2028 2095 2413 2587 2765 2875 2889 2985 3529 3776 4046 4525 4622 4699
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-schema02 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -2066,4 +2077,20 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-invo
 # Start again with integration/ from ebb50ffa and only BinaryArguments.kt from 37555bb1.
 at_slots foreign-guard-now02 binary-arguments 95 684 715 911 1765 2012 3480 4185 4286 4486 4663
 at_slots foreign-rest-now02 binary-arguments 124 471 700 797 1633 1788 1914 2017 2037 2247 2492 2532 2554 2815 2920 3091 3193 3339 3386 3596 3822 3917 3954 3964 4152 4225 4399 4413 4744
+# Use integration/ from 018a534a with BinaryArguments.kt from 37555bb1 and its diagnostic contract from 6193143a.
+at_slots query-reports-now02 binary-arguments 82 95 124 471 684 715 911 1765 1907 2012 2235 2707 2899 3398 3475 3480 3936 4169 4185 4237 4286 4486 4663
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-binary-now02 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" binary-arguments
+# Use integration/ from 018a534a with both route-order sources and the response from b88b1642.
+at_slots schema-paired-now02 route-order 31 153 210 758 918 1135 1226 1297 1500 1665 1708 1917 1954 2304 2984 3180 3307 3387 4652
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-schema-now02 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
+# Match emit-actions02, headers-contract, enum-read-now03 and mail-flags21 respectively.
+at_slots bits-actions02 actions 380 2063 2573 4017
+at_slots bits-member-contract02 member-contract 380 2063 4017
+at_slots bits-array-roles02 array-roles 380 2063 4017
+at_slots bits-mail-annotations02 mail-annotations 380 2063 4017
+# Start again with ea345321.
+at_slots bits-archived-annotations02 archived-annotations 380 2063 2573
+at_slots bits-extension-annotations02 extension-annotations 380 2063 2573
 ```
