@@ -72,7 +72,9 @@ PROFILES = {
                     "17:true:true/11:true:true/10:true:true/7:true:true|"
                     "6:true:true/3:true:true/3:true:true/0:true:true|"
                     "[Article, Help, Home]/[Article, Help]/Home/Section<*>/[K]/[Any, Destination<List<K?>>]/"
-                    "[Any, Destination<List<String?>>, Section<String>]/[Any, Destination, Section]/[article]"),
+                    "[Any, Destination<List<String?>>, Section<String>]/[Any, Destination, Section]/[article]/"
+                    "[Any, Destination<List<receiver Function2<String,Int,String>>>]/"
+                    "[Any, Destination<List<Function2<String,Int,String>>>]"),
     "menu-registry": ("Menus", "MenuReader", "boundary.MenuReaderKt", "menu|"
                       "[equals, hashCode, label, open, toString]/[equals, hashCode, open, toString]/[label]/[open]/[label]|"
                       "-/-/[id]/-/[id]|"

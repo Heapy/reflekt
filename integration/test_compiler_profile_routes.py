@@ -186,6 +186,7 @@ class ProfileRoutesTest(unittest.TestCase):
             "TypeAnalyzer.branches": "packet-edges compatibility links hierarchy",
             "ParentGenerator.live": "compatibility channels inherited links",
             "ParentGenerator.erased": "hierarchy channels generic inherited",
+            "TypeAnalyzer.hasTypeMarkers": "receiver-types route-order hierarchy generic",
             "ParentGenerator.typeToken": "receiver-types channels hierarchy generic",
             "ParentGenerator.markedEdge$lambda$0": "receiver-types channels hierarchy generic",
             "TypeAnalyzer.hasFlexibleArrayElements": "java-arrays generic platform-types receiver-types",

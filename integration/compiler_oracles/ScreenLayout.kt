@@ -37,6 +37,9 @@ annotation class Segment(val path: String)
 
 interface Destination<out T>
 
+class Button : Destination<List<String.(Int) -> String>>
+class Field : Destination<List<(String, Int) -> String>>
+
 sealed class Section<K : CharSequence> : Destination<List<K?>> {
     @Segment("article")
     class Article : Section<String>()

@@ -1364,7 +1364,12 @@ class CompilerInputTest(unittest.TestCase):
             "[Article, Help, Home]", "[Article, Help]", "Home", "Section<*>", "[K]",
             "[Any, Destination<List<K?>>]", "[Any, Destination<List<String?>>, Section<String>]",
             "[Any, Destination, Section]", "[article]",
+            "[Any, Destination<List<receiver Function2<String,Int,String>>>]",
+            "[Any, Destination<List<Function2<String,Int,String>>>]",
         ])
+        ordinary = expected.replace("receiver Function2", "Function2")
+        self.assertNotEqual(ordinary, expected)
+        self.assertEqual(audit.sample(ordinary, expected), ordinary)
         for i in range(len(catalog.split("/"))):
             fields = catalog.split("/")
             fields[i] = "-"

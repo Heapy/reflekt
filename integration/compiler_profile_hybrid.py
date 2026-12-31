@@ -57,7 +57,7 @@ RULES = (
     (r"IncrementalFacts\.(publish|hiddenCreator)$", "creator-rows binary-slots private-table hidden parent-rows"),
     (r"PortableJvmTokens\.(publish|publishAnnotations(?:\$.*)?|savedAnnotations|restore)$",
      "portable-tags portable-binary portable-views catalog"),
-    (r"TypeAnalyzer\.(extensionMarker|hasTypeMarkers)$", "receiver-types hierarchy generic"),
+    (r"TypeAnalyzer\.(extensionMarker|hasTypeMarkers)$", "receiver-types route-order hierarchy generic"),
     (r"ParentGenerator\.(markedEdge(\$.*)?|typeToken)$", "receiver-types channels hierarchy generic"),
     (r"TypeAnalyzer\.(hasFlexibleArrayElements|containsFlexibleArray)$", "java-arrays generic platform-types receiver-types"),
     (r"GenericTokens\.(array|arrayClassType)$", "array-bounds generic java-arrays generic-registry"),

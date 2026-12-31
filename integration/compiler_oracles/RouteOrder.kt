@@ -61,7 +61,8 @@ private fun render(value: Any?): String = when {
         val arguments = if (value.arguments.isEmpty()) "" else value.arguments.joinToString(",", "<", ">") {
             it.type?.let(::render) ?: "*"
         }
-        render(value.classifier) + arguments + if (value.isMarkedNullable) "?" else ""
+        val role = if (value.hasAnnotation<ExtensionFunctionType>()) "receiver " else ""
+        role + render(value.classifier) + arguments + if (value.isMarkedNullable) "?" else ""
     }
     value is Segment -> value.path
     else -> value.toString()
@@ -85,6 +86,8 @@ private fun catalog(oracle: Boolean): String {
         article.read(ALL_SUPERTYPES) { allSupertypes },
         article.read(ALL_SUPERCLASSES) { allSuperclasses },
         article.read(ANNOTATIONS) { annotations },
+        Button::class.read(SUPERTYPES) { supertypes },
+        Field::class.read(SUPERTYPES) { supertypes },
     ).joinToString("/")
 }
 
