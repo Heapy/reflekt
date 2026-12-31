@@ -248,16 +248,25 @@ class CompilerInputTest(unittest.TestCase):
 
         name = "access-grants"
         expected = profiles.PROFILES[name][-1]
-        self.assertEqual(expected.count("|"), 1)
+        self.assertEqual(profiles.dependencies(Path("fixture"), name), [Path("fixture/PublishedDirectory-external")])
+        self.assertEqual(expected.count("|"), 2)
+        self.assertEqual(expected.split("|")[-1], "[PUBLIC, PRIVATE]:[]")
+        contract = reports.observations(name)
+        self.assertEqual(contract["REPORT.calls"], 12)
+        self.assertEqual([line.split(" (")[0] for line in contract["REPORT.fallback"]][-2:],
+                         ["44:74 constructors", "45:40 visibility"])
         for label in ("computed", "hidden", "limited", "stored"):
             self.assertEqual(expected.count(label + ":"), 1)
-        for change in ("settings.access|[]", expected.replace("PGS", "---", 1),
-                       expected.replace("PRIVATE", "PUBLIC", 1)):
+        for change in ("settings.access|[]|[PUBLIC, PRIVATE]:[]", expected.replace("PGS", "---", 1),
+                       expected.replace("PRIVATE", "PUBLIC", 1), expected.replace("[PUBLIC, PRIVATE]", "[PUBLIC, PUBLIC]"),
+                       expected.replace("[PUBLIC, PRIVATE]", "[PROTECTED, PRIVATE]"),
+                       expected.replace(":[]", ":[region]")):
             response = audit.observations(name, change, {}, False)["values"]["application"]
             self.assertEqual(response, change)
             trial = dict(status="value_change", witnesses={"application": [expected, response]})
             self.assertEqual(witness(name, trial), "application")
-        for invalid in ("settings.access|", "settings.access|[]|[]", "settings.access|[]\n" + expected):
+        for invalid in ("settings.access|", "settings.access|[]", "settings.access|[]|",
+                        "settings.access|[]|[]|[]", "settings.access|[]\n" + expected):
             with self.assertRaises(audit.SampleError):
                 audit.sample(invalid, expected)
 

@@ -265,7 +265,7 @@ PROFILES = {
                       "[computed:[PUBLIC, PUBLIC, PUBLIC]:---/-G-/PGS/--S/---/--S/PGS/-G-/---, "
                       "hidden:[PRIVATE, PRIVATE, PRIVATE]:---/PGS/PGS/---/---/PGS/PGS/---/---, "
                       "limited:[PUBLIC, PUBLIC, PRIVATE]:---/PGS/PGS/---/---/--S/PGS/---/---, "
-                      "stored:[PUBLIC, PUBLIC, PUBLIC]:---/-G-/PGS/---/---/--S/PGS/---/---]"),
+                      "stored:[PUBLIC, PUBLIC, PUBLIC]:---/-G-/PGS/---/---/--S/PGS/---/---]|[PUBLIC, PRIVATE]:[]"),
     "intersections": ("Intersections", None, "boundary.IntersectionsKt",
                       "method.intersections|[minus:PUBLIC:-I:4, plus:PUBLIC:--:6, scale:PUBLIC:--:10]"
                       + "|[minus:PUBLIC:OI:4, plus:PUBLIC:OI:6, scale:PUBLIC:--:10]" * 3),
@@ -641,6 +641,7 @@ LIBRARIES["archived-annotations"] = FIXTURES / "ArchivedContract.kt"
 LIBRARIES["offer-page"] = FIXTURES / "JvmOrder.kt"
 LIBRARIES["flag-board"] = FIXTURES / "TraceFlags.kt"
 LIBRARIES["transfers"] = FIXTURES / "Transfers.kt"
+LIBRARIES["access-grants"] = FIXTURES / "PublishedDirectory.kt"
 LIBRARIES["binary-arguments"] = BINARY_ARGUMENTS / "Inherited.kt"
 LIBRARIES["binary-labels"] = FIXTURES / "ColumnLabels.kt"
 LIBRARIES["column-labels"] = LIBRARIES["binary-labels"]

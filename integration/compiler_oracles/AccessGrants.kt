@@ -40,4 +40,12 @@ private fun transitions(property: KMutableProperty<*>): String {
 private fun inspect(type: KClass<*>) = type.declaredMemberProperties
     .filterIsInstance<KMutableProperty<*>>().map(::transitions).sorted()
 
-fun main() = println("settings.access|" + inspect(Settings::class))
+fun main() {
+    val constructors = listOf(AccessCard::class, Client::class).map { it.constructors.single() }
+    val access = constructors.map { it.visibility }
+    println("settings.access|${inspect(Settings::class)}|$access:${external.State.events}")
+}
+
+@Retention(AnnotationRetention.BINARY) annotation class Registered
+class AccessCard @Registered constructor(key: external.Transport?)
+class Client private constructor(keys: List<external.Channel>)
