@@ -18,11 +18,13 @@ Compared with `33c60d07`, 3,256 positions are unchanged, 639 modified and 846 ne
 
 Across [all three earlier campaigns and follow-ups](../integration/compiler_oracles/incremental-score.md#check-all-earlier-detectors), 1,452 of 1,535 unchanged sites retained a previous detector and 56 had another. Of 27 gaps, seven lacked a retry, one had a partial retry, two had compiler errors and 17 survived every previous input. Those 17 involve ten Java array projections and seven nested enum defaults.
 
-[Paired follow-ups](../integration/compiler_oracles/campaign-history.md#follow-ups-to-c01ffd46) found **218 distinct additional witnesses** on the same 4,741 positions. All 27 gaps have local reproductions, including [seven nested enums](../integration/compiler_oracles/pilot-results.md#property-annotation-defaults) and [ten Java arrays](../integration/compiler_oracles/pilot-results.md#constructor-bounds-and-inherited-java-arrays). The 218 comprise 164 sites with untried pairs, 30 exhausted sites and 24 newly paired sites. All 236 site and input pairs [reproduced identical public observations](../integration/compiler_oracles/pilot-results.md#generic-parents-and-a-private-nested-type) at `ea345321`. No acceptance credit.
+[Paired follow-ups](../integration/compiler_oracles/campaign-history.md#follow-ups-to-c01ffd46) found **241 distinct additional witnesses** on the same 4,741 positions. All 27 gaps have local reproductions, including [seven nested enums](../integration/compiler_oracles/pilot-results.md#property-annotation-defaults) and [ten Java arrays](../integration/compiler_oracles/pilot-results.md#constructor-bounds-and-inherited-java-arrays). The 241 comprise 183 sites with untried pairs, 34 exhausted sites and 24 newly paired sites. At `ea345321` [259 pairs on 240 unchanged positions](../integration/compiler_oracles/pilot-results.md#command-and-method-parameters) produced identical observations. One receiver check belongs to a modified method. No acceptance credit.
 
 The 448 unpaired positions include 244 behind version guards and 32 without direct callers. If 237 branches with throwing successors and 118 runtime checks stay uncredited, even retrying **every paired site** caps detections at **3,968**, 62 below target. The [conditional analysis](../integration/compiler_oracles/campaign-history.md#runtime-contracts-and-throwing-branches) counts overlaps once. Adding the [99 empty collection checks](../integration/compiler_oracles/campaign-history.md#empty-collection-checks) to that assumption gives 3,882. New inputs can change coverage. No equivalences established.
 
 [Inventory changes](../integration/compiler_oracles/campaign-history.md#compiler-inventories) track method bodies across line shifts. All 4,760 positions at `ea345321` match `63d2cb69`. Recheck public responses when only the runtime changes.
+
+Against `c01ffd46`, 4,694 sites are unchanged, 52 modified and 14 new. [Current pilots](../integration/compiler_oracles/pilot-results.md#changes-since-the-hosted-compiler) tried all 57 paired changes, detecting 19. Nine reached only K2 2.5.0. Focus on the 14 new parameter-emission decisions and distinguish fully supplied calls from inherited defaults.
 
 ## Verified baselines
 
@@ -56,6 +58,8 @@ The [pilot results](../integration/compiler_oracles/pilot-results.md) record per
 
 | Revision | Comparison | Additional witnesses on shared sites |
 | --- | --- | ---: |
+| b3864986 | [Command and method parameters](../integration/compiler_oracles/pilot-results.md#command-and-method-parameters) exposed missing parameters, a dependent generic bound, class flags, lookup warnings and visibility. | 3 / 19, 1 / 7, 3 / 11 and 2 / 13 |
+| ea345321 | [Binary overloads](../integration/compiler_oracles/pilot-results.md#changes-since-the-hosted-compiler) now check whether each method remains abstract. One of the two gains overlapped the command registry. | 2 / 14 |
 | b3864986 | [Generic parents and a private nested type](../integration/compiler_oracles/pilot-results.md#generic-parents-and-a-private-nested-type) exposed eight public warning changes and two application changes. | 9 / 43 and 1 / 39 |
 | b3864986 | [Binary defaults and bound getters](../integration/compiler_oracles/pilot-results.md#binary-defaults-and-bound-getter-initialization) exposed six public warning changes and two missing enum initializations. | 6 / 39 and 2 / 21 |
 | b3864986 | [Binary ownership](../integration/compiler_oracles/pilot-results.md#binary-ownership-and-public-warnings) exposed missing internal members. All 23 witnesses from this input repeated at ea345321. | 1 / 25 |

@@ -1630,6 +1630,51 @@ python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-chan
 at_slots entry-call00 hidden 5 126 303 358 390 500 525 551 568 851 1036 1262 1287 1307 1432 1623 1697 1954 2159 2184 2339 2368 2423 2619 2993 3092 3142 3223 3294 3410 3434 3486 3512 3619 3920 3948 3985 4375 4646
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-entry00 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" hidden
+# Use the b3864986 compiler and start with its integration/ for actions-original01.
+at_slots actions-original01 actions 62 209 355 504 695 1759 1832 2528 2761 2952 3200 3258 3561 3566 3747 4534
+# Replace integration/ with c036d4a7 and apply Actions.kt, the input and diagnostics from 1be1dc50.
+at_slots actions-flags01 actions 62 209 355 504 695 1630 1759 1832 2528 2761 2952 3185 3200 3258 3561 3566 3747 4061 4534
+at_slots actions-kept01 actions 72 119 144 331 955 1085 1247 1438 1469 1602 1864 2027 2062 2209 2274 2482 2611 2874 3000 3100 3150 3158 3351 3510 3655 3759 3938 4010 4205 4256 4267 4396 4426 4475 4520
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-actions01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" actions
+# Restore integration/ from 8a64bc3d for shelf-views and reified. For column-labels use b3864986 with the input from 895b5611 as above.
+at_slots shelf-prior01 shelf-views 58 558 1562 2998 3119 4228
+at_slots shapes-earlier01 reified 4367
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-shapes-earlier01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" reified
+at_slots columns-prior01 column-labels 4724
+# Start again at b3864986.
+at_slots decoder-prior01 generic-registry 1151 1441 1455 1507 2179 3776 4087
+# Use integration/ from c036d4a7 with Decoders.kt and its profile from 8acde3b0.
+at_slots decoder-both01 generic-registry 1151 1441 1455 1507 2179 3776 4087
+at_slots decoder-kept01 generic-registry 137 319 462 1030 1138 1263 1841 2058 3500 3565 3754 3904 4344 4546 4664
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-decoder01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" generic-registry
+# Restore b3864986 before measuring the original directory reader.
+at_slots typeflags-before01 release-parents 146 321 816 1464 2645 2697 2811 2883 3712 4190 4308
+# Use integration/ from 1be1dc50 plus CourierReader.kt, input and diagnostics from 4e633d44.
+at_slots typeflags-new01 release-parents 146 321 816 1464 2645 2697 2811 2883 3712 4190 4308
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-typeflags01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" release-parents
+# Use integration/ from 8acde3b0 plus TransferQueue.kt, input and diagnostics from 4fa9694a.
+at_slots send-form01 transfers 304 1168 1766 2901 3713
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-send-form01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" transfers
+# Restore b3864986. For runtime checks use compiler_oracle_modes.py from 8a64bc3d.
+at_slots pick-exact01 exact-lookup 82 1909 2236 3680 4158
+at_slots pick-permits01 access-grants 1119 1395
+at_slots pick-raw01 raw-types 320 972 2387 3072 3238 3725
+at_slots pick-providers01 store-providers 1073 1408 1423 1604 2306 2321 2322 2413 2640 3297 3317 4046 4319
+at_slots pick-static-calls01 static-receiver 62 1119 1395 2528 3258 3930 4442
+at_slots pick-ledger-calls01 ledger-totals 62 1119 1395 2528 3258 3930 4442
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-pick-exact01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" exact-lookup
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-permits01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" access-grants
+# Use the same snapshots as actions-flags01, orders-list22 and tag-lookup23 respectively.
+at_slots pick-flags01 actions 680 1119 1395 1821 1957 3230
+at_slots pick-static01 static-orders 680 1821 1957 3230
+at_slots pick-local01 local-rows 754 1132 1501 1604 1623 2322 2640 2980 3297 3303 3378
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -1939,4 +1984,42 @@ at_slots recheck-unindexed-members01 unindexed-members 3462
 at_slots recheck-facades01 facades 1472
 # Use integration/ from 8a64bc3d.
 at_slots recheck-lite-owners01 lite-owners 1610 2563
+# Use the ea345321 compiler and integration/ from c036d4a7. Apply Actions.kt, the input and diagnostics from 1be1dc50.
+at_slots actions-now01 actions 60 72 144 209 354 380 503 602 678 697 906 958 1087 1184 1599 1630 1758 1762 1827 1861 2060 2063 2205 2389 2453 2459 2483 2530 2573 2614 2764 2878 2924 2955 3004 3099 3152 3156 3185 3199 3258 3496 3577 3582 3610 3673 3682 3732 3773 4017 4022 4069 4218 4269 4281 4440 4532 4545 4549
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-actions-now01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" actions
+# Start again at ea345321.
+at_slots repeat-batch-fields01 batch-fields 492 1852 3050 3466 3801
+# Use integration/ from c036d4a7 with Decoders.kt and its profile from 8acde3b0.
+at_slots decoder-now01 generic-registry 137 314 463 1035 1141 1153 1269 1441 1454 1505 1837 2056 2174 3519 3581 3768 3787 3920 4096 4361 4563 4688
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-decoder-now01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" generic-registry
+# Use integration/ from 1be1dc50 plus CourierReader.kt, input and diagnostics from 4e633d44.
+at_slots typeflags-now01 release-parents 147 316 821 1464 2651 2701 2812 2887 3729 4203 4322
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-typeflags-now01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" release-parents
+# Restore ea345321. For runtime checks use compiler_oracle_modes.py from 8a64bc3d.
+at_slots packages-arrays platform-types 53 684 715 1612 1765 1818 1955 2012 2064 2415 2562 2740 2933 3107 3230 3247 3346 3480 3602 4251 4286 4566
+at_slots owners-each01 method-owners 119 1190 2360
+at_slots send-inline01 transfers 119
+at_slots send-prior01 transfers 380 678 1184 2063 2573 2747 3099 3152 3610 4017 4022 4161 4545
+at_slots pick-exact-now01 exact-lookup 82 1907 2235 3697 4169
+at_slots pick-permits-now01 access-grants 1397
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-pick-exact-now01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" exact-lookup
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-permits-now01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" access-grants
+# Use integration/ from 8acde3b0 plus TransferQueue.kt, input and diagnostics from 4fa9694a.
+at_slots send-kind01 transfers 119 380 678 1184 2063 2573 3099 3152 3610 4017 4022 4545
+at_slots send-kept01 transfers 2747 4161
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-send-kind01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" transfers
+# Use integration/ from 8a64bc3d including guarded Stamps.kt.
+at_slots stamps-safe01 stamp-methods 1423 1965 3099 3610
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-stamps-safe01 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" stamp-methods
+# Use the same snapshots as supply-extra23, bills-wide and actions-now01 respectively.
+at_slots bridge-body01 courier-calls 1292 1469 2280 2489 2595 2958 4434
+at_slots bills-slot01 bill-totals 4557
+at_slots pick-flags-now01 actions 684 1397 1818 1955 3230
 ```

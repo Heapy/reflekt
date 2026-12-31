@@ -956,3 +956,32 @@ lite-owners-final prices-final23 repeat-facade
 Adapters head
 prices-final-now23 recheck-facades01 recheck-lite-owners01
 ```
+
+### Command and method parameters
+
+Use the [paired lists](experiments.md#additional-selections-on-macos-arm64) with the fixtures at `8b008156`. Each updated source passed REPORT and STRICT with optional optimizations enabled and disabled on both K2s. Each mode pair includes 36 runtime checks on JDK 17, 21 and 25 per revision.
+
+- `actions-original01` exercised 16 of 20 requested sites (seven survivors, eight compiler errors and an application error, 40 K2 launches in 96 s). Inherited defaults and nullable value-class defaults reached three more. `actions-flags01` exposed **three missing parameters** and matched the prior outcomes on all 16. `actions-kept01` retained all 35 prior detections (192 launches in 539 s combined). The object receiver remained outside this input. At `ea345321` the 59 trials found 38 changes, 11 survivors, nine compiler errors and one application failure (202 launches, 563 s).
+- `decoder-prior01` had five survivors and two errors on seven positions (14 launches, 40 s). With a second variable bounded by the first, the generic registry caught **one substitution of the owner's Key for method variable B** in both the parameter and result. Four survived, one failed compilation and one application failed. All 15 earlier witnesses remained and all 16 repeated at `ea345321` (86 launches per revision in 219 / 213 s).
+- Dynamic flags in `release-parents` distinguish an enum with an abstract member from its entries, a data class, a Number subtype and a client of the replaced library. `typeflags-before01` detected one of 11 (66 launches in 171 s). The new reader kept it and **added three**. One enum became abstract and two hierarchy changes mislabelled non-data types. Seven survived. Both revisions reproduced the four changes (78 launches each, 204 / 174 s).
+- `pick-exact01` caught **one new public warning change** when method lookup fusion was disabled. Four survived (22 launches per revision in 57 / 53 s). `pick-flags01` and `pick-permits01` caught **one further visibility change** through both function and accessor metadata (20 launches in 63 s). Both responses repeated on the newer compiler (16 in 50 s). The other six `pick-*` selections on the old compiler added nothing across 48 trials (36 survivors, six compiler errors, five application errors and one disagreement, 112 launches in 313 s).
+- Cross-checks added six earlier `supply-extra23old` receiver witnesses and eight existing changes from `shelf-prior01`, `columns-prior01` and `shapes-earlier01` to the comparison against the hosted inventory. The eight reverse trials cost 42 launches in 133 s. Five more field initialization differences repeated on the newer compiler (20 in 67 s), all overlapping earlier evidence.
+
+For [hosted comparison](incremental-score.md#track-pilot-detections-across-hosts), add seven comparisons to the [first sixteen](#generic-parents-and-a-private-nested-type). Group the two actions pilots, the six receiver positions, the eight reverse trials, both updated decoder pilots, the updated directory reader, `pick-exact01` and the two visibility selections separately. Replay reduced 263 appearances to 241 positions. The hosted schedule left 210 without a retry, 29 survived, one had a partial retry and one was unconfirmed. The four-input simulation retains a detector for all 241 and tested alternatives for the same six displaced inputs.
+
+For the [unchanged-method comparison](incremental-score.md) use the previous ordinary base list with `decoder-both01 decoder-kept01` replacing `revisit-token`. Add `actions-flags01 actions-kept01 supply-extra23old shelf-prior01 columns-prior01 shapes-earlier01 typeflags-new01 pick-exact01 pick-flags01 pick-permits01`. On head replace `recheck-generic-registry01` with `decoder-now01` and add `actions-now01 supply-extra23 shelf-read headers-lookup shapes-reified repeat-batch-fields01 typeflags-now01 pick-exact-now01 pick-flags-now01 pick-permits-now01`. Keep both adapter lists. Of 260 distinct position and input pairs, 259 on 240 unchanged positions repeated identically. One `physicalDeclaration` receiver witness repeated in a modified method and stays separate.
+
+### Changes since the hosted compiler
+
+At `8b008156` run the [incremental comparison](incremental-score.md) from `b3864986` to `ea345321` with `--check-head-fixtures`. Use `send-form01` on base and the following head pilots.
+
+```text
+packages-arrays again-freight00 stamps-safe01 gauge-others-now23 supply-extra23 again-omissions00
+actions-now01 bridge-body01 bills-slot01 send-kind01 send-kept01 owners-each01
+```
+
+All 57 paired positions among 52 modified and 14 new sites ran. The 95 trials produced 23 changes, 32 survivals, 18 compiler errors, 19 application failures and three disagreements. **19 distinct detections** comprise nine in `kotlinCall`, eight in `methodBits` and two in `physicalDeclaration`. The 14 new parameter-emission sites still lack a witness. Seven concrete bridge decisions and two Any-method modality branches reached only 2.5.0. These pilots supply no acceptance credit.
+
+- `send-inline01` and `send-prior01` detected two of 14 (42 launches, 116 s). Reading each inherited overload's modality added two, one overlapping actions. Nine survived and one failed compilation. Both earlier detections repeated unchanged (46 launches in 131 s). At `b3864986` both remained and one more overlapped `archived-annotations` (26 launches, 71 s).
+- `bridge-body01` and `bills-slot01` produced five survivors and three compiler errors (16 launches, 48 s). `owners-each01` reached the nine one-sided positions and recorded three disagreements (18 in 60 s). The platform array control found 15 survivors, four compiler errors and three application failures (54 in 130 s).
+- Exclude superseded exploratory fixtures from this current-input comparison. The [guarded reruns](#receiver-checks-and-unintended-exceptions) of the array experiment and `stamps-safe01` turn new invocation failures into application errors. The latter retained two modality changes and rejected two apparent detections (20 launches in 53 s). Fixture checking rejected both the removed array experiment and the superseded stamps source before output. The 12 matching head pilots gave identical findings with and without this check.
