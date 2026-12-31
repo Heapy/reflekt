@@ -1708,6 +1708,15 @@ at_slots schema-paired02 route-order 31 151 210 754 914 1132 1223 1291 1501 1668
 at_slots schema-parents02 route-order 292 389 1021 1151 1265 1409 1441 1455 1634 1792 1848 2028 2095 2413 2587 2765 2875 2889 2985 3529 3776 4046 4525 4622 4699
 python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-schema02 \
   --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
+# Use the same input as invoice-change02.
+at_slots invoice-convert02 invoice-defaults 254 308 365 443 526 608 1027 1235 1336 1705 1749 1799 2003 2216 2622 2776 2818 2938 2974 3184 3596 4001 4326 4445 4479 4562
+# Use the same input as schema-paired02.
+at_slots screen-roles-before02 route-order 2502
+# Use integration/ from b88b1642 plus ScreenLayout.kt, RouteOrder.kt and compiler_profile_inputs.py from cd99d974.
+at_slots screen-roles02 route-order 217 972 1265 1266 1455 1732 2095 2220 2413 2502 2985 3378 3725 3792 3942 4046
+at_slots screen-roles-keep02 route-order 31 151 210 1132 1291 1501 1956 3181 3303 4632
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-screen-mark02 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -2093,4 +2102,8 @@ at_slots bits-mail-annotations02 mail-annotations 380 2063 4017
 # Start again with ea345321.
 at_slots bits-archived-annotations02 archived-annotations 380 2063 2573
 at_slots bits-extension-annotations02 extension-annotations 380 2063 2573
+# Use integration/ from b88b1642 plus ScreenLayout.kt, RouteOrder.kt and compiler_profile_inputs.py from cd99d974.
+at_slots screen-roles-now02 route-order 31 153 210 217 977 1135 1271 1272 1297 1454 1500 1731 1954 2090 2216 2413 2502 2990 3180 3307 3387 3742 3804 3953 4053 4652
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-screen-mark-now02 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
 ```
