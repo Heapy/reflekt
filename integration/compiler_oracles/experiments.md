@@ -1798,6 +1798,22 @@ at_slots reopen-facades04 facades 3901
 at_slots reopen-lite-owners04 lite-owners 3112 3901
 at_slots reopen-lite-parents04 lite-parents 3112 3901
 # Return to the ordinary plan without adapters for subsequent trials.
+# Use b3864986 for these three selections.
+at_slots groups-markers04 marker-edges 126 816 1623 3092 3142 4308
+at_slots marker-publish04 marker-edges 358 500 1036 1287 2253 2368 2453 2652 2993 3191 3294 3453 4038 4214 4502
+at_slots orders-shape04 static-orders 28 440 960 1706 3461 3653 4580
+# Use the tables-paired03 checkout.
+at_slots tables-publish04 private-table 126 500 1036 2993 3294
+# Use integration/ from d312ae31 with PrivateQueries.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from 06c66f9d.
+at_slots routes-ambiguous04 private-table 34 126 189 500 551 568 613 703 1036 1622 1712 1782 2939 2993 3294 3721 3987 4354 4418 4676
+at_slots routes-remaining04 private-table 358 4738
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ambiguous-zw04 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" private-table
+# Use integration/ from fa8728f3 with ScreenLayout.kt, RouteOrder.kt and compiler_profile_inputs.py from 9907bebc.
+at_slots screen-statics04 route-order 31 144 151 210 972 1040 1118 1132 1291 1501 1864 1956 2168 2482 2502 2754 2874 3158 3181 3258 3303 3378 3725 4172 4485 4632
+at_slots screen-extra04 route-order 86 1148 1460 2077 2213 2537 3038 3166 3618 3671 4273 4598
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-views-zw04 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
 ```
 
 Run the failure separately on a fresh `b3864986` checkout. Preserve the merge exit code and both marked application logs.
@@ -2206,4 +2222,14 @@ at_slots ship-dispatch-now04 courier-calls 672 1336
 # Use chart-labels-live and menus-published respectively.
 at_slots charts-batches-now04 chart-labels 410 717 2714 3418 4256 4569
 at_slots registry-metadata-now04 menu-registry 125 148 223 741 921 1185 1622 1836 2176 2877 3139 3459 3515 4020 4144
+# Use ea345321 for this selection.
+at_slots groups-markers-now04 marker-edges 125 821 1622 3092 3139 4322
+# Use integration/ from d312ae31 with PrivateQueries.kt, compiler_profile_diagnostics.py and compiler_profile_inputs.py from 06c66f9d.
+at_slots routes-ambiguous-now04 private-table 33 125 191 498 550 567 609 705 1040 1621 1713 1782 2941 2997 3297 3738 3995 4369 4430 4700
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-ambiguous-xd04 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" private-table
+# Use integration/ from fa8728f3 with ScreenLayout.kt, RouteOrder.kt and compiler_profile_inputs.py from 9907bebc.
+at_slots screen-statics-now04 route-order 31 144 153 210 977 1044 1121 1135 1297 1500 1861 1954 2163 2483 2502 2757 2878 3156 3180 3258 3307 3387 3742 4183 4497 4652
+python3 integration/compiler_oracle_modes.py --jar "$jar" --out build/modes-views-xd04 \
+  --runtime-java "$JAVA_HOME/bin/java" --runtime-java "$JDK21/bin/java" --runtime-java "$JDK25/bin/java" route-order
 ```
