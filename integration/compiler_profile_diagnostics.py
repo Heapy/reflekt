@@ -38,7 +38,7 @@ WARNINGS = {
                       "createInstance", "declaredMemberExtensionFunctions", "declaredMemberExtensionProperties",
                       "declaredMemberProperties", "nestedClasses", "primaryConstructor"],
     "creation-full": [], "rejections": [], "lite-shadow": [],
-    "hidden": ["declaredMemberFunctions"], "inherited": ["memberProperties"],
+    "inherited": ["memberProperties"],
     "related": ["call"], "related-indexed": ["call"],
 }
 # Multiple identical operations can have different risk. Pin their warning-free calls too.
@@ -205,6 +205,13 @@ APPLICATION_EXTENSIONS = {
 }
 
 SOURCE_CONTRACTS = {
+    "hidden": source_contract([
+        ("KCallable", "GET|name|0||kotlin.String", (7, 65), (8, 51), (10, 52), (11, 47), (11, 82)),
+        ("KClass", "GET|members|0||kotlin.collections.Collection", (8, 31), (10, 32)),
+        (FULL_CLASS, "FUNCTION|createInstance|1||*", (9, 30)),
+    ], [
+        (FULL_CLASS, "GET|declaredMemberFunctions|0||kotlin.collections.Collection", (7, 32)),
+    ]),
     "channels": source_contract([
         ("KType", "GET|classifier|0||kotlin.reflect.KClassifier", (25, 28)),
         ("KType", "GET|arguments|0||kotlin.collections.List", (25, 56), (26, 20)),

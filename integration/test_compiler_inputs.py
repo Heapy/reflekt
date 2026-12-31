@@ -2189,6 +2189,20 @@ class CompilerInputTest(unittest.TestCase):
             self.assertEqual(witness(name, dict(status="value_change", witnesses={"application": [expected, response]})),
                              "application")
 
+    def test_private_nested_type_does_not_hide_a_named_factory_in_a_binary_owner(self):
+        name = "hidden"
+        self.assertEqual(profiles.units(name), ["Owner", "Lookup"])
+        self.assertEqual(profiles.INCLUDES[name], "boundary.Sentinel")
+        self.assertIn(name, profiles.PARTIAL)
+        self.assertEqual(reports.observations(name), {
+            "REPORT.calls": 9,
+            "REPORT.fallback": ["7:32 declaredMemberFunctions (indexed operation may require JVM fallback)"],
+        })
+        expected = profiles.PROFILES[name][-1]
+        self.assertEqual(expected.split("|"), ["binary.private", "[Entry, hidden, visible]", "visible", "1", "Entry:item"])
+        for change in (expected.replace("hidden, ", ""), expected.replace("Entry:item", "visible:item")):
+            self.assertEqual(audit.sample(change, expected), change)
+
     def test_binary_creator_ambiguity_is_checked_after_loading_indexed_declarations(self):
         profile = "creator-rows"
         self.assertEqual(profiles.units(profile), ["CreatorRows", "CreatorQueries"])

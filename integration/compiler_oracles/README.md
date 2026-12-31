@@ -192,7 +192,7 @@ python3 integration/compiler_audit.py --jar "$jar" --out build/check-boundaries 
 | lite-parents | Check data class flags and ordered supertypes, including explicit versus implicit `Any`. Bind by parameter metadata and compare an inherited default with a required override under Lite. |
 | lite | The official Lite runtime and its Reflekt adapter agree on a literal and ordinary visibility enum calls. |
 | serialization | Executing the serialization compiler first makes the generated writer and its parameter kinds observable. |
-| hidden | A second compiler invocation reads an unindexed class from the output directory. Hidden names affect member lists and fallback warnings. |
+| hidden | Read an unindexed class in a second compilation. A private method requires fallback for the full list. A private nested class must leave a public factory of the same name directly selectable. |
 | inherited | An external parent without a provider must preserve the property list and warn about a possible fallback. |
 | diagnostics | Four unsupported functions use separators and Unicode. The opt-in decision keys must retain their canonical spelling. |
 
