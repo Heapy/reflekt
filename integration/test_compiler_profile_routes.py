@@ -147,6 +147,7 @@ class ProfileRoutesTest(unittest.TestCase):
             "IncrementalFacts.publish": "creator-rows binary-slots parent-rows scope",
             "IncrementalFacts.record": "menu-registry binary-slots marker-edges parent-rows",
             "MetadataBatches.batchHelpers": "chart-labels payload wide-signature partitions",
+            "MetadataGenerator.emitEnumStatics": "array-roles route-order member-contract defaults",
             "GenericTokens.classToken": "java-arrays generic definite receiver-types",
             "GenericTokens.declare": "generic generic-registry generic-key definite",
             "GenericTokens.signatureToken": "generic generic-registry generic-key definite",

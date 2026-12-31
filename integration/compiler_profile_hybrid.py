@@ -82,7 +82,7 @@ RULES = (
     (r"InheritedTypes\.(javaType|inheritedType|resolve)$|InheritedDeclaration\.inheritancePath",
      "platform-types kotlin-relays java-arrays slots"),
     (r"CallableMetadataGenerator\.signatureTokens$", "receiver-types platform-types java-arrays slots generic"),
-    (r"^MetadataGenerator\.emitEnumStatics$", "array-roles member-contract defaults"),
+    (r"^MetadataGenerator\.emitEnumStatics$", "array-roles route-order member-contract defaults"),
     (r"^DefaultMemberVisitor\.getInternalEnumEntriesGetter$", "member-contract defaults array-roles"),
     # Inspect visibility without invoking a method if the intersection changed its access.
     (r"^CallableMetadataGenerator\.intersectionFlags$", "intersections member-contract actions bridges"),

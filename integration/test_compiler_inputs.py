@@ -1381,7 +1381,13 @@ class CompilerInputTest(unittest.TestCase):
             "[Any, Destination, Section]", "[article]",
             "[Any, Destination<List<receiver Function2<String,Int,String>>>]",
             "[Any, Destination<List<Function2<String,Int,String>>>]",
+            "[function valueOf, function values]", "[property entries]",
         ])
+        for group in catalog.split("/")[-2:]:
+            for replacement in ("-", "[]"):
+                lost = expected.replace(group, replacement)
+                self.assertNotEqual(lost, expected)
+                self.assertEqual(audit.sample(lost, expected), lost)
         ordinary = expected.replace("receiver Function2", "Function2")
         self.assertNotEqual(ordinary, expected)
         self.assertEqual(audit.sample(ordinary, expected), ordinary)

@@ -74,7 +74,8 @@ PROFILES = {
                     "[Article, Help, Home]/[Article, Help]/Home/Section<*>/[K]/[Any, Destination<List<K?>>]/"
                     "[Any, Destination<List<String?>>, Section<String>]/[Any, Destination, Section]/[article]/"
                     "[Any, Destination<List<receiver Function2<String,Int,String>>>]/"
-                    "[Any, Destination<List<Function2<String,Int,String>>>]|"
+                    "[Any, Destination<List<Function2<String,Int,String>>>]/"
+                    "[function valueOf, function values]/[property entries]|"
                     "caption:caption:true/rows:row:true/cells:cell:false/plain:null:false/extras:null:false/[plain]/[extras]"),
     "menu-registry": ("Menus", "MenuReader", "boundary.MenuReaderKt", "menu|"
                       "[equals, hashCode, label, open, toString]/[equals, hashCode, open, toString]/[label]/[open]/[label]|"

@@ -1,5 +1,7 @@
 package boundary
 
+enum class ViewMode { LIST, GRID }
+
 open class Base {
     fun inherited() = token
     val token = "base"

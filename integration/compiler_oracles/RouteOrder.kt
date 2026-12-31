@@ -56,6 +56,8 @@ private fun render(value: Any?): String = when {
     value === Unavailable -> "-"
     value is Collection<*> -> value.map(::render).sorted().toString()
     value is KClass<*> -> value.simpleName ?: "anonymous"
+    value is KProperty<*> -> "property " + value.name
+    value is KFunction<*> -> "function " + value.name
     value is KTypeParameter -> value.name
     value is KType -> {
         val arguments = if (value.arguments.isEmpty()) "" else value.arguments.joinToString(",", "<", ">") {
@@ -88,6 +90,8 @@ private fun catalog(oracle: Boolean): String {
         article.read(ANNOTATIONS) { annotations },
         Button::class.read(SUPERTYPES) { supertypes },
         Field::class.read(SUPERTYPES) { supertypes },
+        ViewMode::class.read(STATIC_FUNCTIONS) { staticFunctions },
+        ViewMode::class.read(STATIC_PROPERTIES) { staticProperties },
     ).joinToString("/")
 }
 
