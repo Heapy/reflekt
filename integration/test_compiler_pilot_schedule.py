@@ -115,6 +115,55 @@ class SchedulePreviewTest(unittest.TestCase):
         open_case.rows[0].update(availability="untried", observations={"foreign": dict(status="survived")})
         self.assertEqual(preview(open_case, [update])["reopened"], [])
 
+    def test_only_scheduled_pairs_without_current_trials_are_candidates(self):
+        extra = self.run_for("enums")
+        result = preview(self.full, [extra, extra])
+        self.assertEqual(result["counts"]["candidate_sites"], 1)
+        self.assertEqual(result["counts"]["candidate_pairs"], 2)
+        self.assertEqual(result["candidate_reasons"], {"new_pair": 1, "first_trial": 1})
+        self.assertEqual(set(result["candidates"]), {"enums", "suite"})
+        first, = result["candidates"]["suite"]
+        added, = result["candidates"]["enums"]
+        self.assertEqual((added["slot"], added["id"], added["reason"]), (2, "c", "new_pair"))
+        self.assertEqual(first, dict(added, reason="first_trial"))
+        self.assertIsNone(first["previous"])
+        self.full.rows[2]["observations"]["suite"] = dict(status="survived")
+        extra.rows[2]["observations"]["enums"] = dict(status="timed_out")
+        attempted = preview(self.full, [extra])
+        self.assertEqual(attempted["candidates"], {})
+        self.assertEqual(attempted["counts"]["scheduled_blockers"], 1)
+
+    def test_edited_retry_needs_fresh_controls_and_preserves_the_archived_failure(self):
+        self.full.signatures.update(foreign="changed", suite="stale")
+        self.full.rows[2].update(availability="exhausted", observations={
+            "foreign": dict(status="application_error"), "suite": dict(status="survived")})
+        self.assertEqual(preview(self.full, [])["candidates"], {})
+        updated = self.run_for("foreign")
+        result = preview(self.full, [updated])
+        self.assertEqual(result["candidate_reasons"], {"edited_retry": 1})
+        retry, = result["candidates"]["foreign"]
+        self.assertEqual((retry["id"], retry["previous"]), ("c", "application_error"))
+        self.assertEqual(result["pending_repeats"], {"foreign": ["a", "b"]})
+        self.assertEqual(result["reopened"][0]["scheduled"], ["foreign"])
+        trial(updated.rows[2], "foreign")
+        detected = preview(self.full, [updated])
+        self.assertEqual(detected["candidates"], {})
+        self.assertEqual(detected["counts"]["pilot_leads"], 1)
+
+    def test_one_sided_control_or_any_confirmed_lead_removes_the_candidate(self):
+        extra = self.run_for("enums", miss=("enums", VERSIONS[0], 2))
+        available = preview(self.full, [extra])
+        self.assertNotIn("enums", available["candidates"])
+        trial(self.full.rows[2], "suite")
+        self.assertEqual(preview(self.full, [extra])["candidates"], {})
+        # A confirmed pilot outside the budget still belongs to the routing review.
+        skipped = self.run_for("foreign")
+        trial(skipped.rows[2], "foreign")
+        result = preview(self.run_for("foreign", "suite"), [self.run_for("enums"), skipped])
+        self.assertEqual(result["counts"]["unscheduled_leads"], 1)
+        self.assertEqual(result["counts"]["candidate_sites"], 2)
+        self.assertTrue(all(r["id"] != "c" for trials in result["candidates"].values() for r in trials))
+
     def test_keep_each_blocking_trial_even_without_a_previous_or_current_witness(self):
         extra = self.run_for("enums")
         # The planner picks enums and suite ahead of foreign.

@@ -62,6 +62,22 @@ def reopened_inputs(old, row, changed, updated, active):
                 scheduled=[p for p in row["planned"] if p in new or p in edited])
 
 
+def scheduled_candidates(old, row, active, changed, stale):
+    """Partition scheduled trials on unwitnessed sites by what the archive already tested."""
+    for profile in row["planned"]:
+        if profile in active or profile in stale:
+            continue
+        previous = old["observations"].get(profile)
+        if previous is not None:
+            if profile not in changed:
+                continue
+            reason = "edited_retry"
+        else:
+            reason = "first_trial" if profile in old["paired"] else "new_pair"
+        yield profile, dict(id=old["id"], slot=old["slot"], source=old["source"], method=old["method"],
+                            operation=old["operation"], reason=reason, previous=previous["status"] if previous else None)
+
+
 def preview(base, pilots):
     reach = controls(base)
     current = fixture_signatures(base.signatures)
@@ -97,6 +113,8 @@ def preview(base, pilots):
         failure["scheduled"] = failure["profile"] in planned[failure["id"]]
     history, leads, conflicts = [], [], []
     reopened = []
+    candidates = defaultdict(list)
+    stale = changed - updated.keys()
     counts = Counter(displaced=0, unconfirmed=0, without_alternative=0, unscheduled_leads=0)
     pending = defaultdict(list)
     for old, row in zip(base.rows, table, strict=True):
@@ -130,18 +148,24 @@ def preview(base, pilots):
             leads.append(dict(id=key, profiles=sorted(confirmed), selected=selected, planned=row["planned"]))
             if not selected:
                 counts["unscheduled_leads"] += 1
-        elif candidate := reopened_inputs(old, row, changed, updated, active):
-            reopened.append(candidate)
+        else:
+            if candidate := reopened_inputs(old, row, changed, updated, active):
+                reopened.append(candidate)
+            for name, trial in scheduled_candidates(old, row, active, changed, stale):
+                candidates[name].append(trial)
+    outstanding = [trial for group in candidates.values() for trial in group]
     counts.update(paired=sum(bool(row["paired"]) for row in table), planned=sum(len(row["planned"]) for row in table),
                   credited_in_archive=sum(bool(row["credit"]) for row in base.rows), pilot_leads=len(leads),
                   changed_without_retry=sum(map(len, pending.values())), conflicting_repeats=len(conflicts),
+                  candidate_sites=len({trial["id"] for trial in outstanding}), candidate_pairs=len(outstanding),
                   reopened_sites=len(reopened), reopened_pairs=sum(
                       len(r["newly_paired"]) + len(r["edited"]) for r in reopened),
                   blocking_pilot_trials=len(blockers), scheduled_blockers=sum(b["scheduled"] for b in blockers))
     return dict(purpose="pilot-schedule-preview-no-score", denominator=len(table), hybrid=budget,
                 pilot_outcomes=outcomes, blocking_trials=blockers, reopened=reopened,
                 counts=counts, profile_order=order, refreshed=sorted(updated), frozen=sorted(reach.keys() - updated.keys()),
-                stale_frozen=sorted(changed - updated.keys()), missing=sorted(PROFILE_NAMES - {"js"} - reach.keys()),
+                candidates=candidates, candidate_reasons=Counter(trial["reason"] for trial in outstanding),
+                stale_frozen=sorted(stale), missing=sorted(PROFILE_NAMES - {"js"} - reach.keys()),
                 at_risk=history, pilot_leads=leads, conflicts=conflicts, pending_repeats=pending)
 
 
@@ -161,7 +185,8 @@ def main():
     with args.out.open("x") as stream:
         json.dump(result, stream, sort_keys=True, indent=2)
         stream.write("\n")
-    print(json.dumps({k: result[k] for k in ("counts", "pilot_outcomes", "stale_frozen", "missing")}, indent=2))
+    fields = ("counts", "candidate_reasons", "pilot_outcomes", "stale_frozen", "missing")
+    print(json.dumps({k: result[k] for k in fields}, indent=2))
 
 
 if __name__ == "__main__":
